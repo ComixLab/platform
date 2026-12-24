@@ -71,4 +71,7 @@ jobs:
         run: uv sync --dev && uv run pytest
 
   security:
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ComixLab/.github/.github/workflows/reusable-security.yml@main
