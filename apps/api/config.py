@@ -36,3 +36,7 @@ class Settings(BaseSettings):
     obs_sentry_traces_sample_rate: float = 0.1
     obs_otel_otlp_endpoint: str = ""
     obs_otel_otlp_headers: str = ""
+    # Repository adapter (in_memory | postgres)
+    repository_backend: str = "in_memory"
+    database_url: str = ""
+    
