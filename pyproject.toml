@@ -15,13 +15,14 @@ dependencies = [
   "pydantic>=2.10.0",
   "pydantic-settings>=2.7.0",
   "pyjwt[crypto]>=2.10.0",
-  "sentry-sdk[fastapi]>=2.19.0",
+  "sentry-sdk>=2.19.0",
   "structlog>=24.4.0",
   "uvicorn[standard]>=0.34.0",
 ]
 
 [dependency-groups]
 dev = [
+  "httpx2",
   "import-linter>=2.1",
   "mypy>=1.14.0",
   "pytest>=8.3.0",
