@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1.7
+
+FROM python:3.12-slim-bookworm AS builder
+
+COPY --from=ghcr.io/astral-sh/uv:0.5.14 /uv /usr/local/bin/uv
+
+WORKDIR /app
+COPY pyproject.toml ./
+RUN uv sync --no-dev --no-install-project
+
+FROM python:3.12-slim-bookworm AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH"
+
+RUN addgroup --system --gid 10001 comixlab \
+    && adduser --system --uid 10001 --ingroup comixlab --no-create-home comixlab
+
+WORKDIR /app
+COPY --from=builder --chown=comixlab:comixlab /app/.venv /app/.venv
+COPY --chown=comixlab:comixlab apps/__init__.py /app/apps/__init__.py
+COPY --chown=comixlab:comixlab apps/api /app/apps/api
+COPY --chown=comixlab:comixlab packages /app/packages
+
+USER comixlab
+EXPOSE 8000
+
+CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
