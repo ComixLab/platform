@@ -1,0 +1,105 @@
+"""Unit tests verifying Step 2 tenant isolation, multipart uploads, and worker stages."""
+
+from __future__ import annotations
+
+from apps.api.config import Settings
+from apps.api.dependencies import build_container
+from apps.worker.runner import StageRunner
+from packages.adapters.in_memory import InMemoryWorkflowAdapter
+from packages.core.domain import (
+    CompletedPart,
+    Job,
+    JobState,
+    Project,
+    StageMessage,
+    StageName,
+    StageRun,
+    build_tenant_object_key,
+)
+
+
+def test_tenant_object_key_strips_traversal_and_prefixes_tenant() -> None:
+    key = build_tenant_object_key("ws_123", "prj_456", "../evil/clip.mp4")
+    assert key == "ws_123/prj_456/source/clip.mp4"
+
+
+def test_multipart_upload_and_worker_vertical_slice() -> None:
+    container = build_container(Settings(env="test"))
+    assert isinstance(container.workflow, InMemoryWorkflowAdapter)
+
+    project = container.projects.create(
+        Project(
+            id="prj_1",
+            workspace_id="ws_1",
+            title="Test Comic",
+            rights_attested=True,
+            rights_attestation_version="2026-12-24",
+        )
+    )
+    object_key = build_tenant_object_key(project.workspace_id, project.id, "sample.mp4")
+    upload = container.storage.init_multipart_upload(
+        bucket=container.settings.media_source_bucket,
+        object_key=object_key,
+        content_type="video/mp4",
+        size_bytes=12 * 1024 * 1024,
+        part_size_bytes=5 * 1024 * 1024,
+    )
+    assert len(upload.parts) == 3
+
+    verified_bytes = container.storage.complete_multipart_upload(
+        bucket=upload.bucket,
+        object_key=upload.object_key,
+        upload_id=upload.upload_id,
+        parts=[
+            CompletedPart(part_number=part.part_number, etag=f'"etag-{part.part_number}"')
+            for part in upload.parts
+        ],
+    )
+    assert verified_bytes == 12 * 1024 * 1024
+
+    job = container.jobs.create(
+        Job(
+            id="job_1",
+            workspace_id="ws_1",
+            project_id="prj_1",
+            idempotency_key="idem_1",
+            stages=[StageRun(StageName.VALIDATE), StageRun(StageName.NORMALIZE)],
+        )
+    )
+    container.workflow.enqueue_stage(
+        StageMessage(
+            job_id=job.id,
+            workspace_id=job.workspace_id,
+            project_id=job.project_id,
+            stage=StageName.VALIDATE,
+            idempotency_key="job_1:validate",
+            payload={"object_key": object_key},
+        )
+    )
+
+    runner = StageRunner(jobs=container.jobs, workflow=container.workflow)
+    while container.workflow.enqueued:
+        runner.handle(container.workflow.enqueued.pop(0))
+
+    finished = container.jobs.get(workspace_id="ws_1", job_id="job_1")
+    assert finished is not None
+    assert finished.state == JobState.SUCCEEDED
+    assert [stage.status for stage in finished.stages] == [
+        JobState.SUCCEEDED,
+        JobState.SUCCEEDED,
+    ]
+    assert finished.stages[0].attempt == 1
+    assert finished.stages[1].attempt == 1
+
+    # Re-delivering a succeeded stage must be a no-op (idempotent).
+    runner.handle(
+        StageMessage(
+            job_id=job.id,
+            workspace_id=job.workspace_id,
+            project_id=job.project_id,
+            stage=StageName.VALIDATE,
+            idempotency_key="job_1:validate",
+            payload={"object_key": object_key},
+        )
+    )
+    assert finished.stages[0].attempt == 1
