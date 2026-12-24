@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+from datetime import timezone
+
+from sqlalchemy import Engine, create_engine, select
+from sqlalchemy.orm import Session, selectinload, sessionmaker
+
+from packages.adapters.postgres.models import (
+    JobModel,
+    ProjectModel,
+    SourceAssetModel,
+    StageRunModel,
+)
+from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
+
+
+def create_db_engine(database_url: str) -> Engine:
+    """Create a SQLAlchemy engine with connection liveness checks enabled."""
+    clean_url = database_url.strip()
+    if not clean_url:
+        raise ValueError("COMIXLAB_DATABASE_URL must be set when repository_backend=postgres")
+    return create_engine(clean_url, pool_pre_ping=True)
+
+
+def _as_utc(dt: object) -> object:
+    from datetime import datetime
+
+    if isinstance(dt, datetime) and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _to_project(row: ProjectModel) -> Project:
+    created_at = row.created_at
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    return Project(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        title=row.title,
+        description=row.description,
+        rights_attested=row.rights_attested,
+        rights_attestation_version=row.rights_attestation_version,
+        character_notes=row.character_notes,
+        style_notes=row.style_notes,
+        created_at=created_at,
+    )
+
+
+def _to_job(row: JobModel) -> Job:
+    created_at = row.created_at
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    return Job(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        project_id=row.project_id,
+        idempotency_key=row.idempotency_key,
+        state=JobState(row.state),
+        stages=[
+            StageRun(
+                stage=StageName(s.stage),
+                status=JobState(s.status),
+                attempt=s.attempt,
+                cache_key=s.cache_key,
+                output_key=s.output_key,
+                error_code=s.error_code,
+            )
+            for s in row.stages
+        ],
+        created_at=created_at,
+    )
+
+
+class PostgresProjectRepository:
+    """Tenant-scoped SQLAlchemy implementation of ProjectRepositoryPort."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def create(self, project: Project) -> Project:
+        with self._session_factory() as session:
+            row = ProjectModel(
+                id=project.id,
+                workspace_id=project.workspace_id,
+                title=project.title,
+                description=project.description,
+                rights_attested=project.rights_attested,
+                rights_attestation_version=project.rights_attestation_version,
+                character_notes=project.character_notes,
+                style_notes=project.style_notes,
+                created_at=project.created_at,
+            )
+            session.add(row)
+            session.commit()
+            return project
+
+    def get(self, *, workspace_id: str, project_id: str) -> Project | None:
+        with self._session_factory() as session:
+            stmt = select(ProjectModel).where(
+                ProjectModel.workspace_id == workspace_id,
+                ProjectModel.id == project_id,
+            )
+            row = session.scalar(stmt)
+            return _to_project(row) if row is not None else None
+
+    def save_asset(self, asset: SourceAsset) -> SourceAsset:
+        with self._session_factory() as session:
+            row = SourceAssetModel(
+                id=asset.id,
+                workspace_id=asset.workspace_id,
+                project_id=asset.project_id,
+                object_key=asset.object_key,
+                content_type=asset.content_type,
+                size_bytes=asset.size_bytes,
+                sha256=asset.sha256,
+                created_at=asset.created_at,
+            )
+            session.add(row)
+            session.commit()
+            return asset
+
+
+class PostgresJobRepository:
+    """Tenant-scoped SQLAlchemy implementation of JobRepositoryPort."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def create(self, job: Job) -> Job:
+        with self._session_factory() as session:
+            row = JobModel(
+                id=job.id,
+                workspace_id=job.workspace_id,
+                project_id=job.project_id,
+                idempotency_key=job.idempotency_key,
+                state=job.state.value,
+                created_at=job.created_at,
+                stages=[
+                    StageRunModel(
+                        position=idx,
+                        stage=stage.stage.value,
+                        status=stage.status.value,
+                        attempt=stage.attempt,
+                        cache_key=stage.cache_key,
+                        output_key=stage.output_key,
+                        error_code=stage.error_code,
+                    )
+                    for idx, stage in enumerate(job.stages)
+                ],
+            )
+            session.add(row)
+            session.commit()
+            return job
+
+    def get(self, *, workspace_id: str, job_id: str) -> Job | None:
+        with self._session_factory() as session:
+            stmt = (
+                select(JobModel)
+                .options(selectinload(JobModel.stages))
+                .where(
+                    JobModel.workspace_id == workspace_id,
+                    JobModel.id == job_id,
+                )
+            )
+            row = session.scalar(stmt)
+            return _to_job(row) if row is not None else None
+
+    def get_by_idempotency_key(
+        self, *, workspace_id: str, project_id: str, idempotency_key: str
+    ) -> Job | None:
+        with self._session_factory() as session:
+            stmt = (
+                select(JobModel)
+                .options(selectinload(JobModel.stages))
+                .where(
+                    JobModel.workspace_id == workspace_id,
+                    JobModel.project_id == project_id,
+                    JobModel.idempotency_key == idempotency_key,
+                )
+            )
+            row = session.scalar(stmt)
+            return _to_job(row) if row is not None else None
+
+    def save(self, job: Job) -> Job:
+        with self._session_factory() as session:
+            stmt = (
+                select(JobModel)
+                .options(selectinload(JobModel.stages))
+                .where(
+                    JobModel.workspace_id == job.workspace_id,
+                    JobModel.id == job.id,
+                )
+            )
+            row = session.scalar(stmt)
+            if row is None:
+                raise KeyError(f"Job not found: {job.id}")
+
+            row.state = job.state.value
+            row.stages.clear()
+            session.flush()
+            for idx, stage in enumerate(job.stages):
+                row.stages.append(
+                    StageRunModel(
+                        position=idx,
+                        stage=stage.stage.value,
+                        status=stage.status.value,
+                        attempt=stage.attempt,
+                        cache_key=stage.cache_key,
+                        output_key=stage.output_key,
+                        error_code=stage.error_code,
+                    )
+                )
+            session.commit()
+            return job
