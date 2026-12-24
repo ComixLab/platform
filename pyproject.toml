@@ -35,9 +35,11 @@ warn_unused_ignores = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.importlinter]
 root_packages = ["packages"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "core-has-no-vendor-sdk-imports"
