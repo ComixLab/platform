@@ -1,0 +1,19 @@
+language: "en-US"
+reviews:
+  profile: "assertive"
+  high_level_summary: true
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "packages/core/**"
+      instructions: "Enforce strict hexagonal isolation: no framework or cloud SDK imports (FastAPI, SQLAlchemy, boto3, Azure SDK). Check SOLID principles, immutability, and strict type hints."
+    - path: "packages/adapters/**"
+      instructions: "Verify every adapter implements a port from packages/core/ports.py, handles errors cleanly without leaking vendor exceptions, and includes unit/integration tests."
+    - path: "apps/**"
+      instructions: "Keep delivery shells thin; reject business logic inside FastAPI routes or worker entrypoints. Verify auth middleware and config loading via COMIXLAB_* env vars."
+    - path: "tests/**"
+      instructions: "Ensure meaningful assertions, edge-case coverage, and fast isolated unit tests without network calls."
+    - path: ".github/workflows/**"
+      instructions: "Require full 40-character commit SHA pins for all third-party GitHub Actions (Node 24-native) and least-privilege permissions."
