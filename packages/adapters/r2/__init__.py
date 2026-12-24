@@ -20,7 +20,7 @@ class CloudflareR2StorageAdapter:
         region_name: str = "auto",
     ) -> None:
         try:
-            import boto3  # type: ignore[import-not-found]
+            import boto3  # type: ignore[import-untyped]
         except ImportError as exc:
             raise RuntimeError("Install boto3 to use CloudflareR2StorageAdapter") from exc
 
