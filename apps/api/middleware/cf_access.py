@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp
 
 from apps.api.config import Settings
 
@@ -15,7 +16,7 @@ PUBLIC_PATHS = frozenset({"/healthz", "/readyz"})
 
 def _verify_cf_access_jwt(token: str, *, team_domain: str, audience: str) -> dict[str, object]:
     """Verify Cf-Access-Jwt-Assertion against Cloudflare Access JWKS."""
-    import jwt  # type: ignore[import-not-found]
+    import jwt
     from jwt import PyJWKClient  # type: ignore[import-not-found]
 
     scheme = "https"
@@ -35,8 +36,8 @@ def _verify_cf_access_jwt(token: str, *, team_domain: str, audience: str) -> dic
 class CloudflareAccessMiddleware(BaseHTTPMiddleware):
     """Rejects unauthenticated requests in dev before they reach route handlers."""
 
-    def __init__(self, app: Callable[..., Awaitable[Response]], settings: Settings) -> None:
-        super().__init__(app)  # type: ignore[arg-type]
+    def __init__(self, app: ASGIApp, settings: Settings) -> None:
+        super().__init__(app)
         self._settings = settings
 
     async def dispatch(
