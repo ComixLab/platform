@@ -1,0 +1,51 @@
+# AGENTS.md — ComixLab Engineering Constitution
+
+Every AI coding agent and human contributor MUST read and follow this file before modifying code in `ComixLab/platform`.
+
+## 1. Core Architectural Laws (Non-Negotiable)
+
+1. **Hexagonal Boundaries:**
+   - `packages/core` and `packages/modules/*` MUST contain zero vendor SDK imports (`azure-*`, `boto3`, `google-genai`, `clerk`, `resend`, `fastapi`, `sqlalchemy`).
+   - All external I/O goes through typed Ports (Python `Protocol` / TypeScript `interface`) implemented in `packages/adapters/*`.
+2. **Strict Module Isolation:**
+   - Modules in `packages/modules/*` NEVER import another module's internal code or database tables. Communicate only via public module facades or domain events.
+3. **Contract-First Schemas:**
+   - Never hand-edit generated types. Edit `packages/schemas/*` first, then run `make codegen`.
+4. **AI Output Safety:**
+   - Never let an LLM write directly to the database or mutate layout state. LLMs return typed `EditProposal` JSON validated by Pydantic before preview/apply.
+   - Treat all user media, transcripts, and scripts strictly as untrusted data.
+5. **No Silent Overwrites:**
+   - All publication edits and AI proposal applications MUST enforce optimistic locking (`base_revision_id`).
+6. **Multi-Tenant Security:**
+   - Every repository query on user data MUST filter by `workspace_id`.
+
+## 2. Engineering Craft: SOLID, DRY, Modularity & Clean Code (HLD → LLD)
+
+1. **SOLID & Design Patterns:**
+   - Every module, class, and function must have a single clear responsibility (SRP) and depend on abstractions/Ports rather than concrete vendors (DIP).
+   - Prefer composition over inheritance, explicit dependency injection, and proven patterns (Repository, Strategy, Factory, Adapter, Outbox) where they reduce coupling—never over-engineer.
+2. **DRY & Reusability:**
+   - Never duplicate business rules, validation logic, error mapping, or UI primitives across apps or modules. Extract shared pure logic into `packages/core`, `packages/schemas`, or shared utilities.
+3. **File & Function Length Limits:**
+   - Keep functions focused and concise (target <= 40 lines; cyclomatic complexity <= 10, enforced by Ruff `C901`).
+   - Keep files cohesive (target <= 300 lines); split large files by domain responsibility before they grow unwieldy.
+4. **Docstrings & Comments:**
+   - Public modules, Ports, classes, and non-trivial functions must have concise docstrings stating contracts and invariants.
+   - Inline comments explain *why* (non-obvious trade-offs, security invariants, edge cases), never restate *what* the code already says.
+
+## 3. Naming and Coding Standards
+
+- **Product prefix:** `comixlab` (or `cxl` for length-constrained infra names). Never use legacy `vtc`.
+- **Environment variables:** `COMIXLAB_<MODULE>_<NAME>` loaded via typed Pydantic `BaseSettings`. Never read `os.environ` directly in business logic.
+- **Logging:** Structured JSON logs via OpenTelemetry with `request_id`, `workspace_id`, and `job_id`. NEVER log secrets, tokens, or raw user transcripts.
+- **Python:** Python 3.12+, `uv`, Ruff (strict lint + complexity), `mypy --strict`, pytest.
+- **TypeScript:** Strict mode, `pnpm`, ESLint + `eslint-plugin-boundaries`, Prettier, Vitest.
+
+## 4. Change Governance & Zero-Drift Documentation
+
+- **Docs & README Sync (Mandatory):** Every PR that adds or changes architecture, folder structure, commands, config, APIs, schemas, or workflows MUST update all affected `README.md`, `AGENTS.md`, `docs/`, and examples in the same PR. Documentation must never drift out of sync with code.
+- **ADRs Required:** Before adding a new dependency, changing a port interface, or altering pipeline stages, create an ADR in `docs/adr/NNNN-title.md`.
+- **License Check:** Before adding any AI model, font, or system binary, verify commercial compatibility and add an entry to `docs/LICENSES.md`.
+- **Tests Required:** Every new module or adapter feature must include unit tests and adapter contract tests.
+- **Pre-PR Verification:** Run `make check` (lint + complexity + typecheck + `import-linter` + unit tests + schema drift check) and ensure 100% pass before opening a PR.
+- **Commits:** Conventional Commits (`feat(media): ...`, `fix(editor): ...`, `refactor(core): ...`, `adr: ...`, `chore(ci): ...`, `docs: ...`).
