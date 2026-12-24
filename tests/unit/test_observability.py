@@ -24,8 +24,15 @@ def test_parse_otlp_headers_handles_valid_and_malformed_entries() -> None:
 
 def test_sentry_and_otel_are_safe_noops_when_unconfigured() -> None:
     assert configure_sentry(dsn="", environment="test") is False
-    assert configure_otel(service_name="comixlab-api", environment="test", otlp_endpoint="") is False
-
+    assert (
+        configure_otel(
+            service_name="comixlab-api",
+            environment="test",
+            otlp_endpoint="",
+        )
+        is False
+    )
+    
 
 def test_configure_logging_emits_json_with_request_id(capsys: object) -> None:
     configure_logging(level="INFO", json_logs=True)
