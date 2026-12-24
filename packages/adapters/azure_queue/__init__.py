@@ -14,11 +14,21 @@ class AzureStorageQueueWorkflowAdapter:
 
     def __init__(self, account_url: str, credential: Any | None = None) -> None:
         try:
-            from azure.storage.queue import QueueServiceClient  # type: ignore[import-not-found]
+            from azure.storage.queue import QueueServiceClient
         except ImportError as exc:
             raise RuntimeError(
                 "Install azure-storage-queue to use AzureStorageQueueWorkflowAdapter"
             ) from exc
+
+        if credential is None:
+            try:
+                from azure.identity import DefaultAzureCredential
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Install azure-identity to use DefaultAzureCredential "
+                    "with AzureStorageQueueWorkflowAdapter"
+                ) from exc
+            credential = DefaultAzureCredential()
 
         self._client = QueueServiceClient(account_url=account_url, credential=credential)
 
