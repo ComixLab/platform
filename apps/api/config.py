@@ -1,0 +1,30 @@
+"""Typed environment configuration following COMIXLAB_<MODULE>_<NAME>."""
+
+from __future__ import annotations
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Runtime settings loaded exclusively from COMIXLAB_* environment variables."""
+
+    model_config = SettingsConfigDict(env_prefix="COMIXLAB_", extra="ignore")
+
+    env: str = "local"
+    media_source_bucket: str = "cxl-source-videos-dev"
+    media_max_upload_mb: int = 2048
+
+    # Cloudflare Zero Trust Access (required in dev environment)
+    auth_cf_access_enabled: bool = False
+    auth_cf_access_team_domain: str = ""
+    auth_cf_access_audience: str = ""
+
+    # Storage adapter (in_memory | r2)
+    storage_backend: str = "in_memory"
+    storage_r2_endpoint_url: str = ""
+    storage_r2_access_key_id: str = ""
+    storage_r2_secret_access_key: str = ""
+
+    # Workflow adapter (in_memory | azure_queue)
+    workflow_backend: str = "in_memory"
+    workflow_azure_queue_account_url: str = ""
