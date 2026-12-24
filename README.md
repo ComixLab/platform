@@ -27,6 +27,18 @@ platform/
 │   └── workflows/
 │       ├── ci.yml                   # lint, typecheck, arch-boundaries, schema-check, unit-tests, security
 │       └── image-publish.yml        # linux/amd64 container image builds -> ghcr.io/comixlab/*
+├── apps/
+│   ├── api/                         # Thin FastAPI controllers, DTOs, DI container, CF Access JWT guard
+│   └── worker/                      # Idempotent StageRunner + stubbed validate/normalize stages
+├── packages/
+│   ├── core/                        # Pure domain entities & typed Ports (zero vendor SDKs)
+│   ├── modules/                     # Isolated domain modules
+│   ├── adapters/                    # in_memory, r2 (boto3), azure_queue adapters
+│   └── schemas/                     # StoryDocument v1.0 JSON Schema + OpenAPI 3.1 contract
+├── scripts/
+│   └── codegen_schemas.py           # Schema validator & codegen entrypoint
+├── tests/
+│   └── test_vertical_slice.py       # Unit tests for tenant keys, multipart upload & worker slice
 └── docs/
     ├── prd/PRD.md
     ├── architecture/TECHNICAL_DESIGN.md
@@ -40,6 +52,9 @@ platform/
 ```bash
 # Start local Postgres, Azurite (queues), and MinIO (R2/S3)
 make infra-up
+
+# Validate schemas and refresh generated markers
+make codegen
 
 # Run lint, complexity, typecheck, architecture boundary checks, and schema drift check
 make check

@@ -1,0 +1,140 @@
+"""Pure domain entities and value objects for ComixLab."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
+
+
+def utc_now() -> datetime:
+    """Return a timezone-aware UTC timestamp."""
+    return datetime.now(UTC)
+
+
+class JobState(StrEnum):
+    """Authoritative lifecycle states for jobs and individual stage runs."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    WAITING_FOR_USER = "waiting_for_user"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class StageName(StrEnum):
+    """Canonical pipeline stage identifiers (<product>.<pool>.<stage>)."""
+
+    VALIDATE = "comixlab.media.validate"
+    NORMALIZE = "comixlab.media.normalize"
+    TRANSCRIBE = "comixlab.ai.transcribe"
+    ANALYZE = "comixlab.media.analyze"
+    IDENTIFY_SPEAKERS = "comixlab.ai.identify-speakers"
+    BUILD_STORY = "comixlab.ai.build-story"
+    PLAN_PAGES = "comixlab.ai.plan-pages"
+    STYLIZE = "comixlab.media.stylize"
+    COMPOSE = "comixlab.render.compose"
+    EXPORT = "comixlab.render.export"
+
+
+@dataclass(frozen=True)
+class PresignedPart:
+    """Presigned upload URL for a single multipart segment."""
+
+    part_number: int
+    upload_url: str
+
+
+@dataclass(frozen=True)
+class CompletedPart:
+    """Client-reported part number and ETag returned by object storage."""
+
+    part_number: int
+    etag: str
+
+
+@dataclass(frozen=True)
+class MultipartUploadInit:
+    """Result of initializing a direct-to-storage multipart upload."""
+
+    upload_id: str
+    bucket: str
+    object_key: str
+    expires_in_seconds: int
+    parts: list[PresignedPart]
+
+
+@dataclass(frozen=True)
+class StageMessage:
+    """Idempotent queue envelope dispatched to worker pools."""
+
+    job_id: str
+    workspace_id: str
+    project_id: str
+    stage: StageName
+    idempotency_key: str
+    payload: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class StageRun:
+    """Checkpoint state for one pipeline stage inside a Job."""
+
+    stage: StageName
+    status: JobState = JobState.QUEUED
+    attempt: int = 0
+    cache_key: str | None = None
+    output_key: str | None = None
+    error_code: str | None = None
+
+
+@dataclass
+class Project:
+    """Tenant-scoped ComixLab project with explicit rights attestation."""
+
+    id: str
+    workspace_id: str
+    title: str
+    rights_attested: bool
+    rights_attestation_version: str
+    description: str | None = None
+    character_notes: str | None = None
+    style_notes: str | None = None
+    created_at: datetime = field(default_factory=utc_now)
+
+
+@dataclass
+class SourceAsset:
+    """Validated or uploaded source video metadata."""
+
+    id: str
+    workspace_id: str
+    project_id: str
+    object_key: str
+    content_type: str
+    size_bytes: int
+    sha256: str | None = None
+    created_at: datetime = field(default_factory=utc_now)
+
+
+@dataclass
+class Job:
+    """Pipeline execution record tracking stage-by-stage checkpoints."""
+
+    id: str
+    workspace_id: str
+    project_id: str
+    idempotency_key: str
+    state: JobState = JobState.QUEUED
+    stages: list[StageRun] = field(default_factory=list)
+    created_at: datetime = field(default_factory=utc_now)
+
+
+def build_tenant_object_key(workspace_id: str, project_id: str, filename: str) -> str:
+    """Build a tenant-isolated object key prefixed with <workspace_id>/<project_id>/."""
+    safe_name = filename.strip().replace("\\", "/").split("/")[-1]
+    if not safe_name:
+        raise ValueError("filename must not be empty")
+    return f"{workspace_id}/{project_id}/source/{safe_name}"

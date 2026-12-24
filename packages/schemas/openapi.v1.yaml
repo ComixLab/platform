@@ -1,0 +1,62 @@
+openapi: 3.1.0
+info:
+  title: ComixLab Platform API
+  version: 0.1.0
+  description: >
+    Step 2 vertical-slice API contract covering project creation,
+    direct-to-R2 multipart uploads, and job dispatch.
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service is alive
+  /readyz:
+    get:
+      summary: Readiness probe
+      responses:
+        "200":
+          description: Service dependencies are ready
+  /v1/projects:
+    post:
+      summary: Create project and record rights attestation
+      operationId: createProject
+      responses:
+        "201":
+          description: Project created
+  /v1/projects/{project_id}/uploads/init:
+    post:
+      summary: Initialize R2 multipart upload
+      operationId: initMultipartUpload
+      responses:
+        "201":
+          description: Multipart upload initialized
+  /v1/projects/{project_id}/uploads/{upload_id}/complete:
+    post:
+      summary: Verify parts/size, finalize asset, and enqueue validation stage
+      operationId: completeMultipartUpload
+      responses:
+        "202":
+          description: Upload finalized and validation enqueued
+  /v1/projects/{project_id}/uploads/{upload_id}:
+    delete:
+      summary: Abort multipart upload
+      operationId: abortMultipartUpload
+      responses:
+        "204":
+          description: Multipart upload aborted
+  /v1/projects/{project_id}/jobs:
+    post:
+      summary: Start generation job (requires Idempotency-Key header)
+      operationId: startJob
+      responses:
+        "202":
+          description: Job queued
+  /v1/jobs/{job_id}:
+    get:
+      summary: Fetch stage-by-stage job status and progress
+      operationId: getJob
+      responses:
+        "200":
+          description: Job status

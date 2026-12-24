@@ -1,0 +1,8 @@
+{
+  "name": "@comixlab/schemas",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "generate": "echo 'Configure openapi-typescript and json-schema-to-typescript here to emit packages/schemas/generated/ts/'"
+  }
+}

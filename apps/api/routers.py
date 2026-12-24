@@ -1,0 +1,263 @@
+"""Thin FastAPI route handlers delegating domain work to Ports."""
+
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+
+from apps.api.dependencies import Container, get_container, get_workspace_id
+from apps.api.dto import (
+    CompleteUploadRequest,
+    CompleteUploadResponse,
+    CreateProjectRequest,
+    InitUploadRequest,
+    InitUploadResponse,
+    JobResponse,
+    PresignedPartDTO,
+    ProjectResponse,
+    to_job_response,
+)
+from packages.core.domain import (
+    CompletedPart,
+    Job,
+    JobState,
+    Project,
+    SourceAsset,
+    StageMessage,
+    StageName,
+    StageRun,
+    build_tenant_object_key,
+)
+
+ContainerDep = Annotated[Container, Depends(get_container)]
+WorkspaceDep = Annotated[str, Depends(get_workspace_id)]
+
+health_router = APIRouter(tags=["health"])
+projects_router = APIRouter(prefix="/v1/projects", tags=["projects"])
+jobs_router = APIRouter(prefix="/v1", tags=["jobs"])
+
+
+def _require_project(container: Container, *, workspace_id: str, project_id: str) -> Project:
+    project = container.projects.get(workspace_id=workspace_id, project_id=project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+def _create_initial_job(
+    container: Container,
+    *,
+    workspace_id: str,
+    project_id: str,
+    idempotency_key: str,
+    payload: dict[str, object] | None = None,
+) -> Job:
+    job = Job(
+        id=f"job_{uuid4().hex[:16]}",
+        workspace_id=workspace_id,
+        project_id=project_id,
+        idempotency_key=idempotency_key,
+        state=JobState.QUEUED,
+        stages=[StageRun(stage=StageName.VALIDATE), StageRun(stage=StageName.NORMALIZE)],
+    )
+    container.jobs.create(job)
+    container.workflow.enqueue_stage(
+        StageMessage(
+            job_id=job.id,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            stage=StageName.VALIDATE,
+            idempotency_key=f"{job.id}:validate",
+            payload=payload or {},
+        )
+    )
+    return job
+
+
+@health_router.get("/healthz")
+def healthz() -> dict[str, str]:
+    """Liveness probe."""
+    return {"status": "ok"}
+
+
+@health_router.get("/readyz")
+def readyz(container: ContainerDep) -> dict[str, str]:
+    """Readiness probe reporting active environment."""
+    return {"status": "ready", "env": container.settings.env}
+
+
+@projects_router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
+def create_project(
+    payload: CreateProjectRequest,
+    workspace_id: WorkspaceDep,
+    container: ContainerDep,
+) -> ProjectResponse:
+    """Create a tenant-scoped project and store rights attestation."""
+    project = Project(
+        id=f"prj_{uuid4().hex[:16]}",
+        workspace_id=workspace_id,
+        title=payload.title,
+        description=payload.description,
+        rights_attested=payload.rights_attested,
+        rights_attestation_version=payload.rights_attestation_version,
+        character_notes=payload.character_notes,
+        style_notes=payload.style_notes,
+    )
+    container.projects.create(project)
+    return ProjectResponse(
+        id=project.id,
+        workspace_id=project.workspace_id,
+        title=project.title,
+        description=project.description,
+        rights_attested=project.rights_attested,
+        rights_attestation_version=project.rights_attestation_version,
+        created_at=project.created_at,
+    )
+
+
+@projects_router.post(
+    "/{project_id}/uploads/init",
+    response_model=InitUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def init_upload(
+    project_id: str,
+    payload: InitUploadRequest,
+    workspace_id: WorkspaceDep,
+    container: ContainerDep,
+) -> InitUploadResponse:
+    """Initialize a direct-to-storage multipart upload with tenant-prefixed key."""
+    _require_project(container, workspace_id=workspace_id, project_id=project_id)
+    max_bytes = container.settings.media_max_upload_mb * 1024 * 1024
+    if payload.size_bytes > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Upload exceeds max size of {container.settings.media_max_upload_mb} MB",
+        )
+
+    object_key = build_tenant_object_key(workspace_id, project_id, payload.filename)
+    init = container.storage.init_multipart_upload(
+        bucket=container.settings.media_source_bucket,
+        object_key=object_key,
+        content_type=payload.content_type,
+        size_bytes=payload.size_bytes,
+        part_size_bytes=payload.part_size_bytes,
+    )
+    return InitUploadResponse(
+        upload_id=init.upload_id,
+        object_key=init.object_key,
+        bucket=init.bucket,
+        expires_in_seconds=init.expires_in_seconds,
+        parts=[
+            PresignedPartDTO(part_number=part.part_number, upload_url=part.upload_url)
+            for part in init.parts
+        ],
+    )
+
+
+@projects_router.post(
+    "/{project_id}/uploads/{upload_id}/complete",
+    response_model=CompleteUploadResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def complete_upload(
+    project_id: str,
+    upload_id: str,
+    payload: CompleteUploadRequest,
+    workspace_id: WorkspaceDep,
+    container: ContainerDep,
+) -> CompleteUploadResponse:
+    """Finalize multipart upload, record SourceAsset, and enqueue validation stage."""
+    _require_project(container, workspace_id=workspace_id, project_id=project_id)
+    try:
+        verified_size = container.storage.complete_multipart_upload(
+            bucket=container.settings.media_source_bucket,
+            object_key=payload.object_key,
+            upload_id=upload_id,
+            parts=[CompletedPart(part_number=p.part_number, etag=p.etag) for p in payload.parts],
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    asset = SourceAsset(
+        id=f"src_{uuid4().hex[:16]}",
+        workspace_id=workspace_id,
+        project_id=project_id,
+        object_key=payload.object_key,
+        content_type="video/mp4",
+        size_bytes=verified_size,
+    )
+    container.projects.save_asset(asset)
+    job = _create_initial_job(
+        container,
+        workspace_id=workspace_id,
+        project_id=project_id,
+        idempotency_key=f"upload:{upload_id}",
+        payload={"asset_id": asset.id, "object_key": asset.object_key},
+    )
+    return CompleteUploadResponse(asset_id=asset.id, object_key=asset.object_key, job_id=job.id)
+
+
+@projects_router.delete("/{project_id}/uploads/{upload_id}", status_code=status.HTTP_204_NO_CONTENT)
+def abort_upload(
+    project_id: str,
+    upload_id: str,
+    object_key: str,
+    workspace_id: WorkspaceDep,
+    container: ContainerDep,
+) -> Response:
+    """Abort an incomplete multipart upload."""
+    _require_project(container, workspace_id=workspace_id, project_id=project_id)
+    container.storage.abort_multipart_upload(
+        bucket=container.settings.media_source_bucket,
+        object_key=object_key,
+        upload_id=upload_id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@jobs_router.post(
+    "/projects/{project_id}/jobs",
+    response_model=JobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def start_job(
+    project_id: str,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    workspace_id: WorkspaceDep,
+    container: ContainerDep,
+) -> JobResponse:
+    """Start a generation job idempotently via Idempotency-Key."""
+    _require_project(container, workspace_id=workspace_id, project_id=project_id)
+    existing = container.jobs.get_by_idempotency_key(
+        workspace_id=workspace_id,
+        project_id=project_id,
+        idempotency_key=idempotency_key,
+    )
+    if existing is not None:
+        return to_job_response(existing)
+
+    job = _create_initial_job(
+        container,
+        workspace_id=workspace_id,
+        project_id=project_id,
+        idempotency_key=idempotency_key,
+    )
+    return to_job_response(job)
+
+
+@jobs_router.get("/jobs/{job_id}", response_model=JobResponse)
+def get_job(
+    job_id: str,
+    workspace_id: WorkspaceDep,
+    container: ContainerDep,
+) -> JobResponse:
+    """Fetch tenant-scoped job progress and stage checkpoints."""
+    job = container.jobs.get(workspace_id=workspace_id, job_id=job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return to_job_response(job)

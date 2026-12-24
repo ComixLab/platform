@@ -1,0 +1,109 @@
+"""Cloudflare R2 (S3-compatible) StoragePort adapter."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from packages.core.domain import CompletedPart, MultipartUploadInit, PresignedPart
+
+
+class CloudflareR2StorageAdapter:
+    """StoragePort adapter for Cloudflare R2 or local MinIO via boto3."""
+
+    def __init__(
+        self,
+        *,
+        endpoint_url: str,
+        access_key_id: str,
+        secret_access_key: str,
+        region_name: str = "auto",
+    ) -> None:
+        try:
+            import boto3  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise RuntimeError("Install boto3 to use CloudflareR2StorageAdapter") from exc
+
+        self._s3: Any = boto3.client(
+            "s3",
+            endpoint_url=endpoint_url,
+            aws_access_key_id=access_key_id,
+            aws_secret_access_key=secret_access_key,
+            region_name=region_name,
+        )
+
+    def init_multipart_upload(
+        self,
+        *,
+        bucket: str,
+        object_key: str,
+        content_type: str,
+        size_bytes: int,
+        part_size_bytes: int,
+    ) -> MultipartUploadInit:
+        created = self._s3.create_multipart_upload(
+            Bucket=bucket,
+            Key=object_key,
+            ContentType=content_type,
+        )
+        upload_id = str(created["UploadId"])
+        part_count = max(1, math.ceil(size_bytes / part_size_bytes))
+        expires_in = 3600
+        parts = [
+            PresignedPart(
+                part_number=index,
+                upload_url=str(
+                    self._s3.generate_presigned_url(
+                        ClientMethod="upload_part",
+                        Params={
+                            "Bucket": bucket,
+                            "Key": object_key,
+                            "UploadId": upload_id,
+                            "PartNumber": index,
+                        },
+                        ExpiresIn=expires_in,
+                    )
+                ),
+            )
+            for index in range(1, part_count + 1)
+        ]
+        return MultipartUploadInit(
+            upload_id=upload_id,
+            bucket=bucket,
+            object_key=object_key,
+            expires_in_seconds=expires_in,
+            parts=parts,
+        )
+
+    def complete_multipart_upload(
+        self,
+        *,
+        bucket: str,
+        object_key: str,
+        upload_id: str,
+        parts: list[CompletedPart],
+    ) -> int:
+        sorted_parts = sorted(parts, key=lambda part: part.part_number)
+        self._s3.complete_multipart_upload(
+            Bucket=bucket,
+            Key=object_key,
+            UploadId=upload_id,
+            MultipartUpload={
+                "Parts": [{"PartNumber": p.part_number, "ETag": p.etag} for p in sorted_parts]
+            },
+        )
+        head = self._s3.head_object(Bucket=bucket, Key=object_key)
+        return int(head["ContentLength"])
+
+    def abort_multipart_upload(
+        self,
+        *,
+        bucket: str,
+        object_key: str,
+        upload_id: str,
+    ) -> None:
+        self._s3.abort_multipart_upload(
+            Bucket=bucket,
+            Key=object_key,
+            UploadId=upload_id,
+        )
