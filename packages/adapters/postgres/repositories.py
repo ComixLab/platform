@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import timezone
+from datetime import UTC
 
 from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
@@ -22,18 +22,10 @@ def create_db_engine(database_url: str) -> Engine:
     return create_engine(clean_url, pool_pre_ping=True)
 
 
-def _as_utc(dt: object) -> object:
-    from datetime import datetime
-
-    if isinstance(dt, datetime) and dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt
-
-
 def _to_project(row: ProjectModel) -> Project:
     created_at = row.created_at
     if created_at.tzinfo is None:
-        created_at = created_at.replace(tzinfo=timezone.utc)
+        created_at = created_at.replace(tzinfo=UTC)
     return Project(
         id=row.id,
         workspace_id=row.workspace_id,
@@ -50,7 +42,7 @@ def _to_project(row: ProjectModel) -> Project:
 def _to_job(row: JobModel) -> Job:
     created_at = row.created_at
     if created_at.tzinfo is None:
-        created_at = created_at.replace(tzinfo=timezone.utc)
+        created_at = created_at.replace(tzinfo=UTC)
     return Job(
         id=row.id,
         workspace_id=row.workspace_id,
