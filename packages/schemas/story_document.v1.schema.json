@@ -1,0 +1,96 @@
+{
+  "$id": "story-document.v1.schema.json",
+  "title": "StoryDocumentV1",
+  "description": "Format-neutral ComixLab StoryDocument v1.0 shared by comic, magazine, and illustrated book composers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source", "characters", "signals", "scenes"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "duration_ms"],
+      "properties": {
+        "type": { "type": "string", "enum": ["video"] },
+        "id": { "type": "string", "minLength": 1 },
+        "duration_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "aliases": { "type": "array", "items": { "type": "string" }, "default": [] }
+        }
+      }
+    },
+    "signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["must_include", "must_exclude"],
+      "properties": {
+        "must_include": { "type": "array", "items": { "$ref": "#/$defs/time_range" } },
+        "must_exclude": { "type": "array", "items": { "$ref": "#/$defs/time_range" } }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "summary", "importance", "reason", "beats"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "summary": { "type": "string" },
+          "importance": { "type": "number", "minimum": 0, "maximum": 1 },
+          "reason": { "type": "string" },
+          "beats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "start_ms",
+                "end_ms",
+                "speaker",
+                "original_text",
+                "language",
+                "confidence",
+                "candidate_frames"
+              ],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "start_ms": { "type": "integer", "minimum": 0 },
+                "end_ms": { "type": "integer", "minimum": 0 },
+                "speaker": { "type": ["string", "null"] },
+                "original_text": { "type": "string" },
+                "language": { "type": "string", "examples": ["en", "hi", "hi-Latn"] },
+                "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+                "candidate_frames": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "time_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_ms", "end_ms"],
+      "properties": {
+        "start_ms": { "type": "integer", "minimum": 0 },
+        "end_ms": { "type": "integer", "minimum": 0 },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}
