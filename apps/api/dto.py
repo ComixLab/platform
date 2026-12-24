@@ -1,0 +1,111 @@
+"""Pydantic v2 HTTP request/response DTOs aligned with packages/schemas/openapi.v1.yaml."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from packages.core.domain import Job, JobState
+
+
+class CreateProjectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    rights_attested: Literal[True]
+    rights_attestation_version: str = Field(min_length=1)
+    character_notes: str | None = None
+    style_notes: str | None = None
+
+
+class ProjectResponse(BaseModel):
+    id: str
+    workspace_id: str
+    title: str
+    description: str | None
+    rights_attested: bool
+    rights_attestation_version: str
+    created_at: datetime
+
+
+class InitUploadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str = Field(min_length=1)
+    content_type: Literal["video/mp4", "video/quicktime", "video/webm", "video/x-matroska"]
+    size_bytes: int = Field(gt=0)
+    sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    part_size_bytes: int = Field(default=10 * 1024 * 1024, ge=5 * 1024 * 1024)
+
+
+class PresignedPartDTO(BaseModel):
+    part_number: int
+    upload_url: str
+
+
+class InitUploadResponse(BaseModel):
+    upload_id: str
+    object_key: str
+    bucket: str
+    expires_in_seconds: int
+    parts: list[PresignedPartDTO]
+
+
+class CompletedPartDTO(BaseModel):
+    part_number: int = Field(ge=1)
+    etag: str = Field(min_length=1)
+
+
+class CompleteUploadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    object_key: str = Field(min_length=1)
+    parts: list[CompletedPartDTO] = Field(min_length=1)
+
+
+class CompleteUploadResponse(BaseModel):
+    asset_id: str
+    object_key: str
+    job_id: str
+    status: Literal["queued"] = "queued"
+
+
+class StageRunDTO(BaseModel):
+    stage: str
+    status: JobState
+    attempt: int
+    output_key: str | None = None
+    error_code: str | None = None
+
+
+class JobResponse(BaseModel):
+    id: str
+    workspace_id: str
+    project_id: str
+    state: JobState
+    stages: list[StageRunDTO]
+    created_at: datetime
+
+
+def to_job_response(job: Job) -> JobResponse:
+    """Map domain Job entity to HTTP JobResponse DTO."""
+    return JobResponse(
+        id=job.id,
+        workspace_id=job.workspace_id,
+        project_id=job.project_id,
+        state=job.state,
+        stages=[
+            StageRunDTO(
+                stage=stage.stage.value,
+                status=stage.status,
+                attempt=stage.attempt,
+                output_key=stage.output_key,
+                error_code=stage.error_code,
+            )
+            for stage in job.stages
+        ],
+        created_at=job.created_at,
+    )
