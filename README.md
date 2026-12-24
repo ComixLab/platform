@@ -28,8 +28,8 @@ platform/
 │       ├── ci.yml                   # lint, typecheck, arch-boundaries, schema-check, unit-tests, security
 │       └── image-publish.yml        # linux/amd64 container image builds -> ghcr.io/comixlab/*
 ├── apps/
-│   ├── api/                         # Thin FastAPI controllers, DTOs, DI container, CF Access JWT guard
-│   └── worker/                      # Idempotent StageRunner + stubbed validate/normalize stages
+│   ├── api/                         # Thin FastAPI controllers, DTOs, DI container, CF Access guard, Dockerfile
+│   └── worker/                      # Idempotent StageRunner, validate/normalize stages, CLI entrypoint, Dockerfile
 ├── packages/
 │   ├── core/                        # Pure domain entities & typed Ports (zero vendor SDKs)
 │   ├── modules/                     # Isolated domain modules
