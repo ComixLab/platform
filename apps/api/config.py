@@ -28,3 +28,11 @@ class Settings(BaseSettings):
     # Workflow adapter (in_memory | azure_queue)
     workflow_backend: str = "in_memory"
     workflow_azure_queue_account_url: str = ""
+    # Observability (structlog + Sentry Free + OpenTelemetry -> Grafana Cloud Free)
+    obs_service_name: str = "comixlab-api"
+    obs_log_level: str = "INFO"
+    obs_log_json: bool = True
+    obs_sentry_dsn: str = ""
+    obs_sentry_traces_sample_rate: float = 0.1
+    obs_otel_otlp_endpoint: str = ""
+    obs_otel_otlp_headers: str = ""
