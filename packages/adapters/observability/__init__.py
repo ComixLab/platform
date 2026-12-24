@@ -63,7 +63,6 @@ def configure_sentry(
         dsn=clean_dsn,
         environment=environment,
         traces_sample_rate=traces_sample_rate,
-        send_default_pii=False,
     )
     return True
 
