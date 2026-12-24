@@ -16,11 +16,15 @@ PUBLIC_PATHS = frozenset({"/healthz", "/readyz"})
 
 def _verify_cf_access_jwt(token: str, *, team_domain: str, audience: str) -> dict[str, object]:
     """Verify Cf-Access-Jwt-Assertion against Cloudflare Access JWKS."""
-    import jwt  # type: ignore[import-not-found]
+    import jwt
     from jwt import PyJWKClient
-
-    scheme = "https"
-    issuer = f"{scheme}://{team_domain.rstrip('/')}"
+    normalized_domain = (
+        team_domain.strip()
+        .removeprefix("https://")
+        .removeprefix("http://")
+        .rstrip("/")
+    )
+    issuer = f"https://{normalized_domain}"
     jwks_url = f"{issuer}/cdn-cgi/access/certs"
     signing_key = PyJWKClient(jwks_url).get_signing_key_from_jwt(token)
     claims: dict[str, object] = jwt.decode(
