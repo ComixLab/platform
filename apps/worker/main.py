@@ -14,6 +14,7 @@ from packages.adapters.in_memory import (
 )
 from packages.adapters.media.ffmpeg import FFmpegMediaAdapter
 from packages.core.domain import StageName
+from packages.core.errors import PermanentStageError
 from packages.core.ports import (
     JobRepositoryPort,
     QueueConsumerPort,
@@ -36,6 +37,7 @@ def drain_media_queues(
     stages: tuple[StageName, ...] = (StageName.VALIDATE, StageName.NORMALIZE),
     max_messages: int = 10,
     visibility_timeout: int = 300,
+    max_dequeue_count: int = 3,
 ) -> int:
     """Poll each stage queue up to max_messages total and process messages."""
     processed = 0
@@ -51,11 +53,11 @@ def drain_media_queues(
         for queued in messages:
             try:
                 runner.handle(queued.message)
-            except ValueError as exc:
+            except (PermanentStageError, LookupError) as exc:
                 logger.error(
                     json.dumps(
                         {
-                            "event": "queue_message_validation_failed",
+                            "event": "queue_message_permanent_failure",
                             "stage": stage.value,
                             "job_id": queued.message.job_id,
                             "error_code": type(exc).__name__,
@@ -66,16 +68,30 @@ def drain_media_queues(
                 processed += 1
                 continue
             except Exception as exc:
-                logger.error(
-                    json.dumps(
-                        {
-                            "event": "queue_message_failed",
-                            "stage": stage.value,
-                            "job_id": queued.message.job_id,
-                            "error_code": type(exc).__name__,
-                        }
+                if queued.dequeue_count >= max_dequeue_count:
+                    logger.error(
+                        json.dumps(
+                            {
+                                "event": "queue_message_max_retries_exceeded",
+                                "stage": stage.value,
+                                "job_id": queued.message.job_id,
+                                "error_code": type(exc).__name__,
+                            }
+                        )
                     )
-                )
+                    consumer.delete_message(stage, queued.receipt)
+                    processed += 1
+                else:
+                    logger.error(
+                        json.dumps(
+                            {
+                                "event": "queue_message_retryable_failure",
+                                "stage": stage.value,
+                                "job_id": queued.message.job_id,
+                                "error_code": type(exc).__name__,
+                            }
+                        )
+                    )
                 continue
             consumer.delete_message(stage, queued.receipt)
             processed += 1
@@ -108,13 +124,17 @@ def _build_storage(cfg: WorkerSettings) -> StoragePort:
     return InMemoryStorageAdapter()
 
 
-def _build_workflow(cfg: WorkerSettings) -> WorkflowPort:
+def _build_workflow(cfg: WorkerSettings) -> tuple[WorkflowPort, QueueConsumerPort]:
     """Construct workflow queue adapter from worker settings."""
     if cfg.workflow_backend == "azure_queue":
         from packages.adapters.azure_queue import AzureStorageQueueWorkflowAdapter
 
-        return AzureStorageQueueWorkflowAdapter(account_url=cfg.workflow_azure_queue_account_url)
-    return InMemoryWorkflowAdapter()
+        adapter = AzureStorageQueueWorkflowAdapter(
+            account_url=cfg.workflow_azure_queue_account_url
+        )
+        return adapter, adapter
+    in_memory = InMemoryWorkflowAdapter()
+    return in_memory, in_memory
 
 
 def main() -> None:
@@ -126,8 +146,11 @@ def main() -> None:
     )
     jobs = _build_jobs(cfg)
     storage = _build_storage(cfg)
-    workflow = _build_workflow(cfg)
-    media = FFmpegMediaAdapter()
+    workflow, consumer = _build_workflow(cfg)
+    media = FFmpegMediaAdapter(
+        probe_timeout_s=cfg.media_probe_timeout_s,
+        normalize_timeout_s=cfg.media_normalize_timeout_s,
+    )
     runner = StageRunner(
         jobs=jobs,
         workflow=workflow,
@@ -140,13 +163,13 @@ def main() -> None:
         max_dimension=cfg.media_max_dimension,
         target_fps=cfg.media_target_fps,
     )
-    consumer: QueueConsumerPort = workflow  # type: ignore[assignment]
     _log_json("worker_drain_started", env=cfg.env)
     processed = drain_media_queues(
         runner=runner,
         consumer=consumer,
         max_messages=cfg.worker_max_messages_per_run,
         visibility_timeout=cfg.worker_visibility_timeout_seconds,
+        max_dequeue_count=cfg.worker_max_dequeue_count,
     )
     _log_json("worker_drain_completed", env=cfg.env, processed=processed)
 
