@@ -8,6 +8,7 @@ infra-down:
 
 codegen:
 	uv run python scripts/codegen_schemas.py
+	PYTHONPATH=. uv run python scripts/export_openapi.py
 	pnpm --filter @comixlab/schemas generate
 
 check:

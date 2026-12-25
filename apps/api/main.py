@@ -11,6 +11,7 @@ from apps.api.config import Settings
 from apps.api.dependencies import Container, build_container
 from apps.api.middleware.cf_access import CloudflareAccessMiddleware
 from apps.api.middleware.request_id import RequestContextMiddleware
+from apps.api.openapi import API_DESCRIPTION, API_TITLE, API_VERSION, TAGS_METADATA
 from apps.api.routers import health_router, jobs_router, projects_router
 from packages.adapters.observability import (
     configure_logging,
@@ -38,7 +39,18 @@ def create_app(container: Container | None = None) -> FastAPI:
         otlp_endpoint=cfg.obs_otel_otlp_endpoint,
         otlp_headers=cfg.obs_otel_otlp_headers.get_secret_value(),
     )
-    application = FastAPI(title="ComixLab Platform API", version="0.1.0")
+    docs = cfg.docs_enabled
+    application = FastAPI(
+        title=API_TITLE,
+        version=API_VERSION,
+        description=API_DESCRIPTION,
+        openapi_tags=TAGS_METADATA,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
+        generate_unique_id_function=lambda route: route.name,
+        swagger_ui_parameters={"persistAuthorization": True, "displayRequestDuration": True},
+    )
     application.state.container = app_container
     application.add_middleware(CloudflareAccessMiddleware, settings=app_container.settings)
     application.add_middleware(RequestContextMiddleware)

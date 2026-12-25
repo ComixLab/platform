@@ -1,4 +1,4 @@
-"""Pydantic v2 HTTP request/response DTOs aligned with packages/schemas/openapi.v1.yaml."""
+"""Pydantic v2 HTTP request/response DTOs exported to packages/schemas/generated/openapi.v1.json."""
 
 from __future__ import annotations
 

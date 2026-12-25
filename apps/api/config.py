@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     env: str = "local"
     media_source_bucket: str = "cxl-source-videos-dev"
     media_max_upload_mb: int = 2048
+    # Swagger UI / ReDoc / openapi.json. None = on everywhere except env == "prod".
+    api_docs_enabled: bool | None = None
 
     # Cloudflare Zero Trust Access (required in dev environment)
     auth_cf_access_enabled: bool = False
@@ -53,3 +55,10 @@ class Settings(BaseSettings):
     # Repository adapter (in_memory | postgres)
     repository_backend: Literal["in_memory", "postgres"] = "in_memory"
     database_url: SecretStr = SecretStr("")
+
+    @property
+    def docs_enabled(self) -> bool:
+        """Whether interactive API docs are served (off in prod unless forced on)."""
+        if self.api_docs_enabled is not None:
+            return self.api_docs_enabled
+        return self.env != "prod"

@@ -20,6 +20,7 @@ from apps.api.dto import (
     ProjectResponse,
     to_job_response,
 )
+from apps.api.openapi import COMMON_ERRORS
 from packages.core.domain import (
     CompletedPart,
     Job,
@@ -39,8 +40,8 @@ ContainerDep = Annotated[Container, Depends(get_container)]
 WorkspaceDep = Annotated[str, Depends(get_workspace_id)]
 
 health_router = APIRouter(tags=["health"])
-projects_router = APIRouter(prefix="/v1/projects", tags=["projects"])
-jobs_router = APIRouter(prefix="/v1", tags=["jobs"])
+projects_router = APIRouter(prefix="/v1/projects", tags=["projects"], responses=COMMON_ERRORS)
+jobs_router = APIRouter(prefix="/v1", tags=["jobs"], responses=COMMON_ERRORS)
 
 
 def _require_project(container: Container, *, workspace_id: str, project_id: str) -> Project:
@@ -134,6 +135,10 @@ def create_project(
     "/{project_id}/uploads/init",
     response_model=InitUploadResponse,
     status_code=status.HTTP_201_CREATED,
+    responses={
+        404: {"description": "Project not found."},
+        413: {"description": "Declared size exceeds the upload limit."},
+    },
 )
 def init_upload(
     project_id: str,
@@ -179,6 +184,11 @@ def init_upload(
     "/{project_id}/uploads/{upload_id}/complete",
     response_model=CompleteUploadResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        400: {"description": "Parts or object key rejected."},
+        404: {"description": "Project or upload not found."},
+        413: {"description": "Stored object exceeds the upload limit."},
+    },
 )
 def complete_upload(
     project_id: str,
@@ -252,6 +262,10 @@ def abort_upload(
     "/projects/{project_id}/jobs",
     response_model=JobResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        404: {"description": "Project not found."},
+        409: {"description": "No source video uploaded yet."},
+    },
 )
 def start_job(
     project_id: str,
@@ -282,7 +296,11 @@ def start_job(
     return to_job_response(job)
 
 
-@jobs_router.get("/jobs/{job_id}", response_model=JobResponse)
+@jobs_router.get(
+    "/jobs/{job_id}",
+    response_model=JobResponse,
+    responses={404: {"description": "Job not found."}},
+)
 def get_job(
     job_id: str,
     workspace_id: WorkspaceDep,

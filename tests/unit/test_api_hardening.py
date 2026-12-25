@@ -162,3 +162,32 @@ def test_cors_preflight_allowed_only_for_configured_origin() -> None:
     )
     assert ok.headers.get("access-control-allow-origin") == "https://app.example"
     assert "access-control-allow-origin" not in bad.headers
+
+
+def test_openapi_advertises_bearer_auth_tags_and_operation_ids() -> None:
+    spec = _client().get("/openapi.json").json()
+    assert spec["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
+    assert {t["name"] for t in spec["tags"]} == {"health", "projects", "jobs"}
+    ops = {op["operationId"] for path in spec["paths"].values() for op in path.values()}
+    assert {"create_project", "init_upload", "complete_upload", "start_job", "get_job"} <= ops
+    start = spec["paths"]["/v1/projects/{project_id}/jobs"]["post"]["responses"]
+    assert {"401", "409", "422", "503"} <= set(start)
+
+
+def test_docs_default_on_except_prod_and_can_be_forced() -> None:
+    assert _client().get("/docs").status_code == 200
+    assert Settings(env="prod").docs_enabled is False
+    assert Settings(env="prod", api_docs_enabled=True).docs_enabled is True
+    off = TestClient(create_app(build_container(Settings(env="dev", api_docs_enabled=False))))
+    assert off.get("/docs").status_code == 404
+    assert off.get("/openapi.json").status_code == 404
+
+
+def test_exported_openapi_matches_live_spec() -> None:
+    import json
+    from pathlib import Path
+
+    from scripts.export_openapi import build_spec
+
+    committed = json.loads(Path("packages/schemas/generated/openapi.v1.json").read_text())
+    assert committed == json.loads(json.dumps(build_spec(), sort_keys=True))
