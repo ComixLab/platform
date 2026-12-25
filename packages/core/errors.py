@@ -9,3 +9,7 @@ class PersistenceError(RuntimeError):
 
 class AuthenticationError(RuntimeError):
     """Authentication failure raised by auth adapters; never carries vendor types."""
+
+
+class MediaProcessingError(RuntimeError):
+    """Media inspection or transcoding failure raised by media adapters."""
