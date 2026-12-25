@@ -181,6 +181,11 @@ def is_tenant_source_key(workspace_id: str, project_id: str, object_key: str) ->
     # Keys are always '<prefix><single filename>' (see build_tenant_object_key), so the
     # remainder must be one non-reserved name with no separators or control characters.
     name = object_key[len(prefix) :]
+    token, sep, rest = name.partition("/")
+    if sep:  # optional single per-upload token segment: <12 hex>/<name>
+        if len(token) != 12 or any(c not in "0123456789abcdef" for c in token):
+            return False
+        name = rest
     if not name or name in {".", ".."} or len(name) > MAX_FILENAME_LENGTH:
         return False
     return not any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in name)
