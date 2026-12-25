@@ -217,3 +217,70 @@ class QueuedStageMessage:
     message: StageMessage
     receipt: QueueReceipt
     dequeue_count: int = 1
+
+def is_tenant_working_key(
+    workspace_id: str,
+    project_id: str,
+    job_id: str,
+    object_key: str,
+) -> bool:
+    """Return True only if ``object_key`` lives under this job's working prefix."""
+    if not object_key or len(object_key) > MAX_OBJECT_KEY_LENGTH:
+        return False
+    prefix = f"{workspace_id}/{project_id}/working/{job_id}/"
+    if not object_key.startswith(prefix):
+        return False
+    name = object_key[len(prefix) :]
+    if not name or name in {".", ".."} or len(name) > MAX_FILENAME_LENGTH:
+        return False
+    return not any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in name)
+
+
+@dataclass(frozen=True)
+class TranscriptWord:
+    """Word-level timestamp and probability emitted by speech-to-text."""
+
+    word: str
+    start_ms: int
+    end_ms: int
+    probability: float
+
+
+@dataclass(frozen=True)
+class TranscriptSegment:
+    """Timestamped transcript segment containing word-level alignment."""
+
+    id: int
+    start_ms: int
+    end_ms: int
+    text: str
+    words: tuple[TranscriptWord, ...]
+    avg_logprob: float | None = None
+    no_speech_prob: float | None = None
+
+
+@dataclass(frozen=True)
+class TranscriptResult:
+    """Raw transcription output returned by a TranscriptionPort adapter."""
+
+    language: str
+    language_probability: float
+    duration_ms: int
+    model_name: str
+    segments: tuple[TranscriptSegment, ...]
+
+
+@dataclass(frozen=True)
+class TranscriptDocument:
+    """Versioned transcript artifact persisted for a pipeline job."""
+
+    schema_version: str
+    job_id: str
+    workspace_id: str
+    project_id: str
+    audio_key: str
+    language: str
+    language_probability: float
+    duration_ms: int
+    model_name: str
+    segments: tuple[TranscriptSegment, ...]
