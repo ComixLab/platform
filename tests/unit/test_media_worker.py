@@ -26,12 +26,12 @@ from packages.core.domain import (
     JobState,
     MediaNormalizeOutput,
     MediaProbe,
+    QueuedStageMessage,
     StageMessage,
     StageName,
     StageRun,
 )
 from packages.core.errors import MediaProcessingError, PermanentStageError
-from packages.core.ports import QueuedMessage
 
 SOURCE_BUCKET = "cxl-source-videos-dev"
 WORKING_BUCKET = "cxl-working-media-dev"
@@ -409,11 +409,11 @@ def test_drain_media_queues_deletes_after_max_dequeue_count() -> None:
             *,
             max_messages: int,
             visibility_timeout: int,
-        ) -> list[QueuedMessage]:
+        ) -> list[QueuedStageMessage]:
             if stage != StageName.VALIDATE:
                 return []
             return [
-                QueuedMessage(
+                QueuedStageMessage(
                     message=_make_message(StageName.VALIDATE),
                     receipt="rcpt-1",
                     dequeue_count=self._dequeue_count,
