@@ -5,3 +5,7 @@ from __future__ import annotations
 
 class PersistenceError(RuntimeError):
     """Persistence failure raised by repository adapters; never carries vendor types."""
+
+
+class AuthenticationError(RuntimeError):
+    """Authentication failure raised by auth adapters; never carries vendor types."""
