@@ -57,12 +57,34 @@ def _build_workflow(cfg: Settings) -> WorkflowPort:
 def build_container(settings: Settings | None = None) -> Container:
     """Build the application dependency container from typed settings."""
     cfg = settings or Settings()
+    if cfg.repository_backend == "postgres":
+        if not cfg.database_url:
+            raise ValueError(
+                "COMIXLAB_DATABASE_URL must be set when COMIXLAB_REPOSITORY_BACKEND='postgres'"
+            )
+        from sqlalchemy.orm import sessionmaker
+
+        from packages.adapters.postgres import (
+            PostgresJobRepository,
+            PostgresProjectRepository,
+            create_db_engine,
+        )
+
+        engine = create_db_engine(cfg.database_url)
+        session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+        projects: ProjectRepositoryPort = PostgresProjectRepository(session_factory)
+        jobs: JobRepositoryPort = PostgresJobRepository(session_factory)
+    elif cfg.repository_backend == "in_memory":
+        projects = InMemoryProjectRepository()
+        jobs = InMemoryJobRepository()
+    else:
+        raise ValueError(f"Unsupported repository_backend: {cfg.repository_backend}")
     return Container(
         settings=cfg,
         storage=_build_storage(cfg),
         workflow=_build_workflow(cfg),
-        projects=InMemoryProjectRepository(),
-        jobs=InMemoryJobRepository(),
+        projects=projects,
+        jobs=jobs,
     )
 
 

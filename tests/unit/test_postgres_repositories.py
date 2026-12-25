@@ -1,0 +1,235 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy.orm import sessionmaker
+
+from apps.api.config import Settings
+from apps.api.dependencies import build_container
+from packages.adapters.postgres import (
+    Base,
+    PostgresJobRepository,
+    PostgresProjectRepository,
+    create_db_engine,
+)
+from packages.adapters.postgres.models import StageRunModel
+from packages.adapters.postgres.repositories import PersistenceError
+from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
+
+
+def _make_repos(tmp_path: Path) -> tuple[PostgresProjectRepository, PostgresJobRepository]:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'comixlab_test.db'}"
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    return PostgresProjectRepository(factory), PostgresJobRepository(factory)
+
+
+def test_project_repository_crud_and_tenant_isolation(tmp_path: Path) -> None:
+    projects, _ = _make_repos(tmp_path)
+    project = Project(
+        id="prj_001",
+        workspace_id="ws_alpha",
+        title="Episode 1",
+        description="First test comic",
+        rights_attested=True,
+        rights_attestation_version="v1",
+    )
+    projects.create(project)
+
+    loaded = projects.get(workspace_id="ws_alpha", project_id="prj_001")
+    assert loaded is not None
+    assert loaded.title == "Episode 1"
+    assert loaded.rights_attested is True
+
+    # Cross-tenant access MUST return None
+    assert projects.get(workspace_id="ws_beta", project_id="prj_001") is None
+
+    asset = SourceAsset(
+        id="src_001",
+        workspace_id="ws_alpha",
+        project_id="prj_001",
+        object_key="ws_alpha/prj_001/source/clip.mp4",
+        content_type="video/mp4",
+        size_bytes=1024,
+    )
+    saved = projects.save_asset(asset)
+    assert saved.id == "src_001"
+
+
+def test_job_repository_idempotency_stage_updates_and_tenant_isolation(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_002",
+            workspace_id="ws_alpha",
+            title="Episode 2",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    job = Job(
+        id="job_001",
+        workspace_id="ws_alpha",
+        project_id="prj_002",
+        idempotency_key="idem_key_1",
+        state=JobState.QUEUED,
+        stages=[
+            StageRun(stage=StageName.VALIDATE),
+            StageRun(stage=StageName.NORMALIZE),
+        ],
+    )
+    jobs.create(job)
+
+    by_key = jobs.get_by_idempotency_key(
+        workspace_id="ws_alpha",
+        project_id="prj_002",
+        idempotency_key="idem_key_1",
+    )
+    assert by_key is not None
+    assert by_key.id == "job_001"
+    assert [s.stage for s in by_key.stages] == [StageName.VALIDATE, StageName.NORMALIZE]
+
+    # Cross-tenant isolation
+    assert jobs.get(workspace_id="ws_beta", job_id="job_001") is None
+    assert (
+        jobs.get_by_idempotency_key(
+            workspace_id="ws_beta",
+            project_id="prj_002",
+            idempotency_key="idem_key_1",
+        )
+        is None
+    )
+
+    # Persist stage progression via save()
+    job.state = JobState.RUNNING
+    job.stages[0].status = JobState.SUCCEEDED
+    job.stages[0].attempt = 1
+    job.stages[0].output_key = "ws_alpha/prj_002/validate.json"
+    jobs.save(job)
+
+    reloaded = jobs.get(workspace_id="ws_alpha", job_id="job_001")
+    assert reloaded is not None
+    assert reloaded.state == JobState.RUNNING
+    assert reloaded.stages[0].status == JobState.SUCCEEDED
+    assert reloaded.stages[0].output_key == "ws_alpha/prj_002/validate.json"
+
+
+def test_alembic_upgrade_and_downgrade_roundtrip(
+    tmp_path: Path, 
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'alembic_test.db'}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+
+
+def test_build_container_wires_postgres_repositories(tmp_path: Path) -> None:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'di_test.db'}"
+    container = build_container(
+        Settings(env="test", repository_backend="postgres", database_url=db_url)
+    )
+    assert isinstance(container.projects, PostgresProjectRepository)
+    assert isinstance(container.jobs, PostgresJobRepository)
+
+    with pytest.raises(ValueError, match="COMIXLAB_DATABASE_URL"):
+        build_container(Settings(env="test", repository_backend="postgres", database_url=""))
+
+
+def test_create_db_engine_normalizes_bare_postgresql_scheme() -> None:
+    engine = create_db_engine("postgresql://user:pass@localhost:5432/comixlab")
+    assert engine.url.drivername == "postgresql+psycopg"
+    engine.dispose()
+
+
+def test_job_create_recovers_concurrent_idempotency_conflict(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_race",
+            workspace_id="ws_alpha",
+            title="Race Test",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    first = jobs.create(
+        Job(
+            id="job_winner",
+            workspace_id="ws_alpha",
+            project_id="prj_race",
+            idempotency_key="same_key",
+        )
+    )
+    second = jobs.create(
+        Job(
+            id="job_loser",
+            workspace_id="ws_alpha",
+            project_id="prj_race",
+            idempotency_key="same_key",
+        )
+    )
+    assert second.id == first.id == "job_winner"
+
+
+def test_repository_translates_sqlalchemy_errors_to_persistence_error(tmp_path: Path) -> None:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'empty.db'}"
+    engine = create_db_engine(db_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    projects = PostgresProjectRepository(factory)
+    with pytest.raises(PersistenceError):
+        projects.get(workspace_id="ws_alpha", project_id="prj_missing")
+
+
+def test_job_save_updates_stages_in_place_and_drops_surplus(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_003",
+            workspace_id="ws_alpha",
+            title="Episode 3",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    job = Job(
+        id="job_002",
+        workspace_id="ws_alpha",
+        project_id="prj_003",
+        idempotency_key="idem_key_2",
+        state=JobState.QUEUED,
+        stages=[StageRun(stage=StageName.VALIDATE), StageRun(stage=StageName.NORMALIZE)],
+    )
+    jobs.create(job)
+
+    def stage_row_ids() -> list[int]:
+        with jobs._session_factory() as session:
+            rows = session.query(StageRunModel).order_by(StageRunModel.position).all()
+            return [row.id for row in rows]
+
+    ids_before = stage_row_ids()
+    job.stages[0].attempt = 2
+    jobs.save(job)
+    assert stage_row_ids() == ids_before  # updated in place, no delete/insert churn
+
+    job.stages = job.stages[:1]
+    jobs.save(job)
+    reloaded = jobs.get(workspace_id="ws_alpha", job_id="job_002")
+    assert reloaded is not None
+    assert [s.stage for s in reloaded.stages] == [StageName.VALIDATE]
+    assert reloaded.stages[0].attempt == 2
+    assert stage_row_ids() == ids_before[:1]
+
+
+def test_alembic_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="COMIXLAB_DATABASE_URL"):
+        command.upgrade(Config("alembic.ini"), "head")
