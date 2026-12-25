@@ -1,0 +1,25 @@
+name: Gemini Review
+
+# Thin trigger; logic lives in the org-wide reusable workflow. Review rules: GEMINI.md.
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  gemini:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: ComixLab/.github/.github/workflows/reusable-gemini-review.yml@main
+    secrets:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

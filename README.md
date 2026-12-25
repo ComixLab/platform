@@ -16,6 +16,7 @@ Every human contributor and AI coding agent **must** read [`AGENTS.md`](./AGENTS
 ```text
 platform/
 ├── AGENTS.md                        # AI-agent & contributor engineering constitution
+├── GEMINI.md                        # Gemini PR-review rules (derived from AGENTS.md)
 ├── LICENSE                          # Apache-2.0
 ├── Makefile                         # infra-up, infra-down, codegen, check, test
 ├── docker-compose.yml               # Local Postgres 16, Azurite (queues), MinIO (R2/S3)
@@ -26,6 +27,7 @@ platform/
 │   ├── copilot-instructions.md      # Points to AGENTS.md
 │   └── workflows/
 │       ├── ci.yml                   # lint, typecheck, arch-boundaries, schema-check, unit-tests, security
+│       ├── gemini-review.yml        # Thin trigger -> org reusable Gemini PR review (`@gemini-cli /review`)
 │       └── image-publish.yml        # linux/amd64 container image builds -> ghcr.io/comixlab/*
 ├── apps/
 │   ├── api/                         # Thin FastAPI controllers, DTOs, DI container, CF Access guard, Dockerfile
