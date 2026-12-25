@@ -16,7 +16,7 @@ from packages.adapters.observability import (
     configure_otel,
     configure_sentry,
 )
-from packages.core.errors import PersistenceError
+from packages.core.errors import AuthenticationError, PersistenceError
 
 logger = structlog.get_logger("comixlab.api")
 
@@ -45,6 +45,14 @@ def create_app(container: Container | None = None) -> FastAPI:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
         FastAPIInstrumentor.instrument_app(application)
+
+    @application.exception_handler(AuthenticationError)
+    async def _authentication_error(_: Request, exc: AuthenticationError) -> JSONResponse:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": str(exc)},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     @application.exception_handler(PersistenceError)
     async def _persistence_error(_: Request, exc: PersistenceError) -> JSONResponse:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -11,6 +12,16 @@ from typing import Any
 def utc_now() -> datetime:
     """Return a timezone-aware UTC timestamp."""
     return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class AuthPrincipal:
+    """Authenticated caller identity resolved from request credentials."""
+
+    user_id: str
+    workspace_id: str
+    email: str | None = None
+    org_role: str | None = None
 
 
 class JobState(StrEnum):
@@ -134,6 +145,7 @@ class Job:
 
 MAX_FILENAME_LENGTH = 255
 MAX_OBJECT_KEY_LENGTH = 1024
+WORKSPACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def build_tenant_object_key(workspace_id: str, project_id: str, filename: str) -> str:
