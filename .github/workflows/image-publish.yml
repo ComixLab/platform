@@ -25,13 +25,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [api, worker]
+        include:
+          - service: api
+            dockerfile: apps/api/Dockerfile
+            image: ghcr.io/comixlab/comixlab-api
+          - service: worker
+            dockerfile: apps/worker/Dockerfile
+            image: ghcr.io/comixlab/comixlab-worker
+          - service: worker-ai
+            dockerfile: apps/worker/Dockerfile.ai
+            image: ghcr.io/comixlab/worker-ai
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Check Dockerfile exists
         id: check
         run: |
-          if [ -f "apps/${{ matrix.service }}/Dockerfile" ]; then
+          if [ -f "${{ matrix.dockerfile }}" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -51,11 +60,11 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: apps/${{ matrix.service }}/Dockerfile
+          file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: true
           tags: |
-            ghcr.io/comixlab/comixlab-${{ matrix.service }}:sha-${{ github.sha }}
-            ghcr.io/comixlab/comixlab-${{ matrix.service }}:dev
+            ${{ matrix.image }}:sha-${{ github.sha }}
+            ${{ matrix.image }}:dev
           cache-from: type=gha
           cache-to: type=gha,mode=max
