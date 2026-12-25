@@ -77,6 +77,7 @@ COMIXLAB_TEST_DATABASE_URL=postgresql+psycopg://comixlab:<local-dev-password>@lo
 The API enforces tenant-scoped authentication through `AuthProviderPort` (`packages/adapters/auth/`).
 
 - `COMIXLAB_AUTH_PROVIDER=clerk`: Enable Clerk RS256 JWT verification via `ClerkAuthAdapter` (cached JWKS, Clerk v1/v2 `org_id` or deterministic personal `ws_` workspace binding). Client-supplied `X-Workspace-Id` headers are ignored when Clerk is active.
+- `COMIXLAB_AUTH_CLERK_AUTHORIZED_PARTIES` (comma-separated web origins): when set, tokens whose `azp` is not listed are rejected. `COMIXLAB_API_CORS_ORIGINS` (comma-separated): browser origins allowed by CORS; empty disables CORS.
 - `COMIXLAB_AUTH_CLERK_ISSUER`: HTTPS issuer URL for your Clerk instance (required when `COMIXLAB_AUTH_PROVIDER=clerk`).
 - `dev_header` (`DevHeaderAuthAdapter`) is permitted only in `local`, `test`, and `dev` environments. See [ADR-0003](./docs/adr/0003-clerk-jwt-auth-and-workspace-binding.md).
 

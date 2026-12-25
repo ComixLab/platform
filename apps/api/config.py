@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     auth_cf_access_team_domain: str = ""
     auth_cf_access_audience: str = ""
 
+    # Comma-separated browser origins allowed by CORS (empty = CORS disabled)
+    api_cors_origins: str = ""
+
     # Auth adapter (dev_header | clerk)
     auth_provider: Literal["dev_header", "clerk"] = "dev_header"
     auth_clerk_issuer: str = ""
