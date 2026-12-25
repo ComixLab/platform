@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from packages.core.domain import CompletedPart, MultipartUploadInit, PresignedPart
+from packages.core.errors import PersistenceError
 
 
 class CloudflareR2StorageAdapter:
@@ -110,7 +111,10 @@ class CloudflareR2StorageAdapter:
         )
 
     def download_file(self, *, bucket: str, object_key: str, dest_path: Path) -> int:
-        self._s3.download_file(bucket, object_key, str(dest_path))
+        try:
+            self._s3.download_file(bucket, object_key, str(dest_path))
+        except Exception as exc:
+            raise PersistenceError(f"R2 download failed for {object_key}") from exc
         return dest_path.stat().st_size
 
     def upload_file(
@@ -121,10 +125,13 @@ class CloudflareR2StorageAdapter:
         src_path: Path,
         content_type: str,
     ) -> int:
-        self._s3.upload_file(
-            str(src_path),
-            bucket,
-            object_key,
-            ExtraArgs={"ContentType": content_type},
-        )
+        try:
+            self._s3.upload_file(
+                str(src_path),
+                bucket,
+                object_key,
+                ExtraArgs={"ContentType": content_type},
+            )
+        except Exception as exc:
+            raise PersistenceError(f"R2 upload failed for {object_key}") from exc
         return src_path.stat().st_size
