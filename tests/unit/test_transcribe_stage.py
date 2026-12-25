@@ -209,7 +209,7 @@ def test_transcribe_stage_happy_path_writes_valid_schema(tmp_path: Path) -> None
     assert transcriber.calls[0][0].name == "audio_16k.wav"
 
     out_path = tmp_path / "transcript.json"
-    storage.download_file(STORY_BUCKET, TRANSCRIPT_KEY, out_path)
+    storage.download_file(bucket=STORY_BUCKET, object_key=TRANSCRIPT_KEY, dest_path=out_path)
     document = json.loads(out_path.read_text(encoding="utf-8"))
     _validate_against_schema(document)
     assert document["schema_version"] == "1.0"
@@ -289,7 +289,7 @@ def test_transcribe_stage_handles_silent_audio_with_valid_schema(tmp_path: Path)
     runner.handle(_make_message())
 
     out_path = tmp_path / "transcript.json"
-    storage.download_file(STORY_BUCKET, TRANSCRIPT_KEY, out_path)
+    storage.download_file(bucket=STORY_BUCKET, object_key=TRANSCRIPT_KEY, dest_path=out_path)
     document = json.loads(out_path.read_text(encoding="utf-8"))
     _validate_against_schema(document)
     assert document["segments"] == []
