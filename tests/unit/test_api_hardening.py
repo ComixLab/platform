@@ -146,3 +146,19 @@ def test_persistence_error_maps_to_503() -> None:
     resp = TestClient(app, raise_server_exceptions=False).get("/boom")
     assert resp.status_code == 503
     assert resp.json() == {"detail": "Service temporarily unavailable"}
+
+
+def test_cors_preflight_allowed_only_for_configured_origin() -> None:
+    client = TestClient(
+        create_app(build_container(Settings(env="test", api_cors_origins="https://app.example")))
+    )
+    ok = client.options(
+        "/v1/projects",
+        headers={"Origin": "https://app.example", "Access-Control-Request-Method": "POST"},
+    )
+    bad = client.options(
+        "/v1/projects",
+        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
+    )
+    assert ok.headers.get("access-control-allow-origin") == "https://app.example"
+    assert "access-control-allow-origin" not in bad.headers

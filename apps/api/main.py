@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from apps.api.config import Settings
@@ -41,6 +42,17 @@ def create_app(container: Container | None = None) -> FastAPI:
     application.state.container = app_container
     application.add_middleware(CloudflareAccessMiddleware, settings=app_container.settings)
     application.add_middleware(RequestContextMiddleware)
+    origins = [o.strip() for o in app_container.settings.api_cors_origins.split(",") if o.strip()]
+    if origins:
+        # Added last so it is outermost: preflights are answered before auth runs.
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-Id"],
+            expose_headers=["X-Request-Id"],
+            max_age=3600,
+        )
     if otel_enabled:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
