@@ -1,10 +1,11 @@
-"""Idempotent stage runner dispatching validate, normalize, and transcribe stages."""
+"""Idempotent stage runner dispatching validate, normalize, transcribe, and analyze stages."""
 
 from __future__ import annotations
 
 import json
 import logging
 
+from apps.worker.stages.analyze import run_analyze_stage
 from apps.worker.stages.normalize import run_normalize_stage
 from apps.worker.stages.transcribe import run_transcribe_stage
 from apps.worker.stages.validate import run_validate_stage
@@ -12,6 +13,7 @@ from packages.core.domain import Job, JobState, StageMessage, StageName, StageRu
 from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import (
     JobRepositoryPort,
+    MediaAnalysisPort,
     MediaProcessorPort,
     StoragePort,
     TranscriptionPort,
@@ -21,8 +23,8 @@ from packages.core.ports import (
 logger = logging.getLogger("comixlab.worker")
 
 # Last implemented pipeline stage; the job is SUCCEEDED once it completes.
-# Move this when stages 4+ land (see docs/adr).
-TERMINAL_STAGE = StageName.TRANSCRIBE
+# Move this when stages 5+ land (see docs/adr).
+TERMINAL_STAGE = StageName.ANALYZE
 
 
 def _log_event(message: StageMessage, event: str, **extra: object) -> None:
@@ -49,10 +51,12 @@ class StageRunner:
         storage: StoragePort,
         media: MediaProcessorPort,
         transcriber: TranscriptionPort | None = None,
+        analyzer: MediaAnalysisPort | None = None,
         source_bucket: str = "cxl-source-videos-dev",
         working_bucket: str = "cxl-working-media-dev",
         story_bucket: str = "cxl-story-documents-dev",
         asr_language: str | None = None,
+        media_analyze_max_frames: int = 120,
         min_duration_ms: int = 1_000,
         max_duration_ms: int = 1_800_000,
         max_dimension: int = 4096,
@@ -63,10 +67,12 @@ class StageRunner:
         self._storage = storage
         self._media = media
         self._transcriber = transcriber
+        self._analyzer = analyzer
         self._source_bucket = source_bucket
         self._working_bucket = working_bucket
         self._story_bucket = story_bucket
         self._asr_language = asr_language
+        self._media_analyze_max_frames = media_analyze_max_frames
         self._min_duration_ms = min_duration_ms
         self._max_duration_ms = max_duration_ms
         self._max_dimension = max_dimension
@@ -142,6 +148,9 @@ class StageRunner:
         if message.stage == StageName.TRANSCRIBE:
             self._run_transcribe(job, stage_run, message)
             return
+        if message.stage == StageName.ANALYZE:
+            self._run_analyze(job, stage_run, message)
+            return
         raise NotImplementedError(f"Unsupported stage: {message.stage.value}")
 
     def _run_validate(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -195,6 +204,9 @@ class StageRunner:
     def _run_transcribe(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
         if self._transcriber is None:
             raise RuntimeError("TranscriptionPort is not configured")
+        working_copy_key = str(message.payload.get("working_copy_key", "")).strip()
+        if not working_copy_key:
+            raise PermanentStageError("Missing working_copy_key for analyze enqueue")
         result = run_transcribe_stage(
             message,
             storage=self._storage,
@@ -203,10 +215,11 @@ class StageRunner:
             story_bucket=self._story_bucket,
             language=self._asr_language,
         )
+        self._enqueue_analyze(job, working_copy_key, result.transcript_key)
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.transcript_key
         stage_run.status = JobState.SUCCEEDED
-        job.state = JobState.SUCCEEDED  # TERMINAL_STAGE
+        job.state = JobState.RUNNING
         self._jobs.save(job)
         _log_event(
             message,
@@ -216,6 +229,33 @@ class StageRunner:
             word_count=result.word_count,
             duration_ms=result.duration_ms,
             transcript_key=result.transcript_key,
+        )
+
+    def _run_analyze(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._analyzer is None:
+            raise RuntimeError("MediaAnalysisPort is not configured")
+        result = run_analyze_stage(
+            message,
+            storage=self._storage,
+            analyzer=self._analyzer,
+            working_bucket=self._working_bucket,
+            story_bucket=self._story_bucket,
+            max_frames=self._media_analyze_max_frames,
+        )
+        stage_run.cache_key = result.cache_key
+        stage_run.output_key = result.analysis_key
+        stage_run.status = JobState.SUCCEEDED
+        job.state = JobState.SUCCEEDED  # TERMINAL_STAGE
+        self._jobs.save(job)
+        _log_event(
+            message,
+            "stage_succeeded",
+            analyzer_id=result.analyzer_id,
+            shot_count=result.shot_count,
+            frame_count=result.frame_count,
+            face_count=result.face_count,
+            duration_ms=result.duration_ms,
+            analysis_key=result.analysis_key,
         )
 
     def _enqueue_normalize(self, job: Job, object_key: str) -> None:
@@ -246,6 +286,26 @@ class StageRunner:
                 payload={
                     "audio_track_key": audio_track_key,
                     "working_copy_key": working_copy_key,
+                },
+            )
+        )
+
+    def _enqueue_analyze(
+        self,
+        job: Job,
+        working_copy_key: str,
+        transcript_key: str,
+    ) -> None:
+        self._workflow.enqueue_stage(
+            StageMessage(
+                job_id=job.id,
+                workspace_id=job.workspace_id,
+                project_id=job.project_id,
+                stage=StageName.ANALYZE,
+                idempotency_key=f"{job.id}:analyze",
+                payload={
+                    "working_copy_key": working_copy_key,
+                    "transcript_key": transcript_key,
                 },
             )
         )
