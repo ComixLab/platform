@@ -65,6 +65,13 @@ make check
 make test
 ```
 
+## Automated Gemini Review
+- Runs automatically when a PR is opened, marked ready, or updated (docs/lockfile-only and very large PRs are skipped).
+- `@gemini-cli /review` — fast review (forces a run even on skipped PRs). Comment on the PR as a maintainer.
+- `@gemini-cli /review deep` — stronger, costlier Pro-model review for risky changes.
+- Text after the command is passed as extra focus, e.g. `@gemini-cli /review deep focus on tenant isolation`.
+- Review rules live in each repository's `GEMINI.md`; findings are advisory and must be verified against the code.
+
 ## Documentation
 - **Product Requirements:** [`docs/prd/PRD.md`](./docs/prd/PRD.md)
 - **Technical Design:** [`docs/architecture/TECHNICAL_DESIGN.md`](./docs/architecture/TECHNICAL_DESIGN.md)
