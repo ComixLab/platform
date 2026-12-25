@@ -177,3 +177,42 @@ def is_tenant_source_key(workspace_id: str, project_id: str, object_key: str) ->
     if not name or name in {".", ".."} or len(name) > MAX_FILENAME_LENGTH:
         return False
     return not any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in name)
+
+
+@dataclass(frozen=True)
+class MediaProbe:
+    """Technical metadata extracted from a media file via ffprobe."""
+
+    format_name: str
+    video_codec: str | None
+    width: int
+    height: int
+    duration_ms: int
+    fps: float
+    has_audio: bool
+    rotation_deg: int = 0
+
+
+@dataclass(frozen=True)
+class MediaNormalizeOutput:
+    """Byte sizes and frame rate produced by media normalization."""
+
+    video_bytes: int
+    audio_bytes: int
+    normalized_fps: int
+
+
+@dataclass(frozen=True)
+class QueueReceipt:
+    """Opaque acknowledgement handle for a received queue message."""
+
+    message_id: str
+    pop_receipt: str
+
+
+@dataclass(frozen=True)
+class QueuedStageMessage:
+    """A stage message paired with its queue acknowledgement receipt."""
+
+    message: StageMessage
+    receipt: QueueReceipt
