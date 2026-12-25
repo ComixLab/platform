@@ -8,3 +8,6 @@ Every AI model, font, or system binary used in ComixLab MUST be verified for com
 | faster-whisper | Speech Model | MIT | Allowed | Approved | Verify model weights license per checkpoint |
 | Comic Neue | Font | SIL OFL 1.1 | Allowed | Pending spike | Verify embedding in Playwright PDF export |
 | Baloo 2 | Font | SIL OFL 1.1 | Allowed | Pending spike | Verify Devanagari conjunct rendering in Playwright PDF export |
+| CTranslate2 | Inference Engine | MIT | Allowed | Approved | Transitive dependency of `faster-whisper==1.1.1` in `apps/worker/Dockerfile.ai` |
+| Whisper | Speech Model Weights | MIT | Allowed | Approved | OpenAI Whisper model weights (default `small`) converted for CTranslate2 |
+| Silero VAD | Voice Activity Detection Model | MIT | Allowed | Approved | Used by `faster-whisper` when `vad_filter=True` |
