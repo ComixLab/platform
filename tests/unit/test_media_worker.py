@@ -1,0 +1,379 @@
+"""Unit tests for Media Worker Stages 1-2 and the FFmpeg adapter."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from apps.worker.main import drain_media_queues
+from apps.worker.runner import StageRunner
+from packages.adapters.in_memory import (
+    InMemoryJobRepository,
+    InMemoryStorageAdapter,
+    InMemoryWorkflowAdapter,
+)
+from packages.adapters.media.ffmpeg import (
+    build_normalize_audio_cmd,
+    build_normalize_video_cmd,
+    parse_ffprobe_json,
+)
+from packages.core.domain import (
+    Job,
+    JobState,
+    MediaNormalizeOutput,
+    MediaProbe,
+    StageMessage,
+    StageName,
+    StageRun,
+)
+from packages.core.errors import MediaProcessingError
+
+SOURCE_BUCKET = "cxl-source-videos-dev"
+WORKING_BUCKET = "cxl-working-media-dev"
+WORKSPACE_ID = "ws_1"
+PROJECT_ID = "prj_1"
+JOB_ID = "job_1"
+SOURCE_KEY = f"{WORKSPACE_ID}/{PROJECT_ID}/source/clip.mp4"
+
+
+class _FakeMediaProcessor:
+    """Lightweight MediaProcessorPort test double."""
+
+    def __init__(self, probe_result: MediaProbe) -> None:
+        self._probe_result = probe_result
+        self.probe_calls: list[Path] = []
+        self.normalize_calls: list[tuple[Path, Path, Path, int]] = []
+
+    def probe(self, src_path: Path) -> MediaProbe:
+        self.probe_calls.append(src_path)
+        return self._probe_result
+
+    def normalize(
+        self,
+        src_path: Path,
+        video_out: Path,
+        audio_out: Path,
+        *,
+        target_fps: int = 30,
+    ) -> MediaNormalizeOutput:
+        self.normalize_calls.append((src_path, video_out, audio_out, target_fps))
+        video_data = b"normalized-video-bytes"
+        audio_data = b"normalized-audio-bytes"
+        video_out.write_bytes(video_data)
+        audio_out.write_bytes(audio_data)
+        return MediaNormalizeOutput(
+            video_bytes=len(video_data),
+            audio_bytes=len(audio_data),
+            normalized_fps=target_fps,
+        )
+
+
+def _valid_probe(
+    *,
+    duration_ms: int = 10_000,
+    video_codec: str | None = "h264",
+) -> MediaProbe:
+    return MediaProbe(
+        format_name="mov,mp4,m4a,3gp,3g2,mj2",
+        video_codec=video_codec,
+        width=1920,
+        height=1080,
+        duration_ms=duration_ms,
+        fps=30.0,
+        has_audio=True,
+        rotation_deg=0,
+    )
+
+
+def _seed_job(jobs: InMemoryJobRepository) -> Job:
+    job = Job(
+        id=JOB_ID,
+        workspace_id=WORKSPACE_ID,
+        project_id=PROJECT_ID,
+        idempotency_key=f"{JOB_ID}:init",
+        state=JobState.PENDING,
+        stages=[],
+    )
+    jobs.create(job)
+    return job
+
+
+def _make_message(stage: StageName, object_key: str = SOURCE_KEY) -> StageMessage:
+    return StageMessage(
+        job_id=JOB_ID,
+        workspace_id=WORKSPACE_ID,
+        project_id=PROJECT_ID,
+        stage=stage,
+        idempotency_key=f"{JOB_ID}:{stage.value}",
+        payload={"object_key": object_key},
+    )
+
+
+def test_validate_stage_happy_path() -> None:
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
+    media = _FakeMediaProcessor(_valid_probe())
+
+    raw_bytes = b"fake-source-mp4-data"
+    expected_hash = hashlib.sha256(raw_bytes).hexdigest()
+    storage.put_bytes(bucket=SOURCE_BUCKET, object_key=SOURCE_KEY, data=raw_bytes)
+    _seed_job(jobs)
+
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    runner.handle(_make_message(StageName.VALIDATE))
+
+    updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
+    assert updated is not None
+    stage = next(s for s in updated.stages if s.stage == StageName.VALIDATE)
+    assert stage.status == JobState.SUCCEEDED
+    assert stage.cache_key == expected_hash
+    assert stage.output_key == SOURCE_KEY
+    assert len(media.probe_calls) == 1
+    assert len(workflow.enqueued) == 1
+    assert workflow.enqueued[0].stage == StageName.NORMALIZE
+    assert workflow.enqueued[0].payload["object_key"] == SOURCE_KEY
+
+
+def test_validate_stage_rejects_duration_over_30_minutes() -> None:
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
+    media = _FakeMediaProcessor(_valid_probe(duration_ms=1_800_001))
+
+    storage.put_bytes(bucket=SOURCE_BUCKET, object_key=SOURCE_KEY, data=b"long-video")
+    _seed_job(jobs)
+
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    with pytest.raises(ValueError, match="Duration"):
+        runner.handle(_make_message(StageName.VALIDATE))
+
+    updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
+    assert updated is not None
+    assert updated.state == JobState.FAILED
+    stage = next(s for s in updated.stages if s.stage == StageName.VALIDATE)
+    assert stage.status == JobState.FAILED
+    assert workflow.enqueued == []
+
+
+@pytest.mark.parametrize("bad_codec", [None, "mpeg2video"])
+def test_validate_stage_rejects_missing_or_disallowed_codec(bad_codec: str | None) -> None:
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
+    media = _FakeMediaProcessor(_valid_probe(video_codec=bad_codec))
+
+    storage.put_bytes(bucket=SOURCE_BUCKET, object_key=SOURCE_KEY, data=b"bad-codec-video")
+    _seed_job(jobs)
+
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    with pytest.raises(ValueError, match="codec"):
+        runner.handle(_make_message(StageName.VALIDATE))
+
+    updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
+    assert updated is not None
+    assert updated.state == JobState.FAILED
+    stage = next(s for s in updated.stages if s.stage == StageName.VALIDATE)
+    assert stage.status == JobState.FAILED
+    assert workflow.enqueued == []
+
+
+def test_validate_stage_rejects_cross_tenant_object_key() -> None:
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
+    media = _FakeMediaProcessor(_valid_probe())
+
+    _seed_job(jobs)
+    spoofed_key = "other_ws/prj_1/source/clip.mp4"
+
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    with pytest.raises(ValueError, match="unauthorized object_key"):
+        runner.handle(_make_message(StageName.VALIDATE, object_key=spoofed_key))
+
+    updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
+    assert updated is not None
+    assert updated.state == JobState.FAILED
+    stage = next(s for s in updated.stages if s.stage == StageName.VALIDATE)
+    assert stage.status == JobState.FAILED
+    assert media.probe_calls == []
+
+
+def test_normalize_stage_uploads_working_artifacts_and_marks_job_succeeded() -> None:
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
+    media = _FakeMediaProcessor(_valid_probe())
+
+    storage.put_bytes(bucket=SOURCE_BUCKET, object_key=SOURCE_KEY, data=b"source-video")
+    _seed_job(jobs)
+
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    runner.handle(_make_message(StageName.NORMALIZE))
+
+    updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
+    assert updated is not None
+    assert updated.state == JobState.SUCCEEDED
+    stage = next(s for s in updated.stages if s.stage == StageName.NORMALIZE)
+    assert stage.status == JobState.SUCCEEDED
+
+    prefix = f"{WORKSPACE_ID}/{PROJECT_ID}/working/{JOB_ID}/"
+    video_key = f"{prefix}video_normalized.mp4"
+    audio_key = f"{prefix}audio_16k.wav"
+    assert (WORKING_BUCKET, video_key) in storage._objects  # noqa: SLF001
+    assert (WORKING_BUCKET, audio_key) in storage._objects  # noqa: SLF001
+    assert stage.output_key == video_key
+
+
+def test_stage_runner_idempotency_skips_succeeded_validate_stage() -> None:
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
+    media = _FakeMediaProcessor(_valid_probe())
+
+    job = Job(
+        id=JOB_ID,
+        workspace_id=WORKSPACE_ID,
+        project_id=PROJECT_ID,
+        idempotency_key=f"{JOB_ID}:init",
+        state=JobState.RUNNING,
+        stages=[StageRun(stage=StageName.VALIDATE, status=JobState.SUCCEEDED, attempt=1)],
+    )
+    jobs.create(job)
+
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    runner.handle(_make_message(StageName.VALIDATE))
+
+    assert media.probe_calls == []
+    assert workflow.enqueued == []
+
+
+def test_drain_media_queues_runs_validate_then_normalize_and_deletes_messages() -> None:
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
+    media = _FakeMediaProcessor(_valid_probe())
+
+    storage.put_bytes(bucket=SOURCE_BUCKET, object_key=SOURCE_KEY, data=b"source-video")
+    _seed_job(jobs)
+    workflow.enqueue_stage(_make_message(StageName.VALIDATE))
+
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    processed = drain_media_queues(runner=runner, consumer=workflow, max_messages=10)
+
+    assert processed == 2
+    assert len(workflow.deleted_receipts) == 2
+    assert workflow.deleted_receipts[0][0] == StageName.VALIDATE
+    assert workflow.deleted_receipts[1][0] == StageName.NORMALIZE
+    updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
+    assert updated is not None
+    assert updated.state == JobState.SUCCEEDED
+
+
+def test_parse_ffprobe_json_valid_with_rotation_tag() -> None:
+    payload = {
+        "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "duration": "12.5"},
+        "streams": [
+            {
+                "codec_type": "video",
+                "codec_name": "h264",
+                "width": 1920,
+                "height": 1080,
+                "r_frame_rate": "30000/1001",
+                "tags": {"rotate": "90"},
+            },
+            {"codec_type": "audio", "codec_name": "aac"},
+        ],
+    }
+    probe = parse_ffprobe_json(json.dumps(payload))
+    assert probe.video_codec == "h264"
+    assert probe.width == 1920
+    assert probe.height == 1080
+    assert probe.duration_ms == 12_500
+    assert probe.has_audio is True
+    assert probe.rotation_deg == 90
+
+
+def test_parse_ffprobe_json_invalid_raises_media_processing_error() -> None:
+    with pytest.raises(MediaProcessingError):
+        parse_ffprobe_json("{not-valid-json")
+
+
+def test_build_normalize_video_cmd() -> None:
+    src = Path("/tmp/in.mp4")
+    out = Path("/tmp/out.mp4")
+    cmd = build_normalize_video_cmd(src, out, target_fps=24)
+    assert cmd[0] == "ffmpeg"
+    assert str(src) in cmd
+    assert str(out) in cmd
+    assert "-c:v" in cmd
+    assert "libx264" in cmd
+    assert "-vsync" in cmd
+    assert "cfr" in cmd
+    assert "24" in cmd
+
+
+def test_build_normalize_audio_cmd() -> None:
+    src = Path("/tmp/in.mp4")
+    out = Path("/tmp/out.wav")
+    cmd = build_normalize_audio_cmd(src, out)
+    assert cmd[0] == "ffmpeg"
+    assert str(src) in cmd
+    assert str(out) in cmd
+    assert "-ac" in cmd
+    assert "1" in cmd
+    assert "-ar" in cmd
+    assert "16000" in cmd
+    assert "pcm_s16le" in cmd
