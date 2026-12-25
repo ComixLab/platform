@@ -119,7 +119,7 @@ def test_job_repository_idempotency_stage_updates_and_tenant_isolation(tmp_path:
 
 
 def test_alembic_upgrade_and_downgrade_roundtrip(
-    tmp_path: Path, 
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
@@ -189,7 +189,7 @@ def test_repository_translates_sqlalchemy_errors_to_persistence_error(tmp_path: 
         projects.get(workspace_id="ws_alpha", project_id="prj_missing")
 
 
-def test_job_save_updates_stages_in_place_and_drops_surplus(tmp_path: Path) -> None:
+def test_job_save_updates_stages_in_place_and_never_drops_rows(tmp_path: Path) -> None:
     projects, jobs = _make_repos(tmp_path)
     projects.create(
         Project(
@@ -224,12 +224,84 @@ def test_job_save_updates_stages_in_place_and_drops_surplus(tmp_path: Path) -> N
     jobs.save(job)
     reloaded = jobs.get(workspace_id="ws_alpha", job_id="job_002")
     assert reloaded is not None
-    assert [s.stage for s in reloaded.stages] == [StageName.VALIDATE]
+    assert [s.stage for s in reloaded.stages] == [StageName.VALIDATE, StageName.NORMALIZE]
     assert reloaded.stages[0].attempt == 2
-    assert stage_row_ids() == ids_before[:1]
+    assert stage_row_ids() == ids_before  # stale copy cannot delete checkpointed rows
 
 
 def test_alembic_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
     with pytest.raises(RuntimeError, match="COMIXLAB_DATABASE_URL"):
         command.upgrade(Config("alembic.ini"), "head")
+
+
+def test_job_save_is_monotonic_for_stale_writers(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_m",
+            workspace_id="ws_alpha",
+            title="M",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+
+    def _job(state: JobState, status: JobState) -> Job:
+        return Job(
+            id="job_m",
+            workspace_id="ws_alpha",
+            project_id="prj_m",
+            idempotency_key="k",
+            state=state,
+            stages=[StageRun(stage=StageName.VALIDATE, status=status)],
+        )
+
+    jobs.create(_job(JobState.QUEUED, JobState.QUEUED))
+    jobs.save(_job(JobState.RUNNING, JobState.SUCCEEDED))
+    # Stale copy tries to regress the stage and the job.
+    jobs.save(_job(JobState.RUNNING, JobState.RUNNING))
+    saved = jobs.get(workspace_id="ws_alpha", job_id="job_m")
+    assert saved is not None and saved.stages[0].status == JobState.SUCCEEDED
+
+    jobs.save(_job(JobState.CANCELLED, JobState.SUCCEEDED))
+    jobs.save(_job(JobState.RUNNING, JobState.SUCCEEDED))
+    saved = jobs.get(workspace_id="ws_alpha", job_id="job_m")
+    assert saved is not None and saved.state == JobState.CANCELLED
+
+
+def test_job_save_succeeded_is_terminal_and_keeps_later_stage_rows(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_t",
+            workspace_id="ws_alpha",
+            title="T",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    full = Job(
+        id="job_t",
+        workspace_id="ws_alpha",
+        project_id="prj_t",
+        idempotency_key="k",
+        state=JobState.QUEUED,
+        stages=[StageRun(stage=StageName.VALIDATE)],
+    )
+    jobs.create(full)
+    full.stages.append(StageRun(stage=StageName.TRANSCRIBE, status=JobState.SUCCEEDED))
+    full.state = JobState.SUCCEEDED
+    jobs.save(full)
+    stale = Job(
+        id="job_t",
+        workspace_id="ws_alpha",
+        project_id="prj_t",
+        idempotency_key="k",
+        state=JobState.RUNNING,
+        stages=[StageRun(stage=StageName.VALIDATE, status=JobState.RUNNING)],
+    )
+    jobs.save(stale)
+    saved = jobs.get(workspace_id="ws_alpha", job_id="job_t")
+    assert saved is not None and saved.state == JobState.SUCCEEDED
+    assert {s.stage for s in saved.stages} == {StageName.VALIDATE, StageName.TRANSCRIBE}
