@@ -94,7 +94,7 @@ def _seed_job(jobs: InMemoryJobRepository) -> Job:
         workspace_id=WORKSPACE_ID,
         project_id=PROJECT_ID,
         idempotency_key=f"{JOB_ID}:init",
-        state=JobState.PENDING,
+        state=JobState.QUEUED,
         stages=[],
     )
     jobs.create(job)
@@ -258,8 +258,8 @@ def test_normalize_stage_uploads_working_artifacts_and_marks_job_succeeded() -> 
     prefix = f"{WORKSPACE_ID}/{PROJECT_ID}/working/{JOB_ID}/"
     video_key = f"{prefix}video_normalized.mp4"
     audio_key = f"{prefix}audio_16k.wav"
-    assert (WORKING_BUCKET, video_key) in storage._objects  # noqa: SLF001
-    assert (WORKING_BUCKET, audio_key) in storage._objects  # noqa: SLF001
+    assert (WORKING_BUCKET, video_key) in storage._objects
+    assert (WORKING_BUCKET, audio_key) in storage._objects
     assert stage.output_key == video_key
 
 
