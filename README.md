@@ -92,11 +92,11 @@ Interactive docs are served by the API itself: `/docs` (Swagger UI), `/redoc`, `
 - `COMIXLAB_API_DOCS_ENABLED` forces docs on/off; unset means on everywhere except `COMIXLAB_ENV=prod`.
 - The committed spec is `packages/schemas/generated/openapi.v1.json` (exported from the app by `make codegen`; CI fails on drift). See ADR-0007.
 
-## Worker Pools & Stage 3 Transcription
+## Worker Pools & Stages 1–4 Pipeline
 
-The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), and Stage 3 (transcribe) routed by `COMIXLAB_WORKER_POOL`:
+The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), Stage 3 (transcribe), and Stage 4 (analyze) routed by `COMIXLAB_WORKER_POOL`:
 
-- `COMIXLAB_WORKER_POOL=media`: Runs Stages 1–2 (`VALIDATE`, `NORMALIZE`) using `apps/worker/Dockerfile` and FFmpeg.
+- `COMIXLAB_WORKER_POOL=media`: Runs Stages 1, 2, and 4 (`VALIDATE`, `NORMALIZE`, `ANALYZE`) using `apps/worker/Dockerfile` (FFmpeg + `media` dependency group with OpenCV and pinned YuNet ONNX).
 - `COMIXLAB_WORKER_POOL=ai`: Runs Stage 3 (`TRANSCRIBE`) using `apps/worker/Dockerfile.ai` and `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`).
 - `COMIXLAB_WORKER_POOL=all`: Runs all configured stages in a single worker process (useful for local development and tests).
 
@@ -104,7 +104,9 @@ Retry semantics: workers receive one queue message at a time. A transient failur
 
 The AI image bakes in the pinned ASR model (`COMIXLAB_ASR_MODEL=/opt/models/asr`, offline at runtime). `COMIXLAB_ASR_BACKEND` (`faster_whisper`|`stub`), `COMIXLAB_ASR_MODEL`, `COMIXLAB_ASR_MODEL_ID` (provenance label written to `model_name` in transcripts; defaults to the model path/name), `COMIXLAB_ASR_DEVICE`, `COMIXLAB_ASR_COMPUTE_TYPE`, `COMIXLAB_ASR_LANGUAGE` (empty = auto-detect) and `COMIXLAB_ASR_TIMEOUT_S` (enforced per decoded segment; must fit inside the queue visibility timeout) configure it.
 
-Stage 3 consumes `audio_track_key`, invokes `TranscriptionPort`, writes `transcript.v1.json` validated against `packages/schemas/transcript_document.v1.json`, and transitions the job to `SUCCEEDED`.
+Stage 3 consumes `audio_track_key`, writes `transcript.v1.json` (`packages/schemas/transcript_document.v1.json`) to `cxl-story-documents-<env>`, and enqueues Stage 4 (`comixlab.media.analyze`).
+
+Stage 4 (`packages/adapters/opencv_analysis/`) analyzes `video_normalized.mp4` for shot boundaries, Laplacian sharpness, and face boxes using a swappable `FaceDetectorStrategy` (`COMIXLAB_FACE_DETECTOR=yunet|haar|none`, default `yunet` with pinned `/opt/models/yunet.onnx`). Candidate JPEGs are stored in `cxl-working-media-<env>` and durable `analysis.v1.json` (`packages/schemas/media_analysis.v1.json`) in `cxl-story-documents-<env>`, transitioning the job to `SUCCEEDED`. Following our eval-then-prune policy (ADR-0008), losing candidate strategies are removed once benchmarked.
 
 
 
