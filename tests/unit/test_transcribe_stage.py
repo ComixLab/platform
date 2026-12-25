@@ -7,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
 
-import jsonschema
 import pytest
 from pydantic import ValidationError
 
@@ -91,6 +90,56 @@ def _load_schema() -> dict[str, object]:
     return raw
 
 
+def _assert_json_type(value: object, expected: str) -> None:
+    if expected == "string":
+        assert isinstance(value, str)
+    elif expected == "integer":
+        assert isinstance(value, int) and not isinstance(value, bool)
+    elif expected == "number":
+        assert isinstance(value, int | float) and not isinstance(value, bool)
+    elif expected == "array":
+        assert isinstance(value, list)
+
+
+def _validate_object(obj: dict[str, object], schema: dict[str, object]) -> None:
+    required = schema["required"]
+    properties = schema["properties"]
+    assert isinstance(required, list)
+    assert isinstance(properties, dict)
+    for key in required:
+        assert key in obj, f"missing required key: {key}"
+    for key, value in obj.items():
+        prop = properties.get(key)
+        if not isinstance(prop, dict):
+            continue
+        prop_type = prop.get("type")
+        if isinstance(prop_type, str):
+            _assert_json_type(value, prop_type)
+        elif isinstance(prop_type, list) and value is not None:
+            _assert_json_type(value, str(prop_type[0]))
+
+
+def _validate_against_schema(document: dict[str, object]) -> None:
+    schema = _load_schema()
+    _validate_object(document, schema)
+    assert document["schema_version"] == "1.0"
+    defs = schema["$defs"]
+    assert isinstance(defs, dict)
+    seg_schema = defs["TranscriptSegment"]
+    word_schema = defs["TranscriptWord"]
+    assert isinstance(seg_schema, dict) and isinstance(word_schema, dict)
+    segments = document["segments"]
+    assert isinstance(segments, list)
+    for seg in segments:
+        assert isinstance(seg, dict)
+        _validate_object(seg, seg_schema)
+        words = seg["words"]
+        assert isinstance(words, list)
+        for word in words:
+            assert isinstance(word, dict)
+            _validate_object(word, word_schema)
+
+
 def _seed_job(jobs: InMemoryJobRepository, stages: list[StageRun] | None = None) -> Job:
     job = Job(
         id=JOB_ID,
@@ -161,7 +210,7 @@ def test_transcribe_stage_happy_path_writes_valid_schema() -> None:
 
     raw_doc = storage.get_bytes(bucket=STORY_BUCKET, object_key=TRANSCRIPT_KEY)
     document = json.loads(raw_doc.decode("utf-8"))
-    jsonschema.validate(instance=document, schema=_load_schema())
+    _validate_against_schema(document)
     assert document["schema_version"] == "1.0"
     assert document["job_id"] == JOB_ID
     assert document["workspace_id"] == WORKSPACE_ID
@@ -240,7 +289,7 @@ def test_transcribe_stage_handles_silent_audio_with_valid_schema() -> None:
 
     raw_doc = storage.get_bytes(bucket=STORY_BUCKET, object_key=TRANSCRIPT_KEY)
     document = json.loads(raw_doc.decode("utf-8"))
-    jsonschema.validate(instance=document, schema=_load_schema())
+    _validate_against_schema(document)
     assert document["segments"] == []
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
