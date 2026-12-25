@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from apps.worker.config import WorkerSettings
 from apps.worker.main import drain_media_queues
 from apps.worker.runner import StageRunner
 from packages.adapters.in_memory import (
@@ -29,7 +30,8 @@ from packages.core.domain import (
     StageName,
     StageRun,
 )
-from packages.core.errors import MediaProcessingError
+from packages.core.errors import MediaProcessingError, PermanentStageError
+from packages.core.ports import QueuedMessage
 
 SOURCE_BUCKET = "cxl-source-videos-dev"
 WORKING_BUCKET = "cxl-working-media-dev"
@@ -162,7 +164,7 @@ def test_validate_stage_rejects_duration_over_30_minutes() -> None:
         source_bucket=SOURCE_BUCKET,
         working_bucket=WORKING_BUCKET,
     )
-    with pytest.raises(ValueError, match="Duration"):
+    with pytest.raises(PermanentStageError, match="Duration"):
         runner.handle(_make_message(StageName.VALIDATE))
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
@@ -191,7 +193,7 @@ def test_validate_stage_rejects_missing_or_disallowed_codec(bad_codec: str | Non
         source_bucket=SOURCE_BUCKET,
         working_bucket=WORKING_BUCKET,
     )
-    with pytest.raises(ValueError, match="codec"):
+    with pytest.raises(PermanentStageError, match="codec"):
         runner.handle(_make_message(StageName.VALIDATE))
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
@@ -219,7 +221,7 @@ def test_validate_stage_rejects_cross_tenant_object_key() -> None:
         source_bucket=SOURCE_BUCKET,
         working_bucket=WORKING_BUCKET,
     )
-    with pytest.raises(ValueError, match="unauthorized object_key"):
+    with pytest.raises(PermanentStageError, match="unauthorized object_key"):
         runner.handle(_make_message(StageName.VALIDATE, object_key=spoofed_key))
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
@@ -360,9 +362,12 @@ def test_build_normalize_video_cmd() -> None:
     assert str(out) in cmd
     assert "-c:v" in cmd
     assert "libx264" in cmd
-    assert "-vsync" in cmd
+    assert "-fps_mode" in cmd
     assert "cfr" in cmd
     assert "24" in cmd
+    proto_idx = cmd.index("-protocol_whitelist")
+    assert cmd[proto_idx + 1] == "file,pipe"
+    assert proto_idx < cmd.index("-i")
 
 
 def test_build_normalize_audio_cmd() -> None:
@@ -377,3 +382,70 @@ def test_build_normalize_audio_cmd() -> None:
     assert "-ar" in cmd
     assert "16000" in cmd
     assert "pcm_s16le" in cmd
+
+
+def test_worker_settings_rejects_short_visibility_timeout() -> None:
+    with pytest.raises(ValueError):
+        WorkerSettings(
+            media_probe_timeout_s=30,
+            media_normalize_timeout_s=120,
+            worker_visibility_timeout_seconds=329,
+        )
+
+
+def test_drain_media_queues_deletes_after_max_dequeue_count() -> None:
+    class _FailingMediaProcessor(_FakeMediaProcessor):
+        def probe(self, src_path: Path) -> MediaProbe:
+            raise RuntimeError("transient ffmpeg failure")
+
+    class _FakeConsumer:
+        def __init__(self, dequeue_count: int) -> None:
+            self._dequeue_count = dequeue_count
+            self.deleted: list[tuple[StageName, str]] = []
+
+        def receive_messages(
+            self,
+            stage: StageName,
+            *,
+            max_messages: int,
+            visibility_timeout: int,
+        ) -> list[QueuedMessage]:
+            if stage != StageName.VALIDATE:
+                return []
+            return [
+                QueuedMessage(
+                    message=_make_message(StageName.VALIDATE),
+                    receipt="rcpt-1",
+                    dequeue_count=self._dequeue_count,
+                )
+            ]
+
+        def delete_message(self, stage: StageName, receipt: str) -> None:
+            self.deleted.append((stage, receipt))
+
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
+    media = _FailingMediaProcessor(_valid_probe())
+
+    storage.put_bytes(bucket=SOURCE_BUCKET, object_key=SOURCE_KEY, data=b"source-video")
+    _seed_job(jobs)
+
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    consumer = _FakeConsumer(dequeue_count=3)
+    processed = drain_media_queues(
+        runner=runner,
+        consumer=consumer,
+        max_messages=10,
+        max_dequeue_count=3,
+    )
+
+    assert processed == 1
+    assert consumer.deleted == [(StageName.VALIDATE, "rcpt-1")]
