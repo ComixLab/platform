@@ -117,7 +117,10 @@ def test_job_repository_idempotency_stage_updates_and_tenant_isolation(tmp_path:
     assert reloaded.stages[0].output_key == "ws_alpha/prj_002/validate.json"
 
 
-def test_alembic_upgrade_and_downgrade_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_alembic_upgrade_and_downgrade_roundtrip(
+    tmp_path: Path, 
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
     db_url = f"sqlite+pysqlite:///{tmp_path / 'alembic_test.db'}"
     cfg = Config("alembic.ini")
