@@ -44,26 +44,28 @@ def _to_project(row: ProjectModel) -> Project:
 
 
 def _sync_stages(row: JobModel, job: Job) -> None:
-    """Update stage rows in place by position; insert new ones, drop surplus ones.
+    """Merge stage rows by stage name; never drop rows and never regress progress.
 
-    Avoids delete/insert churn that burns the ``stage_runs`` primary-key sequence.
+    A stale writer holding an older Job copy must not delete or downgrade stages
+    another worker already checkpointed. Rows update in place (no PK churn).
     """
-    existing = {stage.position: stage for stage in row.stages}
-    synced: list[StageRunModel] = []
-    for idx, stage in enumerate(job.stages):
-        model = existing.get(idx) or StageRunModel(position=idx)
-        if model.status == JobState.SUCCEEDED.value and stage.status != JobState.SUCCEEDED:
-            # Stale writer must not regress a checkpointed stage (monotonic progress).
-            synced.append(model)
+    by_stage = {s.stage: s for s in row.stages}
+    next_position = max((s.position for s in row.stages), default=-1) + 1
+    for stage in job.stages:
+        model = by_stage.get(stage.stage.value)
+        if model is None:
+            model = StageRunModel(position=next_position)
+            next_position += 1
+            row.stages.append(model)
+            by_stage[stage.stage.value] = model
+        elif model.status == JobState.SUCCEEDED.value and stage.status != JobState.SUCCEEDED:
             continue
         model.stage = stage.stage.value
         model.status = stage.status.value
-        model.attempt = stage.attempt
+        model.attempt = max(model.attempt or 0, stage.attempt)
         model.cache_key = stage.cache_key
         model.output_key = stage.output_key
         model.error_code = stage.error_code
-        synced.append(model)
-    row.stages = synced
 
 
 def _to_job(row: JobModel) -> Job:
@@ -282,8 +284,8 @@ class PostgresJobRepository:
                 if row is None:
                     raise KeyError(f"Job not found: {job.id}")
 
-                # Cancellation is sticky: a stale worker copy must not revive the job.
-                if row.state != JobState.CANCELLED.value:
+                # SUCCEEDED and CANCELLED are terminal: a stale worker copy must not revive them.
+                if row.state not in (JobState.CANCELLED.value, JobState.SUCCEEDED.value):
                     row.state = job.state.value
                 _sync_stages(row, job)
                 session.commit()

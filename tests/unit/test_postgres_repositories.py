@@ -189,7 +189,7 @@ def test_repository_translates_sqlalchemy_errors_to_persistence_error(tmp_path: 
         projects.get(workspace_id="ws_alpha", project_id="prj_missing")
 
 
-def test_job_save_updates_stages_in_place_and_drops_surplus(tmp_path: Path) -> None:
+def test_job_save_updates_stages_in_place_and_never_drops_rows(tmp_path: Path) -> None:
     projects, jobs = _make_repos(tmp_path)
     projects.create(
         Project(
@@ -224,9 +224,9 @@ def test_job_save_updates_stages_in_place_and_drops_surplus(tmp_path: Path) -> N
     jobs.save(job)
     reloaded = jobs.get(workspace_id="ws_alpha", job_id="job_002")
     assert reloaded is not None
-    assert [s.stage for s in reloaded.stages] == [StageName.VALIDATE]
+    assert [s.stage for s in reloaded.stages] == [StageName.VALIDATE, StageName.NORMALIZE]
     assert reloaded.stages[0].attempt == 2
-    assert stage_row_ids() == ids_before[:1]
+    assert stage_row_ids() == ids_before  # stale copy cannot delete checkpointed rows
 
 
 def test_alembic_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -268,3 +268,40 @@ def test_job_save_is_monotonic_for_stale_writers(tmp_path: Path) -> None:
     jobs.save(_job(JobState.RUNNING, JobState.SUCCEEDED))
     saved = jobs.get(workspace_id="ws_alpha", job_id="job_m")
     assert saved is not None and saved.state == JobState.CANCELLED
+
+
+def test_job_save_succeeded_is_terminal_and_keeps_later_stage_rows(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_t",
+            workspace_id="ws_alpha",
+            title="T",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    full = Job(
+        id="job_t",
+        workspace_id="ws_alpha",
+        project_id="prj_t",
+        idempotency_key="k",
+        state=JobState.QUEUED,
+        stages=[StageRun(stage=StageName.VALIDATE)],
+    )
+    jobs.create(full)
+    full.stages.append(StageRun(stage=StageName.TRANSCRIBE, status=JobState.SUCCEEDED))
+    full.state = JobState.SUCCEEDED
+    jobs.save(full)
+    stale = Job(
+        id="job_t",
+        workspace_id="ws_alpha",
+        project_id="prj_t",
+        idempotency_key="k",
+        state=JobState.RUNNING,
+        stages=[StageRun(stage=StageName.VALIDATE, status=JobState.RUNNING)],
+    )
+    jobs.save(stale)
+    saved = jobs.get(workspace_id="ws_alpha", job_id="job_t")
+    assert saved is not None and saved.state == JobState.SUCCEEDED
+    assert {s.stage for s in saved.stages} == {StageName.VALIDATE, StageName.TRANSCRIBE}
