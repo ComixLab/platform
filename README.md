@@ -37,7 +37,7 @@ platform/
 ├── packages/
 │   ├── core/                        # Pure domain entities & typed Ports (zero vendor SDKs)
 │   ├── modules/                     # Isolated domain modules
-│   ├── adapters/                    # in_memory, r2 (boto3), azure_queue adapters
+│   ├── adapters/                    # in_memory, r2 (boto3), azure_queue adapters, auth/ (ClerkAuthAdapter, DevHeaderAuthAdapter)
 │   └── schemas/                     # StoryDocument v1.0 JSON Schema + OpenAPI 3.1 contract
 ├── scripts/
 │   └── codegen_schemas.py           # Schema validator & codegen entrypoint
@@ -67,6 +67,15 @@ make check
 # Run Python and TypeScript test suites
 make test
 ```
+
+## Authentication
+
+The API enforces tenant-scoped authentication through `AuthProviderPort` (`packages/adapters/auth/`).
+
+- `COMIXLAB_AUTH_PROVIDER=clerk`: Enable Clerk RS256 JWT verification via `ClerkAuthAdapter` (cached JWKS, Clerk v1/v2 `org_id` or deterministic personal `ws_` workspace binding). Client-supplied `X-Workspace-Id` headers are ignored when Clerk is active.
+- `COMIXLAB_AUTH_CLERK_ISSUER`: HTTPS issuer URL for your Clerk instance (required when `COMIXLAB_AUTH_PROVIDER=clerk`).
+- `dev_header` (`DevHeaderAuthAdapter`) is permitted only in `local`, `test`, and `dev` environments. See [ADR-0003](./docs/adr/0003-clerk-jwt-auth-and-workspace-binding.md).
+
 
 ## Automated Gemini Review
 - **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; CI fails if they differ); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
