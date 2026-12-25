@@ -118,3 +118,31 @@ def test_cf_access_jwks_client_is_cached_per_url() -> None:
 
     url = "https://team.cloudflareaccess.com/cdn-cgi/access/certs"
     assert _jwks_client(url) is _jwks_client(url)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "ws_1/prj_1/source/",  # bare prefix, no filename
+        "ws_1/prj_1/source/a/b.mp4",  # nested path
+        "ws_1/prj_1/source/..\\victim.mp4",  # backslash traversal
+        "ws_1/prj_1/source/..",
+        "ws_1/prj_1/source/a\x00.mp4",
+    ],
+)
+def test_is_tenant_source_key_rejects_malformed_keys(key: str) -> None:
+    assert not is_tenant_source_key("ws_1", "prj_1", key)
+
+
+def test_persistence_error_maps_to_503() -> None:
+    from packages.core.errors import PersistenceError
+
+    app = create_app(build_container(Settings(env="test")))
+
+    @app.get("/boom")
+    def boom() -> None:
+        raise PersistenceError("db down")
+
+    resp = TestClient(app, raise_server_exceptions=False).get("/boom")
+    assert resp.status_code == 503
+    assert resp.json() == {"detail": "Service temporarily unavailable"}

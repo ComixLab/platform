@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -15,7 +16,9 @@ from packages.adapters.observability import (
     configure_otel,
     configure_sentry,
 )
-from packages.adapters.postgres.repositories import PersistenceError
+from packages.core.errors import PersistenceError
+
+logger = structlog.get_logger("comixlab.api")
 
 
 def create_app(container: Container | None = None) -> FastAPI:
@@ -44,7 +47,8 @@ def create_app(container: Container | None = None) -> FastAPI:
         FastAPIInstrumentor.instrument_app(application)
 
     @application.exception_handler(PersistenceError)
-    async def _persistence_error(_: Request, __: PersistenceError) -> JSONResponse:
+    async def _persistence_error(_: Request, exc: PersistenceError) -> JSONResponse:
+        logger.error("persistence_error", error=str(exc), exc_info=exc)
         return JSONResponse(status_code=503, content={"detail": "Service temporarily unavailable"})
 
     application.include_router(health_router)

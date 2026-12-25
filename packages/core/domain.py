@@ -156,6 +156,12 @@ def is_tenant_source_key(workspace_id: str, project_id: str, object_key: str) ->
     """
     if not object_key or len(object_key) > MAX_OBJECT_KEY_LENGTH:
         return False
-    if ".." in object_key.split("/"):
+    prefix = f"{workspace_id}/{project_id}/source/"
+    if not object_key.startswith(prefix):
         return False
-    return object_key.startswith(f"{workspace_id}/{project_id}/source/")
+    # Keys are always '<prefix><single filename>' (see build_tenant_object_key), so the
+    # remainder must be one non-reserved name with no separators or control characters.
+    name = object_key[len(prefix) :]
+    if not name or name in {".", ".."} or len(name) > MAX_FILENAME_LENGTH:
+        return False
+    return not any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in name)

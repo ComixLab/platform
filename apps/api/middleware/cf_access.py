@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
+import structlog
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 
 from apps.api.config import Settings
 
+logger = structlog.get_logger("comixlab.cf_access")
 PUBLIC_PATHS = frozenset({"/healthz", "/readyz"})
 
 
@@ -79,7 +81,9 @@ class CloudflareAccessMiddleware(BaseHTTPMiddleware):
                 audience=self._settings.auth_cf_access_audience,
             )
             request.state.cf_access_claims = claims
-        except Exception:
+        except Exception as exc:
+            # Log the failure class only (expired vs JWKS fetch failure); never the token.
+            logger.warning("cf_access_jwt_rejected", reason=type(exc).__name__)
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Invalid Cloudflare Access JWT"},
