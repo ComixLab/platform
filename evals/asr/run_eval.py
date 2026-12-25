@@ -1,6 +1,12 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["faster-whisper==1.1.1", "av==14.2.0", "jiwer>=3.0", "pyarrow>=15", "requests>=2.31"]
+# dependencies = [
+#   "faster-whisper==1.1.1",
+#   "av==14.2.0",
+#   "jiwer>=3.0",
+#   "pyarrow>=15",
+#   "requests>=2.31",
+# ]
 # ///
 """ASR-only eval: WER/CER of a faster-whisper checkpoint on open FLEURS clips (CC-BY-4.0).
 
