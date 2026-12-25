@@ -8,6 +8,7 @@ on:
       - "apps/worker/**"
       - "packages/**"
       - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/image-publish.yml"
   workflow_dispatch:
 
