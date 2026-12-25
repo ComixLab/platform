@@ -2,7 +2,7 @@
 
 Single source of truth for what is built, verified, and left. Update it in the same PR that changes a row (see `AGENTS.md` section 4). Scope and phasing live in `docs/prd/PRD.md` section 5; decisions live in `docs/adr/`.
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-26. How things are tested: `docs/TESTING.md`.
 
 Legend: **Done** = merged and verified in dev. **Built** = merged, not verified end to end. **Open** = not started. Open work links to a GitHub issue.
 
