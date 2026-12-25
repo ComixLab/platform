@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 import hashlib
-import re
-from collections.abc import Sequence
+from collections.abc import Collection
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
 import jwt
 from jwt import PyJWKClient, PyJWKClientError, PyJWTError
 
-from packages.core.domain import AuthPrincipal
+from packages.core.domain import WORKSPACE_ID_PATTERN, AuthPrincipal
 from packages.core.errors import AuthenticationError
 from packages.core.ports import AuthProviderPort
 
-_WORKSPACE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _REQUIRED_CLAIMS = ["exp", "iat", "sub", "iss"]
 
 
@@ -38,7 +36,7 @@ def _require_https_url(value: str, label: str) -> str:
 
 def _derive_personal_workspace(subject: str) -> str:
     candidate = f"ws_{subject}"
-    if _WORKSPACE_ID_RE.fullmatch(candidate):
+    if WORKSPACE_ID_PATTERN.fullmatch(candidate):
         return candidate
     digest = hashlib.sha256(subject.encode("utf-8")).hexdigest()[:32]
     return f"ws_{digest}"
@@ -69,14 +67,15 @@ class ClerkAuthAdapter(AuthProviderPort):
         self,
         *,
         issuer: str,
-        jwks_url: str,
+        jwks_url: str | None = None,
         audience: str | None = None,
-        authorized_parties: Sequence[str] | None = None,
+        authorized_parties: Collection[str] | None = None,
         require_org: bool = False,
         jwks_client: JWKClientProtocol | None = None,
     ) -> None:
         self._issuer = _require_https_url(issuer, "issuer")
-        self._jwks_url = _require_https_url(jwks_url, "jwks_url")
+        resolved_jwks_url = jwks_url or f"{self._issuer}/.well-known/jwks.json"
+        self._jwks_url = _require_https_url(resolved_jwks_url, "jwks_url")
         self._audience = audience or None
         self._authorized_parties = frozenset(p for p in (authorized_parties or ()) if p)
         self._require_org = require_org
@@ -90,6 +89,20 @@ class ClerkAuthAdapter(AuthProviderPort):
                 timeout=5,
             )
         )
+
+    def _extract_org_and_workspace(
+        self,
+        claims: dict[str, Any],
+        sub: str,
+    ) -> tuple[str, str | None]:
+        org_id, org_role = _extract_org_claims(claims)
+        if org_id is not None:
+            if not WORKSPACE_ID_PATTERN.fullmatch(org_id):
+                raise AuthenticationError("Invalid workspace identifier in token")
+            return org_id, org_role
+        if self._require_org:
+            raise AuthenticationError("Organization claim is required")
+        return _derive_personal_workspace(sub), org_role
 
     def verify_bearer_token(self, token: str) -> AuthPrincipal:
         if not token or not token.strip():
@@ -125,16 +138,7 @@ class ClerkAuthAdapter(AuthProviderPort):
             if not isinstance(azp, str) or azp not in self._authorized_parties:
                 raise AuthenticationError("Token authorized party is not allowed")
 
-        org_id, org_role = _extract_org_claims(claims)
-        if org_id is not None:
-            if not _WORKSPACE_ID_RE.fullmatch(org_id):
-                raise AuthenticationError("Invalid workspace identifier in token")
-            workspace_id = org_id
-        elif self._require_org:
-            raise AuthenticationError("Organization claim is required")
-        else:
-            workspace_id = _derive_personal_workspace(subject)
-
+        workspace_id, org_role = self._extract_org_and_workspace(claims, subject)
         email_raw = claims.get("email")
         email = email_raw if isinstance(email_raw, str) and email_raw else None
 
