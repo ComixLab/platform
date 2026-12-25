@@ -15,6 +15,7 @@ from packages.adapters.postgres import (
     PostgresProjectRepository,
     create_db_engine,
 )
+from packages.adapters.postgres.repositories import PersistenceError
 from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
 
 
@@ -116,7 +117,8 @@ def test_job_repository_idempotency_stage_updates_and_tenant_isolation(tmp_path:
     assert reloaded.stages[0].output_key == "ws_alpha/prj_002/validate.json"
 
 
-def test_alembic_upgrade_and_downgrade_roundtrip(tmp_path: Path) -> None:
+def test_alembic_upgrade_and_downgrade_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
     db_url = f"sqlite+pysqlite:///{tmp_path / 'alembic_test.db'}"
     cfg = Config("alembic.ini")
     cfg.set_main_option("sqlalchemy.url", db_url)
@@ -136,3 +138,48 @@ def test_build_container_wires_postgres_repositories(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="COMIXLAB_DATABASE_URL"):
         build_container(Settings(env="test", repository_backend="postgres", database_url=""))
+
+
+def test_create_db_engine_normalizes_bare_postgresql_scheme() -> None:
+    engine = create_db_engine("postgresql://user:pass@localhost:5432/comixlab")
+    assert engine.url.drivername == "postgresql+psycopg"
+    engine.dispose()
+
+
+def test_job_create_recovers_concurrent_idempotency_conflict(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_race",
+            workspace_id="ws_alpha",
+            title="Race Test",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    first = jobs.create(
+        Job(
+            id="job_winner",
+            workspace_id="ws_alpha",
+            project_id="prj_race",
+            idempotency_key="same_key",
+        )
+    )
+    second = jobs.create(
+        Job(
+            id="job_loser",
+            workspace_id="ws_alpha",
+            project_id="prj_race",
+            idempotency_key="same_key",
+        )
+    )
+    assert second.id == first.id == "job_winner"
+
+
+def test_repository_translates_sqlalchemy_errors_to_persistence_error(tmp_path: Path) -> None:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'empty.db'}"
+    engine = create_db_engine(db_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    projects = PostgresProjectRepository(factory)
+    with pytest.raises(PersistenceError):
+        projects.get(workspace_id="ws_alpha", project_id="prj_missing")
