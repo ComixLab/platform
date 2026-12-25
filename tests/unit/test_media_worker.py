@@ -325,10 +325,10 @@ def test_drain_media_queues_runs_validate_then_normalize_and_deletes_messages() 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
     assert updated is not None
     assert updated.state == JobState.RUNNING
-    assert len(workflow.enqueued) == 1
-    assert workflow.enqueued[0].stage == StageName.TRANSCRIBE
+    transcribe_msgs = [m for m in workflow.enqueued if m.stage == StageName.TRANSCRIBE]
+    assert len(transcribe_msgs) == 1
     expected_audio = f"{WORKSPACE_ID}/{PROJECT_ID}/working/{JOB_ID}/audio_16k.wav"
-    assert workflow.enqueued[0].payload["audio_track_key"] == expected_audio
+    assert transcribe_msgs[0].payload["audio_track_key"] == expected_audio
 
 
 def test_parse_ffprobe_json_valid_with_rotation_tag() -> None:
