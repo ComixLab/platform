@@ -33,6 +33,10 @@ def _alembic_config(db_url: str) -> Config:
             f"refusing destructive Alembic reset on {db_name!r}"
         )
     cfg = Config("alembic.ini")
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql+psycopg://" + db_url.removeprefix("postgres://")
+    elif db_url.startswith("postgresql://"):
+        db_url = "postgresql+psycopg://" + db_url.removeprefix("postgresql://")
     cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
     return cfg
 
