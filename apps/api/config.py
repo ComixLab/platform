@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     auth_cf_access_team_domain: str = ""
     auth_cf_access_audience: str = ""
 
+    # Auth adapter (dev_header | clerk)
+    auth_provider: Literal["dev_header", "clerk"] = "dev_header"
+    auth_clerk_issuer: str = ""
+    auth_clerk_jwks_url: str = ""
+    auth_clerk_audience: str = ""
+    auth_clerk_authorized_parties: str = ""
+    auth_clerk_require_org: bool = False
+
     # Storage adapter (in_memory | r2)
     storage_backend: str = "in_memory"
     storage_r2_endpoint_url: str = ""
@@ -42,4 +50,3 @@ class Settings(BaseSettings):
     # Repository adapter (in_memory | postgres)
     repository_backend: Literal["in_memory", "postgres"] = "in_memory"
     database_url: SecretStr = SecretStr("")
-
