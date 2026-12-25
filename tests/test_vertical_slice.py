@@ -129,7 +129,7 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
         storage=container.storage,
         media=_FakeMediaProcessor(),
         source_bucket=container.settings.media_source_bucket,
-        working_bucket=container.settings.media_working_bucket,
+        working_bucket=container.settings.media_source_bucket,
     )
     while container.workflow.enqueued:
         runner.handle(container.workflow.enqueued.pop(0))
