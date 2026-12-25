@@ -156,6 +156,24 @@ def build_normalize_audio_cmd(src_path: Path, audio_out: Path) -> list[str]:
     ]
 
 
+def build_silent_audio_cmd(audio_out: Path, *, duration_ms: int) -> list[str]:
+    """Build the ffmpeg command to synthesize a silent mono 16kHz PCM WAV."""
+    duration_s = max(duration_ms / 1000.0, 0.1)
+    return [
+        "ffmpeg",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=16000:cl=mono",
+        "-t",
+        f"{duration_s:.3f}",
+        "-c:a",
+        "pcm_s16le",
+        str(audio_out),
+    ]
+
+
 class FFmpegMediaAdapter:
     """MediaProcessorPort implementation backed by local ffmpeg/ffprobe binaries."""
 
@@ -215,11 +233,16 @@ class FFmpegMediaAdapter:
         *,
         target_fps: int = 30,
     ) -> MediaNormalizeOutput:
+        probe = self.probe(src_path)
+
         video_cmd = build_normalize_video_cmd(src_path, video_out, target_fps=target_fps)
         video_cmd[0] = self._ffmpeg_bin
         self._run(video_cmd, timeout=self._normalize_timeout_s)
 
-        audio_cmd = build_normalize_audio_cmd(src_path, audio_out)
+        if probe.has_audio:
+            audio_cmd = build_normalize_audio_cmd(src_path, audio_out)
+        else:
+            audio_cmd = build_silent_audio_cmd(audio_out, duration_ms=probe.duration_ms)
         audio_cmd[0] = self._ffmpeg_bin
         self._run(audio_cmd, timeout=self._normalize_timeout_s)
 
