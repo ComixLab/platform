@@ -13,3 +13,7 @@ class AuthenticationError(RuntimeError):
 
 class MediaProcessingError(RuntimeError):
     """Media inspection or transcoding failure raised by media adapters."""
+
+
+class PermanentStageError(RuntimeError):
+    """Non-retryable stage failure (invalid input, tenant mismatch, corrupt media)."""
