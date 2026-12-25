@@ -117,6 +117,8 @@ def build_normalize_video_cmd(
     return [
         "ffmpeg",
         "-y",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(src_path),
         "-map_metadata",
@@ -126,7 +128,7 @@ def build_normalize_video_cmd(
         vf,
         "-r",
         str(target_fps),
-        "-vsync",
+        "-fps_mode",
         "cfr",
         "-c:v",
         "libx264",
@@ -143,6 +145,8 @@ def build_normalize_audio_cmd(src_path: Path, audio_out: Path) -> list[str]:
     return [
         "ffmpeg",
         "-y",
+        "-protocol_whitelist",
+        "file,pipe",
         "-i",
         str(src_path),
         "-vn",
@@ -220,6 +224,9 @@ class FFmpegMediaAdapter:
             "json",
             "-show_format",
             "-show_streams",
+            "-protocol_whitelist",
+            "file,pipe",
+            "-i",
             str(src_path),
         ]
         proc = self._run(cmd, timeout=self._probe_timeout_s)
