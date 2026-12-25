@@ -54,7 +54,7 @@ class AzureStorageQueueWorkflowAdapter:
         queue_name = stage.value.replace(".", "-")
         queue_client = self._client.get_queue_client(queue_name)
         raw_messages = queue_client.receive_messages(
-            messages_per_page=max_messages,
+            max_messages=max_messages,
             visibility_timeout=visibility_timeout,
         )
         results: list[QueuedStageMessage] = []
