@@ -80,6 +80,17 @@ The API enforces tenant-scoped authentication through `AuthProviderPort` (`packa
 - `COMIXLAB_AUTH_CLERK_ISSUER`: HTTPS issuer URL for your Clerk instance (required when `COMIXLAB_AUTH_PROVIDER=clerk`).
 - `dev_header` (`DevHeaderAuthAdapter`) is permitted only in `local`, `test`, and `dev` environments. See [ADR-0003](./docs/adr/0003-clerk-jwt-auth-and-workspace-binding.md).
 
+## Worker Pools & Stage 3 Transcription
+
+The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), and Stage 3 (transcribe) routed by `COMIXLAB_WORKER_POOL`:
+
+- `COMIXLAB_WORKER_POOL=media`: Runs Stages 1–2 (`VALIDATE`, `NORMALIZE`) using `apps/worker/Dockerfile` and FFmpeg.
+- `COMIXLAB_WORKER_POOL=ai`: Runs Stage 3 (`TRANSCRIBE`) using `apps/worker/Dockerfile.ai` and `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`).
+- `COMIXLAB_WORKER_POOL=all`: Runs all configured stages in a single worker process (useful for local development and tests).
+
+Stage 3 consumes `audio_track_key`, invokes `TranscriptionPort`, writes `transcript.v1.json` validated against `packages/schemas/transcript_document.v1.json`, and transitions the job to `SUCCEEDED`.
+
+
 
 ## Automated Gemini Review
 - **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; CI fails if they differ); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
