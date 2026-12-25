@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from pathlib import Path
-import time
 from typing import Any, Literal, Protocol
 
 from packages.core.domain import (
@@ -306,7 +306,7 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
         try:
             fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
             frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-            step = max(1, int(round((fps * self._sample_interval_ms) / 1000.0))) if fps > 0 else 1
+            step = max(1, round((fps * self._sample_interval_ms) / 1000.0)) if fps > 0 else 1
             samples: list[_SampledFrame] = []
             prev_hist: Any | None = None
             idx = 0
@@ -317,7 +317,7 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
                 if not ok:
                     break
                 if idx % step == 0:
-                    ts_ms = int(round((idx / fps) * 1000.0)) if fps > 0 else idx * 1000
+                    ts_ms = round((idx / fps) * 1000.0) if fps > 0 else idx * 1000
                     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                     sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
                     hist_diff, prev_hist = self._compute_hist_diff(cv2, gray, prev_hist)
@@ -337,7 +337,7 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
             if idx == 0 or not samples:
                 raise PermanentStageError(f"video contains 0 readable frames: {video_path}")
             duration_ms = (
-                int(round((frame_count / fps) * 1000.0)) if fps > 0 and frame_count > 0 else last_ts_ms
+                round((frame_count / fps) * 1000.0) if fps > 0 and frame_count > 0 else last_ts_ms
             )
             return samples, max(duration_ms, last_ts_ms)
         finally:
