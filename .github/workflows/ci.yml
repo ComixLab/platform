@@ -70,6 +70,34 @@ jobs:
         if: hashFiles('tests/**/*.py') != ''
         run: uv sync --dev && uv run pytest
 
+  postgres-integration:
+    name: postgres-integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: comixlab
+          POSTGRES_PASSWORD: comixlab_ci_password
+          POSTGRES_DB: comixlab_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install dependencies
+        run: uv sync --dev
+      - name: Run PostgreSQL 16 integration tests
+        env:
+          COMIXLAB_TEST_DATABASE_URL: postgresql+psycopg://comixlab:comixlab_ci_password@localhost:5432/comixlab_test
+        run: uv run pytest tests/integration -v
+
   security:
     permissions:
       contents: read
