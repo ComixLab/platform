@@ -1,6 +1,7 @@
 """Typed environment configuration following COMIXLAB_<MODULE>_<NAME>."""
 
 from __future__ import annotations
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -37,6 +38,6 @@ class Settings(BaseSettings):
     obs_otel_otlp_endpoint: str = ""
     obs_otel_otlp_headers: str = ""
     # Repository adapter (in_memory | postgres)
-    repository_backend: str = "in_memory"
+    repository_backend: Literal["in_memory", "postgres"] = "in_memory"
     database_url: str = ""
     
