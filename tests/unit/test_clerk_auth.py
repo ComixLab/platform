@@ -237,7 +237,7 @@ def test_api_clerk_auth_and_workspace_isolation(
         auth_clerk_issuer=_ISSUER,
         auth_clerk_jwks_url=_JWKS_URL,
     )
-    app = create_app(settings=settings)
+    app = create_app(container=build_container(settings))
     app.state.container.auth = _make_adapter(public_key)
     client = TestClient(app)
 
