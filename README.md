@@ -67,7 +67,8 @@ make check
 # Run Python and TypeScript test suites
 make test
 
-# Run PostgreSQL integration tests (target database name must end in _test)
+# Run PostgreSQL integration tests (target database name must end in _test; create it once)
+docker compose exec postgres createdb -U comixlab comixlab_test
 COMIXLAB_TEST_DATABASE_URL=postgresql+psycopg://comixlab:comixlab_dev_password@localhost:5432/comixlab_test uv run pytest tests/integration/test_postgres_integration.py
 ```
 

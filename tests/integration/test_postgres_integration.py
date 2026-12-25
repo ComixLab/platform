@@ -25,6 +25,14 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def _psycopg_url(db_url: str) -> str:
+    """Normalize postgres:// and postgresql:// URLs to the psycopg3 SQLAlchemy driver."""
+    for scheme in ("postgres://", "postgresql://"):
+        if db_url.startswith(scheme):
+            return "postgresql+psycopg://" + db_url.removeprefix(scheme)
+    return db_url
+
+
 def _alembic_config(db_url: str) -> Config:
     db_name = make_url(db_url).database or ""
     if not db_name.endswith("_test"):
@@ -33,11 +41,7 @@ def _alembic_config(db_url: str) -> Config:
             f"refusing destructive Alembic reset on {db_name!r}"
         )
     cfg = Config("alembic.ini")
-    if db_url.startswith("postgres://"):
-        db_url = "postgresql+psycopg://" + db_url.removeprefix("postgres://")
-    elif db_url.startswith("postgresql://"):
-        db_url = "postgresql+psycopg://" + db_url.removeprefix("postgresql://")
-    cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
+    cfg.set_main_option("sqlalchemy.url", _psycopg_url(db_url).replace("%", "%%"))
     return cfg
 
 
@@ -51,7 +55,7 @@ def test_postgres_migrations_and_repository_roundtrip(
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
 
-    engine = create_db_engine(TEST_DB_URL)
+    engine = create_db_engine(_psycopg_url(TEST_DB_URL))
     try:
         tables = set(inspect(engine).get_table_names())
         assert {"projects", "source_assets", "jobs", "stage_runs"}.issubset(tables)
