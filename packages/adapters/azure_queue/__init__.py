@@ -14,7 +14,6 @@ from packages.core.domain import (
     StageName,
 )
 
-
 logger = logging.getLogger(__name__)
 
 
