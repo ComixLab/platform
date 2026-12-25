@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from packages.core.domain import MediaProbe, StageMessage, is_tenant_source_key
+from packages.core.errors import PermanentStageError
 from packages.core.ports import MediaProcessorPort, StoragePort
 
 ALLOWED_FORMATS = frozenset({"mov", "mp4", "matroska", "webm"})
@@ -49,20 +50,20 @@ def _validate_probe(
     """Validate container format, video codec, duration, and dimensions."""
     formats = {item.strip().lower() for item in probe.format_name.split(",") if item.strip()}
     if not (formats & ALLOWED_FORMATS):
-        raise ValueError(f"Unsupported container format: {probe.format_name}")
+        raise PermanentStageError(f"Unsupported container format: {probe.format_name}")
 
     video_codec = (probe.video_codec or "").strip().lower()
     if not video_codec or video_codec not in ALLOWED_VIDEO_CODECS:
-        raise ValueError(f"Unsupported or missing video codec: {probe.video_codec}")
+        raise PermanentStageError(f"Unsupported or missing video codec: {probe.video_codec}")
 
     if probe.duration_ms < min_duration_ms or probe.duration_ms > max_duration_ms:
-        raise ValueError(
+        raise PermanentStageError(
             f"Duration {probe.duration_ms}ms outside allowed range "
             f"[{min_duration_ms}ms, {max_duration_ms}ms]"
         )
 
     if not (0 < probe.width <= max_dimension) or not (0 < probe.height <= max_dimension):
-        raise ValueError(
+        raise PermanentStageError(
             f"Dimensions {probe.width}x{probe.height} exceed limit {max_dimension}px"
         )
 
@@ -82,7 +83,7 @@ def run_validate_stage(
     """Download, hash, probe, and validate source media against guardrails."""
     object_key = str(message.payload.get("object_key", "")).strip()
     if not is_tenant_source_key(message.workspace_id, message.project_id, object_key):
-        raise ValueError("Invalid or unauthorized object_key")
+        raise PermanentStageError("Invalid or unauthorized object_key")
 
     with tempfile.TemporaryDirectory(prefix="cxl_val_") as tmp_dir:
         src_path = Path(tmp_dir) / Path(object_key).name
