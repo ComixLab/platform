@@ -29,6 +29,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | Clerk JWT auth, authorized parties, CORS | Done | ADR-0003; browser flow untested (no web app) |
 | KEDA unattended start (media and AI queues) | Done | Verified 2026-12-26 |
 | ASR eval (`evals/asr`) | Built | English and Hindi (FLEURS). Hinglish loader open |
+| API docs (Swagger `/docs`, exported OpenAPI spec) | Built | ADR-0007; PR #34 |
 | Web app, editor, export | Open | |
 
 ## Known gaps
@@ -42,7 +43,7 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 | Private container images (GHCR read token, registry blocks) | Before alpha users |
 | User-assigned managed identity (no RBAC-before-job ordering) | Before alpha users |
 | Postgres firewall and non-admin app login | Before real data |
-| Hard-fail `dev_header` auth outside local/test | Before prod |
+| Reject `dev_header` auth in `dev` too (startup guard already forbids it outside local/test/dev) | Before alpha users |
 | Cloudflare Access preflight (`OPTIONS`) bypass for `api-dev` | Before web app |
 | 10/30-minute clip timing (normalize 900 s, ASR 2400 s limits) | Before promising clip length |
 | Larger ASR model for Hindi (`small` WER 0.524) | Before Hindi launch |
