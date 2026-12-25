@@ -185,7 +185,7 @@ def _sample_result() -> TranscriptResult:
     )
 
 
-def test_transcribe_stage_happy_path_writes_valid_schema() -> None:
+def test_transcribe_stage_happy_path_writes_valid_schema(tmp_path: Path) -> None:
     jobs = InMemoryJobRepository()
     workflow = InMemoryWorkflowAdapter()
     storage = InMemoryStorageAdapter()
@@ -208,8 +208,9 @@ def test_transcribe_stage_happy_path_writes_valid_schema() -> None:
     assert len(transcriber.calls) == 1
     assert transcriber.calls[0][0].name == "audio_16k.wav"
 
-    raw_doc = storage.get_bytes(bucket=STORY_BUCKET, object_key=TRANSCRIPT_KEY)
-    document = json.loads(raw_doc.decode("utf-8"))
+    out_path = tmp_path / "transcript.json"
+    storage.download_file(STORY_BUCKET, TRANSCRIPT_KEY, out_path)
+    document = json.loads(out_path.read_text(encoding="utf-8"))
     _validate_against_schema(document)
     assert document["schema_version"] == "1.0"
     assert document["job_id"] == JOB_ID
@@ -260,7 +261,7 @@ def test_transcribe_stage_rejects_cross_tenant_or_cross_job_key(bad_key: str) ->
     assert updated.state == JobState.FAILED
 
 
-def test_transcribe_stage_handles_silent_audio_with_valid_schema() -> None:
+def test_transcribe_stage_handles_silent_audio_with_valid_schema(tmp_path: Path) -> None:
     jobs = InMemoryJobRepository()
     workflow = InMemoryWorkflowAdapter()
     storage = InMemoryStorageAdapter()
@@ -287,8 +288,9 @@ def test_transcribe_stage_handles_silent_audio_with_valid_schema() -> None:
     )
     runner.handle(_make_message())
 
-    raw_doc = storage.get_bytes(bucket=STORY_BUCKET, object_key=TRANSCRIPT_KEY)
-    document = json.loads(raw_doc.decode("utf-8"))
+    out_path = tmp_path / "transcript.json"
+    storage.download_file(STORY_BUCKET, TRANSCRIPT_KEY, out_path)
+    document = json.loads(out_path.read_text(encoding="utf-8"))
     _validate_against_schema(document)
     assert document["segments"] == []
 
