@@ -119,6 +119,7 @@ class InMemoryWorkflowAdapter:
         self.enqueued: list[StageMessage] = []
         self._queues: dict[StageName, list[QueuedStageMessage]] = {}
         self.deleted_receipts: list[tuple[StageName, QueueReceipt]] = []
+        self._delivery_counts: dict[str, int] = {}
 
     def enqueue_stage(self, message: StageMessage) -> None:
         self.enqueued.append(message)
@@ -141,7 +142,19 @@ class InMemoryWorkflowAdapter:
         queue = self._queues.get(stage, [])
         batch = queue[:max_messages]
         self._queues[stage] = queue[max_messages:]
-        return batch
+        delivered: list[QueuedStageMessage] = []
+        for item in batch:
+            msg_id = item.receipt.message_id
+            count = self._delivery_counts.get(msg_id, 0) + 1
+            self._delivery_counts[msg_id] = count
+            delivered.append(
+                QueuedStageMessage(
+                    message=item.message,
+                    receipt=item.receipt,
+                    dequeue_count=count,
+                )
+            )
+        return delivered
 
     def delete_message(self, stage: StageName, receipt: QueueReceipt) -> None:
         self.deleted_receipts.append((stage, receipt))
