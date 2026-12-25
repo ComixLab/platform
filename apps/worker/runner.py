@@ -98,6 +98,7 @@ class StageRunner:
             )
             if not validation.is_valid:
                 raise ValueError("Media validation failed")
+            self._enqueue_normalize(job, validation.object_key)
             stage_run.status = JobState.SUCCEEDED
             stage_run.cache_key = validation.cache_key
             stage_run.output_key = validation.object_key
@@ -108,7 +109,6 @@ class StageRunner:
                 duration_ms=validation.duration_ms,
                 cache_key=validation.cache_key,
             )
-            self._enqueue_normalize(job, validation.object_key)
             return
 
         if message.stage == StageName.NORMALIZE:
