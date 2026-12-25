@@ -42,11 +42,11 @@ To keep complexity and cost near zero during the first 5–6 months, ComixLab us
 | --- | --- | --- | --- |
 | **API** | Azure Container App (`uaenorth`, Consumption, `0–1` replicas, `0.25 vCPU / 0.5 GiB`) | **$0** | Shares 180k vCPU-s / 360k GiB-s / 2M req monthly free grant |
 | **Workers (`media`, `ai`, `render`)** | Azure Container Apps **Jobs** (`uaenorth`, event-driven on Azure Storage Queues, `1–2 vCPU / 2–4 GiB`) | **$0** | Zero idle burn; prevents OOM on FFmpeg, Whisper, and Playwright |
-| **Database** | Azure DB for PostgreSQL Flexible Server (`indiasouthcentral`, `Burstable B1ms`, 32 GB) | **$0** | 750 hrs/mo free for 12 months on Azure Student; never pauses |
+| **Database** | Azure DB for PostgreSQL Flexible Server (`indiasouthcentral`, `Burstable B1ms`, 32 GB) | **$0** | PAYG list price ~$12-22/mo; the Azure Students free-offer claim is UNVERIFIED (check Cost analysis for `psql-comixlab-dev`) |
 | **Queues** | Azure Storage Queues (`indiasouthcentral`, LRS) | **~$0** | Replaces always-on Temporal containers in Dev |
 | **Object Storage** | Cloudflare R2 (`apac`, 10 GB free, $0 egress) | **$0** | Managed via OpenTofu; 24h abort incomplete multipart rule on all 6 buckets |
 | **Frontend** | Cloudflare Pages / Workers (Free tier) | **$0** | Hosts Next.js web app |
-| **Private Access** | Cloudflare Zero Trust Access (Free up to 50 users) | **$0** | Managed via OpenTofu; gates `dev.app` & `dev.api`; API verifies CF Access JWT |
+| **Private Access** | Cloudflare Zero Trust Access (Free up to 50 users) | **$0** | Managed via OpenTofu; gates `app-dev` & `api-dev`; API verifies CF Access JWT |
 | **Secrets** | Azure Key Vault (`indiasouthcentral`, Standard, soft-delete + purge protection) | **$0** | Accessed via Managed Identity (no static keys) |
 | **OpenTofu State** | Azure Blob Storage (`stcxltfstate`, private, native locking) | **~$0.02** | Covered by $100 student credit |
 | **Auth / Email / Obs** | Clerk Free + Resend Free + Sentry Free + Grafana Cloud Free | **$0** | All behind replaceable port interfaces |
@@ -57,11 +57,11 @@ To keep complexity and cost near zero during the first 5–6 months, ComixLab us
 
 1. **Workers (`media`, `ai`, `render`):** Zero public ingress; triggered strictly by Azure Storage Queues.
 2. **PostgreSQL and Key Vault:** Accessed via Azure Managed Identity and restricted firewall rules; secrets are never committed to Git.
-3. **Web and API (`dev.app.comixlab.dpdns.org`, `dev.api.comixlab.dpdns.org`):** Proxied through Cloudflare and gated by **Cloudflare Zero Trust Access** (allowlist restricted to authorized team emails). FastAPI validates the `Cf-Access-Jwt-Assertion` header on every request in `dev`, rejecting any direct bypass attempt.
+3. **Web and API (`app-dev.comixlab.dpdns.org`, `api-dev.comixlab.dpdns.org`):** Proxied through Cloudflare and gated by **Cloudflare Zero Trust Access** (allowlist restricted to authorized team emails). FastAPI validates the `Cf-Access-Jwt-Assertion` header on every request in `dev`, rejecting any direct bypass attempt.
 
 ## 5. Domains and Subdomains
 
-- **Dev:** `dev.app.comixlab.dpdns.org` (Web), `dev.api.comixlab.dpdns.org` (API).
+- **Dev:** `app-dev.comixlab.dpdns.org` (Web), `api-dev.comixlab.dpdns.org` (API).
 - **Prod (Future, owned domain):** `app.<domain>` and `api.<domain>` (no environment prefix).
 - **Contact Email:** `contact@comixlab.dpdns.org` (routed via Cloudflare).
 

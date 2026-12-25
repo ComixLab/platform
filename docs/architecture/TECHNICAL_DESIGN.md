@@ -100,7 +100,7 @@ AI-generated drafts and user `EditOperation` layers are stored separately so reg
 Every tenant-scoped table carries `workspace_id`.
 
 **Request hardening (current behavior):**
-- `X-Workspace-Id` must match `^[A-Za-z0-9_-]{1,64}$`; it is required outside `local`/`test` environments. **Interim:** the value is still client-supplied until the Clerk `AuthProviderPort` derives it from a verified identity, so treat it as a tenant selector, not proof of membership.
+- `X-Workspace-Id` must match `^[A-Za-z0-9_-]{1,64}$`; it is required outside `local`/`test` environments. Under `COMIXLAB_AUTH_PROVIDER=clerk` the header is ignored and the workspace is derived from the verified JWT (ADR-0003); it is trusted only in `local`/`test` with `dev_header` auth.
 - `object_key` on upload complete/abort must live under `<workspace_id>/<project_id>/source/` (otherwise `400`); filenames are length-bounded and control characters / `.` / `..` rejected.
 - `X-Request-Id` is echoed only if it matches `^[A-Za-z0-9._-]{8,64}$`; otherwise a server ID is generated.
 - Secrets in `Settings` (`database_url`, R2 keys, Sentry DSN, OTLP headers) are `SecretStr`; storage/adapter errors are logged server-side, not returned to clients; `PersistenceError` maps to `503`.
@@ -139,7 +139,7 @@ Every tenant-scoped table carries `workspace_id`.
 | **Cache** | In-memory / Postgres (`CachePort`) | Valkey / Managed Redis |
 | **Object Storage** | Cloudflare R2 (S3 API) behind `StoragePort` | R2 Paid / Amazon S3 / Azure Blob |
 | **Email** | Resend (Free tier) behind `EmailPort` | Resend Paid / Azure Communication Services |
-| **Media & Vision** | FFmpeg (LGPL build verified), PySceneDetect, MediaPipe, OpenCV, PaddleOCR | GPU FFmpeg, licensed style models |
+| **Media & Vision** | FFmpeg (Debian build is GPL via libx264; PyAV wheels also bundle GPL x264/x265, see `docs/LICENSES.md`), PySceneDetect, MediaPipe, OpenCV, PaddleOCR | GPU FFmpeg, licensed style models |
 | **Speech & LLM** | faster-whisper, WhisperX, pyannote.audio, Gemini API (test clips only) | Paid Gemini/Claude/OpenAI, AI4Bharat, GPU pools |
 | **Observability** | OpenTelemetry -> Grafana Cloud Free + Sentry Free + Langfuse | Paid tiers / self-hosted |
 
