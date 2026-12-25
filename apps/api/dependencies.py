@@ -4,17 +4,22 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Annotated
 
-from fastapi import Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request
 
 from apps.api.config import Settings
+from packages.adapters.auth import ClerkAuthAdapter, DevHeaderAuthAdapter
 from packages.adapters.in_memory import (
     InMemoryJobRepository,
     InMemoryProjectRepository,
     InMemoryStorageAdapter,
     InMemoryWorkflowAdapter,
 )
+from packages.core.domain import AuthPrincipal
+from packages.core.errors import AuthenticationError
 from packages.core.ports import (
+    AuthProviderPort,
     JobRepositoryPort,
     ProjectRepositoryPort,
     StoragePort,
@@ -31,6 +36,7 @@ class Container:
     workflow: WorkflowPort
     projects: ProjectRepositoryPort
     jobs: JobRepositoryPort
+    auth: AuthProviderPort
 
 
 def _build_storage(cfg: Settings) -> StoragePort:
@@ -53,6 +59,27 @@ def _build_workflow(cfg: Settings) -> WorkflowPort:
             account_url=cfg.workflow_azure_queue_account_url,
         )
     return InMemoryWorkflowAdapter()
+
+
+def _build_auth(cfg: Settings) -> AuthProviderPort:
+    if cfg.auth_provider == "clerk":
+        parties = frozenset(
+            p.strip() for p in cfg.auth_clerk_authorized_parties.split(",") if p.strip()
+        )
+        return ClerkAuthAdapter(
+            issuer=cfg.auth_clerk_issuer,
+            jwks_url=cfg.auth_clerk_jwks_url or None,
+            audience=cfg.auth_clerk_audience or None,
+            authorized_parties=parties or None,
+            require_org=cfg.auth_clerk_require_org,
+        )
+    if cfg.auth_provider == "dev_header":
+        if cfg.env not in {"local", "test", "dev"}:
+            raise ValueError(
+                "COMIXLAB_AUTH_PROVIDER=dev_header is forbidden outside local/test/dev"
+            )
+        return DevHeaderAuthAdapter()
+    raise ValueError(f"Unsupported auth_provider: {cfg.auth_provider!r}")
 
 
 def build_container(settings: Settings | None = None) -> Container:
@@ -87,6 +114,7 @@ def build_container(settings: Settings | None = None) -> Container:
         workflow=_build_workflow(cfg),
         projects=projects,
         jobs=jobs,
+        auth=_build_auth(cfg),
     )
 
 
@@ -99,22 +127,35 @@ _WORKSPACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _DEFAULT_WORKSPACE_ENVS = frozenset({"local", "test"})
 
 
-def get_workspace_id(
+def get_current_principal(
     request: Request,
+    authorization: str | None = Header(default=None, alias="Authorization"),
     x_workspace_id: str | None = Header(default=None, alias="X-Workspace-Id"),
-) -> str:
-    """Resolve and validate the active workspace_id.
+) -> AuthPrincipal:
+    """Resolve the authenticated principal for the current request."""
+    container = get_container(request)
+    if container.settings.auth_provider == "clerk":
+        if not authorization or not authorization.lower().startswith("bearer "):
+            raise AuthenticationError("Missing or invalid Authorization header")
+        token = authorization[7:].strip()
+        if not token:
+            raise AuthenticationError("Missing or invalid Authorization header")
+        return container.auth.verify_bearer_token(token)
 
-    INTERIM: the id is still client-supplied until the Clerk AuthProviderPort lands,
-    so it is only a tenant selector, not proof of membership. To limit exposure the
-    default workspace is allowed only in local/test, and the value must match a strict
-    pattern because it is embedded in storage object keys.
-    """
     if x_workspace_id is None:
-        env = get_container(request).settings.env
-        if env in _DEFAULT_WORKSPACE_ENVS:
-            return "ws_local_dev"
-        raise HTTPException(status_code=400, detail="X-Workspace-Id header is required")
-    if not _WORKSPACE_ID_PATTERN.fullmatch(x_workspace_id):
+        if container.settings.env in _DEFAULT_WORKSPACE_ENVS:
+            workspace_id = "ws_local_dev"
+        else:
+            raise HTTPException(status_code=400, detail="X-Workspace-Id header is required")
+    elif not _WORKSPACE_ID_PATTERN.fullmatch(x_workspace_id):
         raise HTTPException(status_code=400, detail="Invalid X-Workspace-Id")
-    return x_workspace_id
+    else:
+        workspace_id = x_workspace_id
+    return AuthPrincipal(user_id=f"dev_{workspace_id}", workspace_id=workspace_id)
+
+
+def get_workspace_id(
+    principal: Annotated[AuthPrincipal, Depends(get_current_principal)],
+) -> str:
+    """Resolve the active workspace_id from the authenticated principal."""
+    return principal.workspace_id
