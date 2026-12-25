@@ -24,6 +24,7 @@ import argparse
 import io
 import re
 import tempfile
+import unicodedata
 import time
 from pathlib import Path
 
@@ -37,9 +38,16 @@ WHISPER_LANG = {"en_us": "en", "hi_in": "hi"}
 
 
 def normalize(text: str) -> str:
-    """Lowercase and strip punctuation so WER measures words, not formatting."""
-    text = re.sub(r"[^\w\s]", " ", text.lower())
-    return re.sub(r"\s+", " ", text).strip()
+    """Lowercase and strip punctuation/symbols so WER measures words, not formatting.
+
+    Only Unicode categories P* and S* are removed: combining marks (e.g. Devanagari vowel
+    signs and virama) must survive or Hindi words get split into fragments.
+    """
+    kept = (
+        " " if unicodedata.category(ch)[0] in "PS" else ch
+        for ch in unicodedata.normalize("NFC", text.lower())
+    )
+    return re.sub(r"\s+", " ", "".join(kept)).strip()
 
 
 def load_clips(lang: str, n: int, workdir: Path) -> list[tuple[Path, str]]:
