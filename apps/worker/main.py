@@ -193,6 +193,7 @@ def _build_transcriber(cfg: WorkerSettings) -> TranscriptionPort:
 
     return FasterWhisperAdapter(
         model_name=cfg.asr_model,
+        model_id=cfg.asr_model_id or None,
         device=cfg.asr_device,
         compute_type=cfg.asr_compute_type,
         timeout_s=cfg.asr_timeout_s,
@@ -202,6 +203,7 @@ def _build_transcriber(cfg: WorkerSettings) -> TranscriptionPort:
 def main() -> None:
     """Drain queued stages for the configured worker pool and exit."""
     cfg = WorkerSettings()
+    logging.getLogger("azure").setLevel(logging.WARNING)  # SDK logs full HTTP headers at INFO
     logging.basicConfig(
         level=getattr(logging, cfg.obs_log_level.upper(), logging.INFO),
         format="%(message)s",

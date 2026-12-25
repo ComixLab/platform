@@ -21,6 +21,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HF_HOME=/tmp/huggingface \
     HF_HUB_OFFLINE=1 \
     COMIXLAB_ASR_MODEL=/opt/models/asr \
+    COMIXLAB_ASR_MODEL_ID=Systran/faster-whisper-small@536b0662742c02347bc0e980a01041f333bce120 \
     PATH="/app/.venv/bin:$PATH"
 
 RUN addgroup --system --gid 10001 comixlab \

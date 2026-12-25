@@ -384,3 +384,22 @@ def test_map_whisper_segments_raises_when_deadline_exceeded() -> None:
 
     with pytest.raises(TranscriptionError, match="time budget"):
         map_whisper_segments([raw_segment], deadline=time.monotonic() - 1)
+
+
+def test_adapter_records_model_id_not_model_path() -> None:
+    from packages.adapters.faster_whisper.adapter import FasterWhisperAdapter
+
+    class _FakeModel:
+        def transcribe(self, *_args: object, **_kwargs: object) -> tuple[list[object], object]:
+            info = types.SimpleNamespace(language="en", language_probability=0.9, duration=1.0)
+            return [], info
+
+    adapter = FasterWhisperAdapter(
+        model_name="/opt/models/asr",
+        model_id="Systran/faster-whisper-small@abc",
+        model=_FakeModel(),
+    )
+
+    result = adapter.transcribe(Path("unused.wav"))
+
+    assert result.model_name == "Systran/faster-whisper-small@abc"
