@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+import structlog
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from apps.api.config import Settings
 from apps.api.dependencies import Container, build_container
@@ -14,6 +16,9 @@ from packages.adapters.observability import (
     configure_otel,
     configure_sentry,
 )
+from packages.core.errors import PersistenceError
+
+logger = structlog.get_logger("comixlab.api")
 
 
 def create_app(container: Container | None = None) -> FastAPI:
@@ -22,7 +27,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     cfg = app_container.settings
     configure_logging(level=cfg.obs_log_level, json_logs=cfg.obs_log_json)
     configure_sentry(
-        dsn=cfg.obs_sentry_dsn,
+        dsn=cfg.obs_sentry_dsn.get_secret_value(),
         environment=cfg.env,
         traces_sample_rate=cfg.obs_sentry_traces_sample_rate,
     )
@@ -30,7 +35,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         service_name=cfg.obs_service_name,
         environment=cfg.env,
         otlp_endpoint=cfg.obs_otel_otlp_endpoint,
-        otlp_headers=cfg.obs_otel_otlp_headers,
+        otlp_headers=cfg.obs_otel_otlp_headers.get_secret_value(),
     )
     application = FastAPI(title="ComixLab Platform API", version="0.1.0")
     application.state.container = app_container
@@ -40,6 +45,12 @@ def create_app(container: Container | None = None) -> FastAPI:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
         FastAPIInstrumentor.instrument_app(application)
+
+    @application.exception_handler(PersistenceError)
+    async def _persistence_error(_: Request, exc: PersistenceError) -> JSONResponse:
+        logger.error("persistence_error", error=str(exc), exc_info=exc)
+        return JSONResponse(status_code=503, content={"detail": "Service temporarily unavailable"})
+
     application.include_router(health_router)
     application.include_router(projects_router)
     application.include_router(jobs_router)

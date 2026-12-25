@@ -132,9 +132,36 @@ class Job:
     created_at: datetime = field(default_factory=utc_now)
 
 
+MAX_FILENAME_LENGTH = 255
+MAX_OBJECT_KEY_LENGTH = 1024
+
+
 def build_tenant_object_key(workspace_id: str, project_id: str, filename: str) -> str:
     """Build a tenant-isolated object key prefixed with <workspace_id>/<project_id>/."""
     safe_name = filename.strip().replace("\\", "/").split("/")[-1]
-    if not safe_name:
+    if not safe_name or safe_name in {".", ".."}:
         raise ValueError("filename must not be empty")
+    if len(safe_name) > MAX_FILENAME_LENGTH:
+        raise ValueError("filename is too long")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in safe_name):
+        raise ValueError("filename contains control characters")
     return f"{workspace_id}/{project_id}/source/{safe_name}"
+
+
+def is_tenant_source_key(workspace_id: str, project_id: str, object_key: str) -> bool:
+    """Return True only if ``object_key`` lives under this tenant's project source prefix.
+
+    Clients echo object keys back on complete/abort; without this check they could
+    reference another tenant's objects.
+    """
+    if not object_key or len(object_key) > MAX_OBJECT_KEY_LENGTH:
+        return False
+    prefix = f"{workspace_id}/{project_id}/source/"
+    if not object_key.startswith(prefix):
+        return False
+    # Keys are always '<prefix><single filename>' (see build_tenant_object_key), so the
+    # remainder must be one non-reserved name with no separators or control characters.
+    name = object_key[len(prefix) :]
+    if not name or name in {".", ".."} or len(name) > MAX_FILENAME_LENGTH:
+        return False
+    return not any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in name)

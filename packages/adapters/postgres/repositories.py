@@ -13,10 +13,7 @@ from packages.adapters.postgres.models import (
     StageRunModel,
 )
 from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
-
-
-class PersistenceError(RuntimeError):
-    """Vendor-neutral persistence failure raised by repository adapters."""
+from packages.core.errors import PersistenceError
 
 
 def create_db_engine(database_url: str) -> Engine:

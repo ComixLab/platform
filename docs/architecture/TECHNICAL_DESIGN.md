@@ -99,6 +99,13 @@ AI-generated drafts and user `EditOperation` layers are stored separately so reg
 
 Every tenant-scoped table carries `workspace_id`.
 
+**Request hardening (current behavior):**
+- `X-Workspace-Id` must match `^[A-Za-z0-9_-]{1,64}$`; it is required outside `local`/`test` environments. **Interim:** the value is still client-supplied until the Clerk `AuthProviderPort` derives it from a verified identity, so treat it as a tenant selector, not proof of membership.
+- `object_key` on upload complete/abort must live under `<workspace_id>/<project_id>/source/` (otherwise `400`); filenames are length-bounded and control characters / `.` / `..` rejected.
+- `X-Request-Id` is echoed only if it matches `^[A-Za-z0-9._-]{8,64}$`; otherwise a server ID is generated.
+- Secrets in `Settings` (`database_url`, R2 keys, Sentry DSN, OTLP headers) are `SecretStr`; storage/adapter errors are logged server-side, not returned to clients; `PersistenceError` maps to `503`.
+- The Cloudflare Access middleware reuses one cached JWKS client per URL and verifies off the event loop.
+
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /v1/projects` | Create project and record rights attestation |

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,8 +25,8 @@ class Settings(BaseSettings):
     # Storage adapter (in_memory | r2)
     storage_backend: str = "in_memory"
     storage_r2_endpoint_url: str = ""
-    storage_r2_access_key_id: str = ""
-    storage_r2_secret_access_key: str = ""
+    storage_r2_access_key_id: SecretStr = SecretStr("")
+    storage_r2_secret_access_key: SecretStr = SecretStr("")
 
     # Workflow adapter (in_memory | azure_queue)
     workflow_backend: str = "in_memory"
@@ -34,11 +35,11 @@ class Settings(BaseSettings):
     obs_service_name: str = "comixlab-api"
     obs_log_level: str = "INFO"
     obs_log_json: bool = True
-    obs_sentry_dsn: str = ""
+    obs_sentry_dsn: SecretStr = SecretStr("")
     obs_sentry_traces_sample_rate: float = 0.1
     obs_otel_otlp_endpoint: str = ""
-    obs_otel_otlp_headers: str = ""
+    obs_otel_otlp_headers: SecretStr = SecretStr("")
     # Repository adapter (in_memory | postgres)
     repository_backend: Literal["in_memory", "postgres"] = "in_memory"
-    database_url: str = ""
-    
+    database_url: SecretStr = SecretStr("")
+
