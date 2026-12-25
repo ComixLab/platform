@@ -108,9 +108,15 @@ def build_normalize_video_cmd(
     *,
     target_fps: int = 30,
 ) -> list[str]:
-    """Build the ffmpeg command to normalize video to CFR H.264 yuv420p <=1080p."""
+    """Build the ffmpeg command to normalize video to CFR H.264 yuv420p.
+
+    Landscape is bounded to 1920x1080 and portrait to 1080x1920, so vertical
+    video is not shrunk into a landscape box.
+    """
     vf = (
-        "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,"
+        "scale=w='if(gte(iw,ih),min(1920,iw),min(1080,iw))':"
+        "h='if(gte(iw,ih),min(1080,ih),min(1920,ih))':"
+        "force_original_aspect_ratio=decrease,"
         "scale=trunc(iw/2)*2:trunc(ih/2)*2"
     )
     return [
@@ -131,6 +137,10 @@ def build_normalize_video_cmd(
         "cfr",
         "-c:v",
         "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
         "-pix_fmt",
         "yuv420p",
         "-movflags",
