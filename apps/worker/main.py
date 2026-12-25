@@ -51,6 +51,20 @@ def drain_media_queues(
         for queued in messages:
             try:
                 runner.handle(queued.message)
+            except ValueError as exc:
+                logger.error(
+                    json.dumps(
+                        {
+                            "event": "queue_message_validation_failed",
+                            "stage": stage.value,
+                            "job_id": queued.message.job_id,
+                            "error_code": type(exc).__name__,
+                        }
+                    )
+                )
+                consumer.delete_message(stage, queued.receipt)
+                processed += 1
+                continue
             except Exception as exc:
                 logger.error(
                     json.dumps(
