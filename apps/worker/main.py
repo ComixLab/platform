@@ -18,6 +18,7 @@ from packages.core.domain import QueuedStageMessage, StageName
 from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import (
     JobRepositoryPort,
+    MediaAnalysisPort,
     QueueConsumerPort,
     StoragePort,
     TranscriptionPort,
@@ -35,10 +36,10 @@ def _log_json(event: str, **extra: object) -> None:
 def _stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...]:
     """Return ordered stage queues drained by the given worker pool."""
     if pool == "media":
-        return (StageName.VALIDATE, StageName.NORMALIZE)
+        return (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)
     if pool == "ai":
         return (StageName.TRANSCRIBE,)
-    return (StageName.VALIDATE, StageName.NORMALIZE, StageName.TRANSCRIBE)
+    return (StageName.VALIDATE, StageName.NORMALIZE, StageName.TRANSCRIBE, StageName.ANALYZE)
 
 
 def _log_queue_event(
@@ -114,7 +115,7 @@ def drain_media_queues(
     *,
     runner: StageRunner,
     consumer: QueueConsumerPort,
-    stages: tuple[StageName, ...] = (StageName.VALIDATE, StageName.NORMALIZE),
+    stages: tuple[StageName, ...] = (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE),
     max_messages: int = 10,
     visibility_timeout: int = 300,
     max_dequeue_count: int = 3,
@@ -200,6 +201,23 @@ def _build_transcriber(cfg: WorkerSettings) -> TranscriptionPort:
     )
 
 
+def _build_analyzer(cfg: WorkerSettings) -> MediaAnalysisPort:
+    """Construct Stage 4 media analysis adapter from worker settings."""
+    if cfg.media_analyze_backend == "stub":
+        from packages.adapters.opencv_analysis.adapter import StubMediaAnalyzer
+
+        return StubMediaAnalyzer()
+
+    from packages.adapters.opencv_analysis.adapter import OpenCVMediaAnalyzer
+
+    return OpenCVMediaAnalyzer(
+        face_detector=cfg.face_detector,
+        face_model_path=cfg.face_model_path or None,
+        face_model_id=cfg.face_model_id or None,
+        timeout_s=cfg.media_analyze_timeout_s,
+    )
+
+
 def main() -> None:
     """Drain queued stages for the configured worker pool and exit."""
     cfg = WorkerSettings()
@@ -216,12 +234,14 @@ def main() -> None:
         normalize_timeout_s=cfg.media_normalize_timeout_s,
     )
     transcriber = _build_transcriber(cfg)
+    analyzer = _build_analyzer(cfg)
     runner = StageRunner(
         jobs=jobs,
         workflow=workflow,
         storage=storage,
         media=media,
         transcriber=transcriber,
+        analyzer=analyzer,
         source_bucket=cfg.media_source_bucket,
         working_bucket=cfg.media_working_bucket,
         story_bucket=cfg.media_story_bucket,
@@ -230,6 +250,7 @@ def main() -> None:
         max_duration_ms=cfg.media_max_duration_ms,
         max_dimension=cfg.media_max_dimension,
         target_fps=cfg.media_target_fps,
+        media_analyze_max_frames=cfg.media_analyze_max_frames,
     )
     _log_json("worker_drain_started", env=cfg.env, worker_pool=cfg.worker_pool)
     processed = drain_media_queues(
