@@ -34,7 +34,7 @@ jobs:
             image: ghcr.io/comixlab/comixlab-worker
           - service: worker-ai
             dockerfile: apps/worker/Dockerfile.ai
-            image: ghcr.io/comixlab/worker-ai
+            image: ghcr.io/comixlab/comixlab-worker-ai
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Check Dockerfile exists
