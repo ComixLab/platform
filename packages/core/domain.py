@@ -377,3 +377,94 @@ class MediaAnalysisDocument:
     duration_ms: int
     shots: tuple[ShotBoundary, ...]
     frames: tuple[CandidateFrame, ...]
+
+
+def is_tenant_job_artifact_key(
+    workspace_id: str,
+    project_id: str,
+    job_id: str,
+    category: str,
+    object_key: str,
+) -> bool:
+    """Return True only if ``object_key`` lives under <ws>/<project>/<category>/<job>/<file>."""
+    if not object_key or len(object_key) > MAX_OBJECT_KEY_LENGTH:
+        return False
+    prefix = f"{workspace_id}/{project_id}/{category}/{job_id}/"
+    if not object_key.startswith(prefix):
+        return False
+    name = object_key[len(prefix) :]
+    if not name or name in {".", ".."} or len(name) > MAX_FILENAME_LENGTH:
+        return False
+    return not any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in name)
+
+
+@dataclass(frozen=True)
+class SpeakerTurn:
+    """One transcript segment attributed to a speaker cluster."""
+
+    segment_id: int
+    start_ms: int
+    end_ms: int
+    speaker_id: str
+    text: str
+    confidence: float
+
+
+@dataclass(frozen=True)
+class SpeakerCluster:
+    """Summary of one detected speaker cluster presented for user confirmation."""
+
+    speaker_id: str
+    suggested_name: str
+    segment_count: int
+    total_duration_ms: int
+    sample_text: str
+    sample_start_ms: int
+    sample_end_ms: int
+    sample_frame_id: str | None = None
+
+
+@dataclass(frozen=True)
+class SpeakerDiarizationResult:
+    """Raw speaker diarization output returned by a SpeakerDiarizationPort adapter."""
+
+    diarizer_id: str
+    speakers: tuple[SpeakerCluster, ...]
+    turns: tuple[SpeakerTurn, ...]
+
+
+@dataclass(frozen=True)
+class ConfirmedCharacter:
+    """User-confirmed character definition persisted for StoryDocument generation."""
+
+    id: str
+    name: str
+    aliases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SpeakerMapping:
+    """Mapping from a detected speaker cluster ID to a confirmed character ID (or narrator None)."""
+
+    speaker_id: str
+    character_id: str | None
+
+
+@dataclass(frozen=True)
+class SpeakerDocument:
+    """Versioned speaker identification and user confirmation artifact for a job."""
+
+    schema_version: str
+    job_id: str
+    workspace_id: str
+    project_id: str
+    transcript_key: str
+    analysis_key: str
+    cache_key: str
+    diarizer_id: str
+    status: str
+    speakers: tuple[SpeakerCluster, ...]
+    turns: tuple[SpeakerTurn, ...]
+    characters: tuple[ConfirmedCharacter, ...] = ()
+    mappings: tuple[SpeakerMapping, ...] = ()
+    confirmed_at: str | None = None
