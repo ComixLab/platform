@@ -68,7 +68,7 @@ make test
 ```
 
 ## Automated Gemini Review
-- **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; update both together); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
+- **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; CI fails if they differ); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
 - **Deep (on demand):** comment `@gemini-cli /review deep` as a maintainer for a Pro-model review via the org reusable workflow. Text after the command is extra focus, e.g. `@gemini-cli /review deep focus on tenant isolation`.
 - Review rules live in each repository's `GEMINI.md`; findings are advisory and must be verified against the code.
 
