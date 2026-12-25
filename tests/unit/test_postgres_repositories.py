@@ -15,6 +15,7 @@ from packages.adapters.postgres import (
     PostgresProjectRepository,
     create_db_engine,
 )
+from packages.adapters.postgres.models import StageRunModel
 from packages.adapters.postgres.repositories import PersistenceError
 from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
 
@@ -186,3 +187,49 @@ def test_repository_translates_sqlalchemy_errors_to_persistence_error(tmp_path: 
     projects = PostgresProjectRepository(factory)
     with pytest.raises(PersistenceError):
         projects.get(workspace_id="ws_alpha", project_id="prj_missing")
+
+
+def test_job_save_updates_stages_in_place_and_drops_surplus(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_003",
+            workspace_id="ws_alpha",
+            title="Episode 3",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    job = Job(
+        id="job_002",
+        workspace_id="ws_alpha",
+        project_id="prj_003",
+        idempotency_key="idem_key_2",
+        state=JobState.QUEUED,
+        stages=[StageRun(stage=StageName.VALIDATE), StageRun(stage=StageName.NORMALIZE)],
+    )
+    jobs.create(job)
+
+    def stage_row_ids() -> list[int]:
+        with jobs._session_factory() as session:
+            rows = session.query(StageRunModel).order_by(StageRunModel.position).all()
+            return [row.id for row in rows]
+
+    ids_before = stage_row_ids()
+    job.stages[0].attempt = 2
+    jobs.save(job)
+    assert stage_row_ids() == ids_before  # updated in place, no delete/insert churn
+
+    job.stages = job.stages[:1]
+    jobs.save(job)
+    reloaded = jobs.get(workspace_id="ws_alpha", job_id="job_002")
+    assert reloaded is not None
+    assert [s.stage for s in reloaded.stages] == [StageName.VALIDATE]
+    assert reloaded.stages[0].attempt == 2
+    assert stage_row_ids() == ids_before[:1]
+
+
+def test_alembic_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="COMIXLAB_DATABASE_URL"):
+        command.upgrade(Config("alembic.ini"), "head")

@@ -46,6 +46,25 @@ def _to_project(row: ProjectModel) -> Project:
     )
 
 
+def _sync_stages(row: JobModel, job: Job) -> None:
+    """Update stage rows in place by position; insert new ones, drop surplus ones.
+
+    Avoids delete/insert churn that burns the ``stage_runs`` primary-key sequence.
+    """
+    existing = {stage.position: stage for stage in row.stages}
+    synced: list[StageRunModel] = []
+    for idx, stage in enumerate(job.stages):
+        model = existing.get(idx) or StageRunModel(position=idx)
+        model.stage = stage.stage.value
+        model.status = stage.status.value
+        model.attempt = stage.attempt
+        model.cache_key = stage.cache_key
+        model.output_key = stage.output_key
+        model.error_code = stage.error_code
+        synced.append(model)
+    row.stages = synced
+
+
 def _to_job(row: JobModel) -> Job:
     created_at = row.created_at
     if created_at.tzinfo is None:
@@ -231,20 +250,7 @@ class PostgresJobRepository:
                     raise KeyError(f"Job not found: {job.id}")
 
                 row.state = job.state.value
-                row.stages.clear()
-                session.flush()
-                for idx, stage in enumerate(job.stages):
-                    row.stages.append(
-                        StageRunModel(
-                            position=idx,
-                            stage=stage.stage.value,
-                            status=stage.status.value,
-                            attempt=stage.attempt,
-                            cache_key=stage.cache_key,
-                            output_key=stage.output_key,
-                            error_code=stage.error_code,
-                        )
-                    )
+                _sync_stages(row, job)
                 session.commit()
                 return job
         except SQLAlchemyError as exc:

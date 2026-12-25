@@ -44,6 +44,7 @@ platform/
     ├── architecture/TECHNICAL_DESIGN.md
     ├── architecture/INFRASTRUCTURE.md
     ├── adr/0001-hexagonal-modular-monolith.md
+    ├── adr/0002-postgres-sqlalchemy-alembic-persistence.md
     └── LICENSES.md
 ```
 
@@ -67,5 +68,5 @@ make test
 - **Product Requirements:** [`docs/prd/PRD.md`](./docs/prd/PRD.md)
 - **Technical Design:** [`docs/architecture/TECHNICAL_DESIGN.md`](./docs/architecture/TECHNICAL_DESIGN.md)
 - **Infrastructure & Operations ($0 Dev Stack):** [`docs/architecture/INFRASTRUCTURE.md`](./docs/architecture/INFRASTRUCTURE.md)
-- **ADRs:** [`docs/adr/0001-hexagonal-modular-monolith.md`](./docs/adr/0001-hexagonal-modular-monolith.md)
+- **ADRs:** [`0001`](./docs/adr/0001-hexagonal-modular-monolith.md), [`0002`](./docs/adr/0002-postgres-sqlalchemy-alembic-persistence.md)
 - **Approved Models, Fonts & Binaries:** [`docs/LICENSES.md`](./docs/LICENSES.md)

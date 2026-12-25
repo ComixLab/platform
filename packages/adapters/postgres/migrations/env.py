@@ -18,6 +18,9 @@ if env_db_url:
         env_db_url = "postgresql+psycopg://" + env_db_url[len("postgresql://"):]
     config.set_main_option("sqlalchemy.url", env_db_url.replace("%", "%%"))
 
+if not config.get_main_option("sqlalchemy.url"):
+    raise RuntimeError("Set COMIXLAB_DATABASE_URL before running Alembic migrations.")
+
 target_metadata = Base.metadata
 
 
