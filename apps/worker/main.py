@@ -15,7 +15,7 @@ from packages.adapters.in_memory import (
 )
 from packages.adapters.media.ffmpeg import FFmpegMediaAdapter
 from packages.core.domain import QueuedStageMessage, StageName
-from packages.core.errors import PermanentStageError
+from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import (
     JobRepositoryPort,
     QueueConsumerPort,
@@ -49,6 +49,23 @@ def _log_queue_event(
     )
 
 
+def _ack(consumer: QueueConsumerPort, stage: StageName, queued: QueuedStageMessage) -> None:
+    """Delete a message; a stale receipt only means it will be redelivered."""
+    try:
+        consumer.delete_message(stage, queued.receipt)
+    except Exception as exc:
+        _log_queue_event("queue_ack_failed", stage, queued, error_code=type(exc).__name__)
+
+
+def _delay(
+    consumer: QueueConsumerPort, stage: StageName, queued: QueuedStageMessage, seconds: int
+) -> None:
+    try:
+        consumer.set_retry_delay(stage, queued.receipt, seconds)
+    except Exception as exc:
+        _log_queue_event("queue_delay_failed", stage, queued, error_code=type(exc).__name__)
+
+
 def _process_one(
     *,
     runner: StageRunner,
@@ -61,25 +78,36 @@ def _process_one(
     """Handle one message: ack on success/permanent failure, back off on transient failure."""
     if queued.dequeue_count > max_dequeue_count:
         # Earlier attempts were killed (OOM/timeout) before they could report failure.
-        runner.fail_job(queued.message, error_code="MaxDequeueExceeded")
+        try:
+            runner.fail_job(queued.message, error_code="MaxDequeueExceeded")
+        except Exception as exc:
+            _log_queue_event(
+                "queue_failure_not_recorded", stage, queued, error_code=type(exc).__name__
+            )
+            _delay(consumer, stage, queued, retry_delay_seconds)
+            return
         _log_queue_event("queue_message_max_retries_exceeded", stage, queued)
-        consumer.delete_message(stage, queued.receipt)
+        _ack(consumer, stage, queued)
         return
     final_attempt = queued.dequeue_count >= max_dequeue_count
     try:
         runner.handle(queued.message, final_attempt=final_attempt)
-    except (PermanentStageError, LookupError) as exc:
+    except (PermanentStageError, JobNotFoundError) as exc:
         _log_queue_event(
             "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__
         )
+    except FailureNotRecordedError as exc:
+        _log_queue_event("queue_failure_not_recorded", stage, queued, error_code=str(exc))
+        _delay(consumer, stage, queued, retry_delay_seconds)
+        return
     except Exception as exc:
         code = type(exc).__name__
         if not final_attempt:
             _log_queue_event("queue_message_retryable_failure", stage, queued, error_code=code)
-            consumer.set_retry_delay(stage, queued.receipt, retry_delay_seconds)
+            _delay(consumer, stage, queued, retry_delay_seconds)
             return
         _log_queue_event("queue_message_max_retries_exceeded", stage, queued, error_code=code)
-    consumer.delete_message(stage, queued.receipt)
+    _ack(consumer, stage, queued)
 
 
 def drain_media_queues(

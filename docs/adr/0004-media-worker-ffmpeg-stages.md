@@ -24,7 +24,7 @@ We implement Media Worker Stages 1 (`VALIDATE`) and 2 (`NORMALIZE`) using the fo
    - No FFmpeg libraries are statically or dynamically linked into Python code, preserving clean CLI-boundary licensing (documented in `docs/LICENSES.md`).
 
 3. **30-Minute Max Duration Guardrail (`1_800_000 ms`):**
-   - Stage 1 (`VALIDATE`) probes the uploaded object and enforces a hard upper bound of 30 minutes (`1_800_000 ms`). Sources exceeding this limit or failing format/authorization checks raise `ValueError` as permanent client errors.
+   - Stage 1 (`VALIDATE`) probes the uploaded object and enforces a hard upper bound of 30 minutes (`1_800_000 ms`). Sources exceeding this limit or failing format/authorization checks raise `PermanentStageError` (non-retryable).
 
 4. **Canonical Normalization Spec (1080p/30fps CFR + 16kHz Mono PCM WAV with `anullsrc` Fallback):**
    - Stage 2 (`NORMALIZE`) transcodes video to canonical 1080p / 30fps constant frame rate (CFR) and extracts audio to 16kHz mono PCM WAV for downstream speech transcription.
@@ -36,7 +36,7 @@ We implement Media Worker Stages 1 (`VALIDATE`) and 2 (`NORMALIZE`) using the fo
 
 6. **Drain-and-Exit Container Apps Jobs Loop with Permanent Error Deletion:**
    - `apps/worker/main.py` runs a bounded drain-and-exit loop suited for Azure Container Apps Jobs.
-   - Permanent validation failures raising `ValueError` are logged and immediately deleted from the queue rather than left to exhaust retry counts or poison-queue budgets, while transient/unexpected errors remain retriable.
+   - Permanent validation failures raising `PermanentStageError` are logged and immediately deleted from the queue rather than left to exhaust retry counts or poison-queue budgets, while transient/unexpected errors remain retriable.
 
 ## Consequences
 

@@ -9,7 +9,7 @@ from apps.worker.stages.normalize import run_normalize_stage
 from apps.worker.stages.transcribe import run_transcribe_stage
 from apps.worker.stages.validate import run_validate_stage
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
-from packages.core.errors import PermanentStageError
+from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import (
     JobRepositoryPort,
     MediaProcessorPort,
@@ -80,7 +80,7 @@ class StageRunner:
         """
         job = self._jobs.get(workspace_id=message.workspace_id, job_id=message.job_id)
         if job is None:
-            raise LookupError(f"Job not found: {message.job_id}")
+            raise JobNotFoundError(f"Job not found: {message.job_id}")
         if job.state == JobState.CANCELLED:
             _log_event(message, "stage_skipped_job_cancelled")
             return
@@ -106,7 +106,11 @@ class StageRunner:
             stage_run.error_code = type(exc).__name__
             if final_attempt or isinstance(exc, PermanentStageError):
                 job.state = JobState.FAILED
-            self._jobs.save(job)
+            try:
+                self._jobs.save(job)
+            except Exception as save_exc:
+                # Never let the caller ack a message whose failure was not recorded.
+                raise FailureNotRecordedError(type(save_exc).__name__) from exc
             _log_event(message, "stage_failed", error_code=type(exc).__name__)
             raise
 
@@ -116,6 +120,12 @@ class StageRunner:
         if job is None or job.state in (JobState.CANCELLED, JobState.SUCCEEDED):
             return
         stage_run = self._get_or_create_stage(job.stages, message.stage)
+        if stage_run.status == JobState.SUCCEEDED:
+            # Work finished but its ack was lost: heal instead of failing a healthy job.
+            if message.stage == TERMINAL_STAGE:
+                job.state = JobState.SUCCEEDED
+                self._jobs.save(job)
+            return
         stage_run.status = JobState.FAILED
         stage_run.error_code = error_code
         job.state = JobState.FAILED

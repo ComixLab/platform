@@ -562,3 +562,40 @@ def test_replay_of_succeeded_terminal_stage_heals_job_state() -> None:
     jobs.save(job)
     runner.handle(_make_message(StageName.TRANSCRIBE))
     assert _job(jobs).state == JobState.SUCCEEDED
+
+
+def test_unexpected_lookup_error_in_stage_is_retried_not_deleted() -> None:
+    runner, jobs = _runner_with(_RaisingMedia(KeyError("boom")))
+    consumer = _OneShotConsumer(_make_message(StageName.VALIDATE), dequeue_count=1)
+    drain_media_queues(runner=runner, consumer=consumer)
+    assert consumer.deleted == []
+    assert consumer.delayed == [60]
+    assert _job(jobs).state == JobState.RUNNING
+
+
+def test_fail_job_does_not_fail_a_job_whose_stage_already_succeeded() -> None:
+    runner, jobs = _runner_with(_FakeMediaProcessor(_valid_probe()))
+    job = _job(jobs)
+    job.state = JobState.RUNNING
+    job.stages.append(StageRun(stage=StageName.TRANSCRIBE, status=JobState.SUCCEEDED))
+    jobs.save(job)
+    runner.fail_job(_make_message(StageName.TRANSCRIBE), error_code="MaxDequeueExceeded")
+    assert _job(jobs).state == JobState.SUCCEEDED
+
+
+def test_message_kept_when_failure_cannot_be_persisted() -> None:
+    runner, jobs = _runner_with(_RaisingMedia(PermanentStageError("bad")))
+    original_save = jobs.save
+    calls = {"n": 0}
+
+    def flaky_save(job: Job) -> Job:
+        calls["n"] += 1
+        if calls["n"] >= 2:  # first save marks RUNNING; failure save raises
+            raise RuntimeError("db down")
+        return original_save(job)
+
+    jobs.save = flaky_save  # type: ignore[method-assign]
+    consumer = _OneShotConsumer(_make_message(StageName.VALIDATE), dequeue_count=1)
+    drain_media_queues(runner=runner, consumer=consumer)
+    assert consumer.deleted == []
+    assert consumer.delayed == [60]
