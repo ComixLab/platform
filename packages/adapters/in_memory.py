@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from uuid import uuid4
 
 from packages.core.domain import (
@@ -11,8 +12,11 @@ from packages.core.domain import (
     MultipartUploadInit,
     PresignedPart,
     Project,
+    QueuedStageMessage,
+    QueueReceipt,
     SourceAsset,
     StageMessage,
+    StageName,
 )
 
 
@@ -23,6 +27,7 @@ class InMemoryStorageAdapter:
         self._base_url = base_url.rstrip("/")
         self.active_uploads: dict[str, tuple[str, str, int]] = {}
         self.completed_objects: dict[str, int] = {}
+        self._objects: dict[tuple[str, str], bytes] = {}
 
     def init_multipart_upload(
         self,
@@ -81,15 +86,65 @@ class InMemoryStorageAdapter:
     ) -> None:
         self.active_uploads.pop(upload_id, None)
 
+    def put_bytes(self, *, bucket: str, object_key: str, data: bytes) -> None:
+        self._objects[(bucket, object_key)] = data
+
+    def download_file(self, *, bucket: str, object_key: str, dest_path: Path) -> int:
+        key = (bucket, object_key)
+        if key not in self._objects:
+            raise FileNotFoundError(f"Object not found: {bucket}/{object_key}")
+        data = self._objects[key]
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        dest_path.write_bytes(data)
+        return len(data)
+
+    def upload_file(
+        self,
+        *,
+        bucket: str,
+        object_key: str,
+        src_path: Path,
+        content_type: str,
+    ) -> int:
+        del content_type
+        data = src_path.read_bytes()
+        self._objects[(bucket, object_key)] = data
+        return len(data)
+
 
 class InMemoryWorkflowAdapter:
-    """WorkflowPort implementation capturing enqueued StageMessages."""
+    """WorkflowPort and QueueConsumerPort implementation capturing StageMessages."""
 
     def __init__(self) -> None:
         self.enqueued: list[StageMessage] = []
+        self._queues: dict[StageName, list[QueuedStageMessage]] = {}
+        self.deleted_receipts: list[tuple[StageName, QueueReceipt]] = []
 
     def enqueue_stage(self, message: StageMessage) -> None:
         self.enqueued.append(message)
+        receipt = QueueReceipt(
+            message_id=f"msg_{uuid4().hex}",
+            pop_receipt=f"pop_{uuid4().hex}",
+        )
+        self._queues.setdefault(message.stage, []).append(
+            QueuedStageMessage(message=message, receipt=receipt)
+        )
+
+    def receive_messages(
+        self,
+        stage: StageName,
+        *,
+        max_messages: int = 1,
+        visibility_timeout: int = 300,
+    ) -> list[QueuedStageMessage]:
+        del visibility_timeout
+        queue = self._queues.get(stage, [])
+        batch = queue[:max_messages]
+        self._queues[stage] = queue[max_messages:]
+        return batch
+
+    def delete_message(self, stage: StageName, receipt: QueueReceipt) -> None:
+        self.deleted_receipts.append((stage, receipt))
 
 
 class InMemoryProjectRepository:
