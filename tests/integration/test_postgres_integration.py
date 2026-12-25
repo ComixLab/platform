@@ -6,6 +6,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
 from packages.adapters.postgres import (
@@ -13,6 +14,7 @@ from packages.adapters.postgres import (
     PostgresProjectRepository,
     create_db_engine,
 )
+from packages.adapters.postgres.models import SourceAssetModel
 from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
 
 TEST_DB_URL = os.getenv("COMIXLAB_TEST_DATABASE_URL", "").strip()
@@ -24,6 +26,12 @@ pytestmark = pytest.mark.skipif(
 
 
 def _alembic_config(db_url: str) -> Config:
+    db_name = make_url(db_url).database or ""
+    if not db_name.endswith("_test"):
+        pytest.fail(
+            "COMIXLAB_TEST_DATABASE_URL must target a database ending in '_test'; "
+            f"refusing destructive Alembic reset on {db_name!r}"
+        )
     cfg = Config("alembic.ini")
     cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
     return cfg
@@ -74,7 +82,11 @@ def test_postgres_migrations_and_repository_roundtrip(
             content_type="video/mp4",
             size_bytes=2048,
         )
-        assert projects.save_asset(asset).object_key == long_key
+        projects.save_asset(asset)
+        with factory() as session:
+            reloaded_asset = session.get(SourceAssetModel, asset.id)
+        assert reloaded_asset is not None
+        assert reloaded_asset.object_key == long_key
 
         # Verify concurrent idempotency conflict recovery & stage updates
         job = Job(
