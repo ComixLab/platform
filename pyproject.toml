@@ -29,6 +29,10 @@ ai = [
   "faster-whisper==1.1.1",
   "av==14.2.0",  # faster-whisper 1.1.1 breaks on av>=19; 14.3+/14.4 ship no manylinux wheels
 ]
+# Installed only in apps/worker/Dockerfile (`uv sync --group media`); keeps CV deps out of api/ai images.
+media = [
+  "opencv-python-headless==4.11.0.86",
+]
 dev = [
   "httpx2",
   "import-linter>=2.1",
