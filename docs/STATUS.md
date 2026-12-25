@@ -45,7 +45,7 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 | Postgres firewall and non-admin app login | Before real data |
 | Reject `dev_header` auth in `dev` too (startup guard already forbids it outside local/test/dev) | Before alpha users |
 | Cloudflare Access preflight (`OPTIONS`) bypass for `api-dev` | Before web app |
-| 10/30-minute clip timing (normalize 900 s, ASR 2400 s limits) | Before promising clip length |
+| 10/30-minute clip timing (normalize 900 s, ASR 2400 s limits); PRD IN2 requires 30 min for R1-Alpha | Before alpha users |
 | Larger ASR model for Hindi (`small` WER 0.524) | Before Hindi launch |
 | Hinglish eval loader (CS-FLEURS, non-commercial licence) | Before Hinglish launch |
 | `stage_runs` timestamps, Sentry/OTel startup, import-linter beyond `packages.core` | Before alpha users |
