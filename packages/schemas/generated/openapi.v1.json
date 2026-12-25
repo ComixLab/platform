@@ -75,6 +75,62 @@
         "title": "CompletedPartDTO",
         "type": "object"
       },
+      "ConfirmCharacterDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ConfirmCharacterDTO",
+        "type": "object"
+      },
+      "ConfirmSpeakersRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "characters": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmCharacterDTO"
+            },
+            "minItems": 1,
+            "title": "Characters",
+            "type": "array"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakerMappingDTO"
+            },
+            "title": "Mappings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "characters"
+        ],
+        "title": "ConfirmSpeakersRequest",
+        "type": "object"
+      },
       "CreateProjectRequest": {
         "additionalProperties": false,
         "properties": {
@@ -347,6 +403,150 @@
         "title": "ProjectResponse",
         "type": "object"
       },
+      "SpeakerClusterDTO": {
+        "properties": {
+          "sample_end_ms": {
+            "title": "Sample End Ms",
+            "type": "integer"
+          },
+          "sample_frame_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Frame Id"
+          },
+          "sample_start_ms": {
+            "title": "Sample Start Ms",
+            "type": "integer"
+          },
+          "sample_text": {
+            "title": "Sample Text",
+            "type": "string"
+          },
+          "segment_count": {
+            "title": "Segment Count",
+            "type": "integer"
+          },
+          "speaker_id": {
+            "title": "Speaker Id",
+            "type": "string"
+          },
+          "suggested_name": {
+            "title": "Suggested Name",
+            "type": "string"
+          },
+          "total_duration_ms": {
+            "title": "Total Duration Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "speaker_id",
+          "suggested_name",
+          "segment_count",
+          "total_duration_ms",
+          "sample_text",
+          "sample_start_ms",
+          "sample_end_ms"
+        ],
+        "title": "SpeakerClusterDTO",
+        "type": "object"
+      },
+      "SpeakerMappingDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "speaker_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Speaker Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "speaker_id"
+        ],
+        "title": "SpeakerMappingDTO",
+        "type": "object"
+      },
+      "SpeakersResponse": {
+        "properties": {
+          "characters": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmCharacterDTO"
+            },
+            "title": "Characters",
+            "type": "array"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "diarizer_id": {
+            "title": "Diarizer Id",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakerMappingDTO"
+            },
+            "title": "Mappings",
+            "type": "array"
+          },
+          "speakers": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakerClusterDTO"
+            },
+            "title": "Speakers",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "awaiting_confirmation",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "diarizer_id",
+          "speakers",
+          "characters",
+          "mappings"
+        ],
+        "title": "SpeakersResponse",
+        "type": "object"
+      },
       "StageRunDTO": {
         "properties": {
           "attempt": {
@@ -520,6 +720,157 @@
           }
         ],
         "summary": "Get Job",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/v1/jobs/{job_id}/confirm-speakers": {
+      "post": {
+        "description": "Confirm speaker-to-character mappings and advance the job out of waiting_for_user.",
+        "operationId": "confirm_speakers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmSpeakersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid character or speaker mapping."
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "409": {
+            "description": "Job is not awaiting speaker confirmation."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Speakers",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/v1/jobs/{job_id}/speakers": {
+      "get": {
+        "description": "Return detected speaker clusters and any saved character mappings for a job.",
+        "operationId": "get_job_speakers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "409": {
+            "description": "Speakers have not been identified yet."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job Speakers",
         "tags": [
           "jobs"
         ]
