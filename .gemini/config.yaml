@@ -1,0 +1,20 @@
+# Gemini Code Assist (GitHub app) settings. Rules live in styleguide.md (kept in sync with GEMINI.md).
+have_fun: false
+code_review:
+  disable: false
+  comment_severity_threshold: MEDIUM
+  max_review_comments: -1
+  pull_request_opened:
+    help: false
+    summary: false
+    code_review: true
+    include_drafts: false
+ignore_patterns:
+  - "**/*.lock"
+  - "**/pnpm-lock.yaml"
+  - "**/package-lock.json"
+  - "**/*.pyc"
+  - "**/*.svg"
+  - "**/*.png"
+  - "**/*.jpg"
+  - "**/*.jpeg"
