@@ -1,9 +1,9 @@
 name: Gemini Review
 
-# Thin trigger; logic lives in the org-wide reusable workflow. Review rules: GEMINI.md.
+# Deep reviews only: automatic PR reviews come from the Gemini Code Assist GitHub app (.gemini/).
+# Comment `@gemini-cli /review deep` (maintainers) to run the Pro-model review via the org reusable workflow.
+# Review rules: GEMINI.md.
 on:
-  pull_request:
-    types: [opened, synchronize, ready_for_review]
   issue_comment:
     types: [created]
 

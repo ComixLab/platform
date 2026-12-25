@@ -17,6 +17,7 @@ Every human contributor and AI coding agent **must** read [`AGENTS.md`](./AGENTS
 platform/
 ├── AGENTS.md                        # AI-agent & contributor engineering constitution
 ├── GEMINI.md                        # Gemini PR-review rules (derived from AGENTS.md)
+├── .gemini/                         # Gemini Code Assist app: styleguide.md (mirror of GEMINI.md) + config.yaml
 ├── LICENSE                          # Apache-2.0
 ├── Makefile                         # infra-up, infra-down, codegen, check, test
 ├── docker-compose.yml               # Local Postgres 16, Azurite (queues), MinIO (R2/S3)
@@ -67,10 +68,8 @@ make test
 ```
 
 ## Automated Gemini Review
-- Runs automatically when a PR is opened, marked ready, or updated (docs/lockfile-only and very large PRs are skipped).
-- `@gemini-cli /review` — fast review (forces a run even on skipped PRs). Comment on the PR as a maintainer.
-- `@gemini-cli /review deep` — stronger, costlier Pro-model review for risky changes.
-- Text after the command is passed as extra focus, e.g. `@gemini-cli /review deep focus on tenant isolation`.
+- **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; update both together); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
+- **Deep (on demand):** comment `@gemini-cli /review deep` as a maintainer for a Pro-model review via the org reusable workflow. Text after the command is extra focus, e.g. `@gemini-cli /review deep focus on tenant isolation`.
 - Review rules live in each repository's `GEMINI.md`; findings are advisory and must be verified against the code.
 
 ## Documentation
