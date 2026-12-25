@@ -94,6 +94,7 @@ class JobRepositoryPort(Protocol):
 
     def save(self, job: Job) -> Job: ...
 
+
 class QueueConsumerPort(Protocol):
     """Queue consumer port for receiving and acknowledging pipeline stage messages."""
 
@@ -106,6 +107,10 @@ class QueueConsumerPort(Protocol):
     ) -> list[QueuedStageMessage]: ...
 
     def delete_message(self, stage: StageName, receipt: QueueReceipt) -> None: ...
+
+    def set_retry_delay(self, stage: StageName, receipt: QueueReceipt, delay_seconds: int) -> None:
+        """Make a failed message visible again after delay_seconds (not the full lease)."""
+        ...
 
 
 class MediaProcessorPort(Protocol):

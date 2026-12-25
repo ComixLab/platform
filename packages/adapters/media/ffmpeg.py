@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from packages.core.domain import MediaNormalizeOutput, MediaProbe
-from packages.core.errors import MediaProcessingError
+from packages.core.errors import MediaInputError, MediaProcessingError
 
 
 def _parse_fps(raw_rate: Any) -> float:
@@ -75,9 +75,7 @@ def parse_ffprobe_json(raw_json: str) -> MediaProbe:
     fmt: dict[str, Any] = fmt_raw if isinstance(fmt_raw, dict) else {}
     streams_raw = data.get("streams")
     streams: list[dict[str, Any]] = (
-        [s for s in streams_raw if isinstance(s, dict)]
-        if isinstance(streams_raw, list)
-        else []
+        [s for s in streams_raw if isinstance(s, dict)] if isinstance(streams_raw, list) else []
     )
 
     video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
@@ -210,7 +208,7 @@ class FFmpegMediaAdapter:
             raise MediaProcessingError(f"Media command timed out after {timeout}s") from exc
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout).strip()
-            raise MediaProcessingError(
+            raise MediaInputError(
                 f"Media command failed with exit code {proc.returncode}: {detail}"
             )
         return proc

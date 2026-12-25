@@ -15,6 +15,18 @@ class MediaProcessingError(RuntimeError):
     """Media inspection or transcoding failure raised by media adapters."""
 
 
+class MediaInputError(MediaProcessingError):
+    """Media tool rejected the input itself (e.g. ffprobe exit != 0: corrupt or unreadable file)."""
+
+
+class JobNotFoundError(RuntimeError):
+    """Queued message references a job that does not exist (poison message)."""
+
+
+class FailureNotRecordedError(RuntimeError):
+    """A stage failed and the FAILED state could not be persisted; keep the message."""
+
+
 class PermanentStageError(RuntimeError):
     """Non-retryable stage failure (invalid input, tenant mismatch, corrupt media)."""
 
