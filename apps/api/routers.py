@@ -72,7 +72,10 @@ def _create_initial_job(
         state=JobState.QUEUED,
         stages=[StageRun(stage=StageName.VALIDATE), StageRun(stage=StageName.NORMALIZE)],
     )
-    container.jobs.create(job)
+    stored = container.jobs.create(job)
+    if stored.id != job.id:
+        # Lost an idempotency race: the winner already enqueued its stage.
+        return stored
     container.workflow.enqueue_stage(
         StageMessage(
             job_id=job.id,
@@ -258,11 +261,15 @@ def start_job(
     if existing is not None:
         return to_job_response(existing)
 
+    asset = container.projects.get_latest_asset(workspace_id=workspace_id, project_id=project_id)
+    if asset is None:
+        raise HTTPException(status_code=409, detail="Upload a source video before starting a job")
     job = _create_initial_job(
         container,
         workspace_id=workspace_id,
         project_id=project_id,
         idempotency_key=idempotency_key,
+        payload={"asset_id": asset.id, "object_key": asset.object_key},
     )
     return to_job_response(job)
 
