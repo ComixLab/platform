@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:comixlab:schemas:transcript_document:v1",
+  "title": "TranscriptDocument",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "job_id",
+    "workspace_id",
+    "project_id",
+    "audio_key",
+    "language",
+    "language_probability",
+    "duration_ms",
+    "model_name",
+    "segments"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "job_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "project_id": { "type": "string", "minLength": 1 },
+    "audio_key": { "type": "string", "minLength": 1 },
+    "language": { "type": "string", "minLength": 1 },
+    "language_probability": { "type": "number", "minimum": 0, "maximum": 1 },
+    "duration_ms": { "type": "integer", "minimum": 0 },
+    "model_name": { "type": "string", "minLength": 1 },
+    "segments": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/TranscriptSegment" }
+    }
+  },
+  "$defs": {
+    "TranscriptWord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["word", "start_ms", "end_ms", "probability"],
+      "properties": {
+        "word": { "type": "string" },
+        "start_ms": { "type": "integer", "minimum": 0 },
+        "end_ms": { "type": "integer", "minimum": 0 },
+        "probability": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "TranscriptSegment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "start_ms", "end_ms", "text", "words"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 0 },
+        "start_ms": { "type": "integer", "minimum": 0 },
+        "end_ms": { "type": "integer", "minimum": 0 },
+        "text": { "type": "string" },
+        "words": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TranscriptWord" }
+        },
+        "avg_logprob": { "type": ["number", "null"] },
+        "no_speech_prob": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    }
+  }
+}
