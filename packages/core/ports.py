@@ -9,6 +9,7 @@ from packages.core.domain import (
     AuthPrincipal,
     CompletedPart,
     Job,
+    MediaAnalysisResult,
     MediaNormalizeOutput,
     MediaProbe,
     MultipartUploadInit,
@@ -141,3 +142,15 @@ class TranscriptionPort(Protocol):
         *,
         language: str | None = None,
     ) -> TranscriptResult: ...
+
+
+class MediaAnalysisPort(Protocol):
+    """Video visual analysis port extracting shot boundaries, candidate frames, and faces."""
+
+    def analyze(
+        self,
+        video_path: Path,
+        frames_dir: Path,
+        *,
+        max_frames: int = 120,
+    ) -> MediaAnalysisResult: ...
