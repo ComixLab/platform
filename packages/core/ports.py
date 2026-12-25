@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from packages.core.domain import (
+    AuthPrincipal,
     CompletedPart,
     Job,
     MultipartUploadInit,
@@ -12,6 +13,12 @@ from packages.core.domain import (
     SourceAsset,
     StageMessage,
 )
+
+
+class AuthProviderPort(Protocol):
+    """Authentication provider port for bearer token verification."""
+
+    def verify_bearer_token(self, token: str) -> AuthPrincipal: ...
 
 
 class StoragePort(Protocol):
