@@ -32,7 +32,7 @@ def test_sentry_and_otel_are_safe_noops_when_unconfigured() -> None:
         )
         is False
     )
-
+    
 
 def test_configure_logging_emits_json_with_request_id(capsys: object) -> None:
     configure_logging(level="INFO", json_logs=True)

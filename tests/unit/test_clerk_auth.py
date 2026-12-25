@@ -219,7 +219,9 @@ def test_verify_rejects_unsigned_alg_none_token(
     _, public_key = keypair
     adapter = _make_adapter(public_key)
     now = int(time.time())
-    token = _unsigned_token({"sub": "user_fake", "iss": _ISSUER, "iat": now, "exp": now + 300})
+    token = _unsigned_token(
+        {"sub": "user_fake", "iss": _ISSUER, "iat": now, "exp": now + 300}
+    )
 
     with pytest.raises(AuthenticationError):
         adapter.verify_bearer_token(token)
