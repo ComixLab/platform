@@ -19,10 +19,10 @@ Run locally: `uv run pytest`, then `make check`.
 
 ```
 E2E_API=https://api-dev.comixlab.dpdns.org E2E_PROJECT=prj_... \
-E2E_TOKEN_CMD='<prints a fresh Clerk JWT>' uv run scripts/e2e_smoke.py
+E2E_TOKEN_CMD='<program + args printing a fresh Clerk JWT>' uv run scripts/e2e_smoke.py
 ```
 
-Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call. The script PUTs to the presigned part URLs from `uploads/init`, so no storage credentials are needed. Last verified: 2026-12-26 (all three stages succeeded on attempt 1, both jobs started unattended).
+Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call (without a shell: a program and arguments, no pipes). The script PUTs to the presigned part URLs from `uploads/init`, so no storage credentials are needed. Last verified: 2026-12-26 (all three stages succeeded on attempt 1, both jobs started unattended).
 
 ## Evals (model quality, not CI)
 

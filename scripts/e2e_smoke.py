@@ -6,10 +6,11 @@
 
 Usage:
     E2E_API=https://api-dev.comixlab.dpdns.org E2E_PROJECT=prj_... \
-    E2E_TOKEN_CMD='<command that prints a fresh Clerk JWT>' \
+    E2E_TOKEN_CMD='<program + args that print a fresh Clerk JWT>' \
     uv run scripts/e2e_smoke.py
 
-Clerk tokens live ~60 s, so the token is fetched by E2E_TOKEN_CMD before every API call.
+Clerk tokens live ~60 s, so the token is fetched by E2E_TOKEN_CMD before every API call
+(run without a shell: a program and arguments, no pipes).
 If the API sits behind Cloudflare Access, also set E2E_CF_ACCESS_ID / E2E_CF_ACCESS_SECRET
 (service token headers). Parts are PUT to the presigned URLs the API returns, so no storage
 credentials are needed. Exits non-zero unless the job reaches `succeeded`.
@@ -18,6 +19,7 @@ credentials are needed. Exits non-zero unless the job reaches `succeeded`.
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -31,7 +33,7 @@ POLL_S, TIMEOUT_S = 10, 600
 
 def _headers() -> dict[str, str]:
     token = subprocess.run(
-        os.environ["E2E_TOKEN_CMD"], shell=True, check=True, capture_output=True, text=True
+        shlex.split(os.environ["E2E_TOKEN_CMD"]), check=True, capture_output=True, text=True
     ).stdout.strip()
     headers = {"Authorization": f"Bearer {token}"}
     if os.environ.get("E2E_CF_ACCESS_ID"):
