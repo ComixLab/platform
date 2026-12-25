@@ -364,7 +364,7 @@ def test_opencv_media_analyzer_enforces_monotonic_deadline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class _FakeCapture:
-        def isOpened(self) -> bool:
+        def isOpened(self) -> bool:  # noqa: N802
             return True
 
         def get(self, prop: int) -> float:
