@@ -8,7 +8,12 @@ import logging
 from apps.worker.stages.normalize import run_normalize_stage
 from apps.worker.stages.validate import run_validate_stage
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
-from packages.core.ports import JobRepositoryPort, WorkflowPort
+from packages.core.ports import (
+    JobRepositoryPort,
+    MediaProcessorPort,
+    StoragePort,
+    WorkflowPort,
+)
 
 logger = logging.getLogger("comixlab.worker")
 
@@ -29,9 +34,30 @@ def _log_event(message: StageMessage, event: str, **extra: object) -> None:
 class StageRunner:
     """Executes queued pipeline stages with checkpointing and idempotency."""
 
-    def __init__(self, *, jobs: JobRepositoryPort, workflow: WorkflowPort) -> None:
+    def __init__(
+        self,
+        *,
+        jobs: JobRepositoryPort,
+        workflow: WorkflowPort,
+        storage: StoragePort,
+        media: MediaProcessorPort,
+        source_bucket: str = "cxl-source-videos-dev",
+        working_bucket: str = "cxl-working-media-dev",
+        min_duration_ms: int = 1_000,
+        max_duration_ms: int = 1_800_000,
+        max_dimension: int = 4096,
+        target_fps: int = 30,
+    ) -> None:
         self._jobs = jobs
         self._workflow = workflow
+        self._storage = storage
+        self._media = media
+        self._source_bucket = source_bucket
+        self._working_bucket = working_bucket
+        self._min_duration_ms = min_duration_ms
+        self._max_duration_ms = max_duration_ms
+        self._max_dimension = max_dimension
+        self._target_fps = target_fps
 
     def handle(self, message: StageMessage) -> None:
         """Process a single StageMessage, skipping stages that already succeeded."""
@@ -61,18 +87,39 @@ class StageRunner:
 
     def _execute_stage(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
         if message.stage == StageName.VALIDATE:
-            validation = run_validate_stage(message)
+            validation = run_validate_stage(
+                message,
+                storage=self._storage,
+                media=self._media,
+                source_bucket=self._source_bucket,
+                min_duration_ms=self._min_duration_ms,
+                max_duration_ms=self._max_duration_ms,
+                max_dimension=self._max_dimension,
+            )
             if not validation.is_valid:
                 raise ValueError("Media validation failed")
+            self._enqueue_normalize(job, validation.object_key)
             stage_run.status = JobState.SUCCEEDED
+            stage_run.cache_key = validation.cache_key
             stage_run.output_key = validation.object_key
             self._jobs.save(job)
-            _log_event(message, "stage_succeeded", duration_ms=validation.duration_ms)
-            self._enqueue_normalize(job, validation.object_key)
+            _log_event(
+                message,
+                "stage_succeeded",
+                duration_ms=validation.duration_ms,
+                cache_key=validation.cache_key,
+            )
             return
 
         if message.stage == StageName.NORMALIZE:
-            normalization = run_normalize_stage(message)
+            normalization = run_normalize_stage(
+                message,
+                storage=self._storage,
+                media=self._media,
+                source_bucket=self._source_bucket,
+                working_bucket=self._working_bucket,
+                target_fps=self._target_fps,
+            )
             stage_run.status = JobState.SUCCEEDED
             stage_run.output_key = normalization.working_copy_key
             job.state = JobState.SUCCEEDED

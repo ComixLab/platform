@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class WorkerSettings(BaseSettings):
+    """Runtime settings for the ComixLab media worker."""
+
+    model_config = SettingsConfigDict(env_prefix="COMIXLAB_", extra="ignore")
+
+    env: str = "local"
+    repository_backend: Literal["in_memory", "postgres"] = "in_memory"
+    database_url: SecretStr = SecretStr("")
+    storage_backend: Literal["in_memory", "r2"] = "in_memory"
+    storage_r2_endpoint_url: str = ""
+    storage_r2_access_key_id: SecretStr = SecretStr("")
+    storage_r2_secret_access_key: SecretStr = SecretStr("")
+    workflow_backend: Literal["in_memory", "azure_queue"] = "in_memory"
+    workflow_azure_queue_account_url: str = ""
+    media_source_bucket: str = "cxl-source-videos-dev"
+    media_working_bucket: str = "cxl-working-media-dev"
+    media_min_duration_ms: int = 1_000
+    media_max_duration_ms: int = 1_800_000  # 30 minutes max guardrail
+    media_max_dimension: int = 4096
+    media_target_fps: int = 30
+    media_probe_timeout_s: int = 30
+    media_normalize_timeout_s: int = 900
+    worker_max_messages_per_run: int = 10
+    worker_max_dequeue_count: int = 3
+    worker_visibility_timeout_seconds: int = 2100
+    obs_service_name: str = "comixlab-worker-media"
+    obs_log_level: str = "INFO"
+    obs_log_json: bool = True
+    obs_sentry_dsn: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def _validate_visibility_timeout(self) -> WorkerSettings:
+        min_timeout = self.media_probe_timeout_s + (2 * self.media_normalize_timeout_s) + 60
+        if self.worker_visibility_timeout_seconds < min_timeout:
+            raise ValueError(
+                "worker_visibility_timeout_seconds "
+                f"({self.worker_visibility_timeout_seconds}) must be >= "
+                f"{min_timeout} (media_probe_timeout_s + 2 * media_normalize_timeout_s + 60)"
+            )
+        return self

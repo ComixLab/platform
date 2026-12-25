@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from apps.api.config import Settings
 from apps.api.dependencies import build_container
 from apps.worker.runner import StageRunner
@@ -10,12 +12,50 @@ from packages.core.domain import (
     CompletedPart,
     Job,
     JobState,
+    MediaNormalizeOutput,
+    MediaProbe,
     Project,
     StageMessage,
     StageName,
     StageRun,
     build_tenant_object_key,
 )
+
+
+class _FakeMediaProcessor:
+    """Minimal MediaProcessorPort fake for vertical slice testing."""
+
+    def probe(self, src_path: Path) -> MediaProbe:
+        del src_path
+        return MediaProbe(
+            format_name="mov,mp4,m4a,3gp,3g2,mj2",
+            video_codec="h264",
+            width=1920,
+            height=1080,
+            duration_ms=10_000,
+            fps=30.0,
+            has_audio=True,
+            rotation_deg=0,
+        )
+
+    def normalize(
+        self,
+        src_path: Path,
+        video_out: Path,
+        audio_out: Path,
+        *,
+        target_fps: int = 30,
+    ) -> MediaNormalizeOutput:
+        del src_path
+        video_data = b"normalized-video-bytes"
+        audio_data = b"normalized-audio-bytes"
+        video_out.write_bytes(video_data)
+        audio_out.write_bytes(audio_data)
+        return MediaNormalizeOutput(
+            video_bytes=len(video_data),
+            audio_bytes=len(audio_data),
+            normalized_fps=target_fps,
+        )
 
 
 def test_tenant_object_key_strips_traversal_and_prefixes_tenant() -> None:
@@ -57,6 +97,12 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
     )
     assert verified_bytes == 12 * 1024 * 1024
 
+    container.storage.put_bytes(
+        bucket=container.settings.media_source_bucket,
+        object_key=object_key,
+        data=b"source-video-bytes",
+    )
+
     job = container.jobs.create(
         Job(
             id="job_1",
@@ -77,7 +123,14 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
         )
     )
 
-    runner = StageRunner(jobs=container.jobs, workflow=container.workflow)
+    runner = StageRunner(
+        jobs=container.jobs,
+        workflow=container.workflow,
+        storage=container.storage,
+        media=_FakeMediaProcessor(),
+        source_bucket=container.settings.media_source_bucket,
+        working_bucket=container.settings.media_source_bucket,
+    )
     while container.workflow.enqueued:
         runner.handle(container.workflow.enqueued.pop(0))
 

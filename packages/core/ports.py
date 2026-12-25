@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Protocol
 
 from packages.core.domain import (
     AuthPrincipal,
     CompletedPart,
     Job,
+    MediaNormalizeOutput,
+    MediaProbe,
     MultipartUploadInit,
     Project,
+    QueuedStageMessage,
+    QueueReceipt,
     SourceAsset,
     StageMessage,
+    StageName,
 )
 
 
@@ -51,6 +57,12 @@ class StoragePort(Protocol):
         upload_id: str,
     ) -> None: ...
 
+    def download_file(self, *, bucket: str, object_key: str, dest_path: Path) -> int: ...
+
+    def upload_file(
+        self, *, bucket: str, object_key: str, src_path: Path, content_type: str
+    ) -> int: ...
+
 
 class WorkflowPort(Protocol):
     """Pipeline orchestration port (Dev: Azure Storage Queues | Prod: Temporal)."""
@@ -80,3 +92,31 @@ class JobRepositoryPort(Protocol):
     ) -> Job | None: ...
 
     def save(self, job: Job) -> Job: ...
+
+class QueueConsumerPort(Protocol):
+    """Queue consumer port for receiving and acknowledging pipeline stage messages."""
+
+    def receive_messages(
+        self,
+        stage: StageName,
+        *,
+        max_messages: int = 1,
+        visibility_timeout: int = 300,
+    ) -> list[QueuedStageMessage]: ...
+
+    def delete_message(self, stage: StageName, receipt: QueueReceipt) -> None: ...
+
+
+class MediaProcessorPort(Protocol):
+    """Media inspection and normalization port backed by FFmpeg/FFprobe."""
+
+    def probe(self, src_path: Path) -> MediaProbe: ...
+
+    def normalize(
+        self,
+        src_path: Path,
+        video_out: Path,
+        audio_out: Path,
+        *,
+        target_fps: int = 30,
+    ) -> MediaNormalizeOutput: ...
