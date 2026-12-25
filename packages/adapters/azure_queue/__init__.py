@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import asdict
 from typing import Any
 
@@ -12,6 +13,9 @@ from packages.core.domain import (
     StageMessage,
     StageName,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class AzureStorageQueueWorkflowAdapter:
@@ -59,20 +63,39 @@ class AzureStorageQueueWorkflowAdapter:
         )
         results: list[QueuedStageMessage] = []
         for raw in raw_messages:
-            data = json.loads(raw.content)
-            message = StageMessage(
-                job_id=str(data["job_id"]),
-                workspace_id=str(data["workspace_id"]),
-                project_id=str(data["project_id"]),
-                stage=StageName(data["stage"]),
-                idempotency_key=str(data["idempotency_key"]),
-                payload=dict(data.get("payload", {})),
-            )
+            try:
+                data = json.loads(raw.content)
+                message = StageMessage(
+                    job_id=str(data["job_id"]),
+                    workspace_id=str(data["workspace_id"]),
+                    project_id=str(data["project_id"]),
+                    stage=StageName(data["stage"]),
+                    idempotency_key=str(data["idempotency_key"]),
+                    payload=dict(data.get("payload", {})),
+                )
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+                logger.warning(
+                    json.dumps(
+                        {
+                            "event": "queue_message_malformed_deleted",
+                            "queue": queue_name,
+                            "message_id": str(raw.id),
+                        }
+                    )
+                )
+                queue_client.delete_message(raw.id, raw.pop_receipt)
+                continue
             receipt = QueueReceipt(
                 message_id=str(raw.id),
                 pop_receipt=str(raw.pop_receipt),
             )
-            results.append(QueuedStageMessage(message=message, receipt=receipt))
+            results.append(
+                QueuedStageMessage(
+                    message=message,
+                    receipt=receipt,
+                    dequeue_count=int(getattr(raw, "dequeue_count", 1) or 1),
+                )
+            )
         return results
 
     def delete_message(self, stage: StageName, receipt: QueueReceipt) -> None:
