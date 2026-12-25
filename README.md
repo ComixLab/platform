@@ -37,7 +37,7 @@ platform/
 ├── packages/
 │   ├── core/                        # Pure domain entities & typed Ports (zero vendor SDKs)
 │   ├── modules/                     # Isolated domain modules
-│   ├── adapters/                    # in_memory, r2 (boto3), azure_queue adapters, auth/ (ClerkAuthAdapter, DevHeaderAuthAdapter)
+│   ├── adapters/                    # in_memory, r2 (boto3), azure_queue adapters, auth/ (ClerkAuthAdapter, DevHeaderAuthAdapter), media/ (FFmpegMediaAdapter for Stages 1-2)
 │   └── schemas/                     # StoryDocument v1.0 JSON Schema + OpenAPI 3.1 contract
 ├── scripts/
 │   └── codegen_schemas.py           # Schema validator & codegen entrypoint
