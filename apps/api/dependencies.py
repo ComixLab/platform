@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -16,7 +15,7 @@ from packages.adapters.in_memory import (
     InMemoryStorageAdapter,
     InMemoryWorkflowAdapter,
 )
-from packages.core.domain import AuthPrincipal
+from packages.core.domain import WORKSPACE_ID_PATTERN, AuthPrincipal
 from packages.core.errors import AuthenticationError
 from packages.core.ports import (
     AuthProviderPort,
@@ -123,7 +122,6 @@ def get_container(request: Request) -> Container:
     return request.app.state.container  # type: ignore[no-any-return]
 
 
-_WORKSPACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _DEFAULT_WORKSPACE_ENVS = frozenset({"local", "test"})
 
 
@@ -147,7 +145,7 @@ def get_current_principal(
             workspace_id = "ws_local_dev"
         else:
             raise HTTPException(status_code=400, detail="X-Workspace-Id header is required")
-    elif not _WORKSPACE_ID_PATTERN.fullmatch(x_workspace_id):
+    elif not WORKSPACE_ID_PATTERN.fullmatch(x_workspace_id):
         raise HTTPException(status_code=400, detail="Invalid X-Workspace-Id")
     else:
         workspace_id = x_workspace_id
