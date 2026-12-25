@@ -2,3 +2,31 @@
 .gemini/context.json
 .gemini/telemetry.log
 gha-creds-*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets and local config (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node / Turborepo
+node_modules/
+.turbo/
+dist/
+
+# Local databases and OS noise
+*.db
+*.sqlite3
+.DS_Store
