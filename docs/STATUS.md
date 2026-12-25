@@ -1,0 +1,52 @@
+# ComixLab Status (R1-Alpha)
+
+Single source of truth for what is built, verified, and left. Update it in the same PR that changes a row (see `AGENTS.md` section 4). Scope and phasing live in `docs/prd/PRD.md` section 5; decisions live in `docs/adr/`.
+
+Last updated: 2026-12-26.
+
+Legend: **Done** = merged and verified in dev. **Built** = merged, not verified end to end. **Open** = not started. Open work links to a GitHub issue.
+
+## Pipeline stages
+
+| Stage | Status | Evidence / notes |
+| --- | --- | --- |
+| 1 `comixlab.media.validate` | Done | ADR-0004; E2E in dev (2026-12-26) |
+| 2 `comixlab.media.normalize` | Done | ADR-0004; portrait-safe scale, `veryfast`. 10/30-minute timing unverified (issue) |
+| 3 `comixlab.ai.transcribe` | Done | ADR-0005; faster-whisper `small`. English WER 0.071, Hindi WER 0.524 (FLEURS, CPU) |
+| 4 `analyze` | Open | `StageName` reserved only |
+| 5 `identify-speakers` | Open | Manual speaker labels accepted for alpha (owner decision) |
+| 6 `build-story` | Open | Needs queues and an `EditProposal` flow (AGENTS.md law 4) |
+| 7 `plan-pages` | Open | |
+| 8 `stylize` / `compose` / `export` | Open | No renderer, editor, or web app yet |
+
+## Platform capabilities
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Multipart upload, tenant keys, per-upload token, size check | Done | |
+| Job state, retry, cancel semantics | Done | ADR-0006 |
+| Postgres repositories, Alembic | Done | Monotonic, row-locked `save()` |
+| Clerk JWT auth, authorized parties, CORS | Done | ADR-0003; browser flow untested (no web app) |
+| KEDA unattended start (media and AI queues) | Done | Verified 2026-12-26 |
+| ASR eval (`evals/asr`) | Built | English and Hindi (FLEURS). Hinglish loader open |
+| API docs (Swagger `/docs`, exported OpenAPI spec) | Built | ADR-0007; PR #34 |
+| Web app, editor, export | Open | |
+
+## Known gaps
+
+Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trigger" is when it must be done.
+
+| Gap | Trigger |
+| --- | --- |
+| Outbox for stranded uploads (asset saved, enqueue lost) | Before alpha users |
+| True stage lease (duplicate concurrent execution) | Before alpha users |
+| Private container images (GHCR read token, registry blocks) | Before alpha users |
+| User-assigned managed identity (no RBAC-before-job ordering) | Before alpha users |
+| Postgres firewall and non-admin app login | Before real data |
+| Reject `dev_header` auth in `dev` too (startup guard already forbids it outside local/test/dev) | Before alpha users |
+| Cloudflare Access preflight (`OPTIONS`) bypass for `api-dev` | Before web app |
+| 10/30-minute clip timing (normalize 900 s, ASR 2400 s limits); PRD IN2 requires 30 min for R1-Alpha | Before alpha users |
+| Larger ASR model for Hindi (`small` WER 0.524) | Before Hindi launch |
+| Hinglish eval loader (CS-FLEURS, non-commercial licence) | Before Hinglish launch |
+| `stage_runs` timestamps, Sentry/OTel startup, import-linter beyond `packages.core` | Before alpha users |
+| Postgres cost verification (Students free-offer claim unverified) | Now (owner) |

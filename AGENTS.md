@@ -44,6 +44,7 @@ Every AI coding agent and human contributor MUST read and follow this file befor
 ## 4. Change Governance & Zero-Drift Documentation
 
 - **Docs & README Sync (Mandatory):** Every PR that adds or changes architecture, folder structure, commands, config, APIs, schemas, or workflows MUST update all affected `README.md`, `AGENTS.md`, `docs/`, and examples in the same PR. Documentation must never drift out of sync with code.
+- **Status Tracking:** A PR that completes, starts, or changes a tracked item MUST update `docs/STATUS.md` in the same PR and link or close the matching GitHub issue.
 - **ADRs Required:** Before adding a new dependency, changing a port interface, or altering pipeline stages, create an ADR in `docs/adr/NNNN-title.md`.
 - **License Check:** Before adding any AI model, font, or system binary, verify commercial compatibility and add an entry to `docs/LICENSES.md`.
 - **Tests Required:** Every new module or adapter feature must include unit tests and adapter contract tests.
