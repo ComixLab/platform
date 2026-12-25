@@ -13,7 +13,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | 1 `comixlab.media.validate` | Done | ADR-0004; E2E in dev (2026-12-26) |
 | 2 `comixlab.media.normalize` | Done | ADR-0004; portrait-safe scale, `veryfast`. 10/30-minute timing unverified (issue) |
 | 3 `comixlab.ai.transcribe` | Done | ADR-0005; faster-whisper `small`. English WER 0.071, Hindi WER 0.524 (FLEURS, CPU) |
-| 4 `analyze` | Open | `StageName` reserved only |
+| 4 `comixlab.media.analyze` | Built | ADR-0008; OpenCV + pluggable `FaceDetectorStrategy` (`yunet` default, `haar`/`none` for eval); OCR deferred (`has_text_overlay=null`) |
 | 5 `identify-speakers` | Open | Manual speaker labels accepted for alpha (owner decision) |
 | 6 `build-story` | Open | Needs queues and an `EditProposal` flow (AGENTS.md law 4) |
 | 7 `plan-pages` | Open | |
@@ -49,4 +49,5 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 | Larger ASR model for Hindi (`small` WER 0.524) | Before Hindi launch |
 | Hinglish eval loader (CS-FLEURS, non-commercial licence) | Before Hinglish launch |
 | `stage_runs` timestamps, Sentry/OTel startup, import-linter beyond `packages.core` | Before alpha users |
+| Prune losing Stage 4 face detector (`yunet` vs `haar` strategy) after eval | After Stage 4 eval |
 | Postgres cost verification (Students free-offer claim unverified) | Now (owner) |
