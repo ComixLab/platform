@@ -20,14 +20,22 @@ class WorkerSettings(BaseSettings):
     storage_r2_secret_access_key: SecretStr = SecretStr("")
     workflow_backend: Literal["in_memory", "azure_queue"] = "in_memory"
     workflow_azure_queue_account_url: str = ""
+    worker_pool: Literal["media", "ai", "all"] = "media"
     media_source_bucket: str = "cxl-source-videos-dev"
     media_working_bucket: str = "cxl-working-media-dev"
+    media_story_bucket: str = "cxl-story-documents-dev"
     media_min_duration_ms: int = 1_000
     media_max_duration_ms: int = 1_800_000  # 30 minutes max guardrail
     media_max_dimension: int = 4096
     media_target_fps: int = 30
     media_probe_timeout_s: int = 30
     media_normalize_timeout_s: int = 900
+    asr_backend: Literal["stub", "faster_whisper"] = "faster_whisper"
+    asr_model: str = "small"
+    asr_device: str = "cpu"
+    asr_compute_type: str = "int8"
+    asr_language: str = ""
+    asr_timeout_s: int = 900
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
@@ -38,11 +46,18 @@ class WorkerSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_visibility_timeout(self) -> WorkerSettings:
-        min_timeout = self.media_probe_timeout_s + (2 * self.media_normalize_timeout_s) + 60
-        if self.worker_visibility_timeout_seconds < min_timeout:
+        min_required = (
+            max(
+                self.media_probe_timeout_s + (2 * self.media_normalize_timeout_s),
+                self.asr_timeout_s,
+            )
+            + 60
+        )
+        if self.worker_visibility_timeout_seconds < min_required:
             raise ValueError(
                 "worker_visibility_timeout_seconds "
                 f"({self.worker_visibility_timeout_seconds}) must be >= "
-                f"{min_timeout} (media_probe_timeout_s + 2 * media_normalize_timeout_s + 60)"
+                f"{min_required} (max(media_probe_timeout_s + 2 * media_normalize_timeout_s, "
+                "asr_timeout_s) + 60)"
             )
         return self
