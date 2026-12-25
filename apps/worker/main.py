@@ -71,18 +71,22 @@ def drain_media_queues(
 def _build_jobs(cfg: WorkerSettings) -> JobRepositoryPort:
     """Construct job repository adapter from worker settings."""
     if cfg.repository_backend == "postgres":
-        from packages.adapters.postgres import PostgresJobRepository
+        from sqlalchemy.orm import sessionmaker
 
-        return PostgresJobRepository(cfg.database_url.get_secret_value())
+        from packages.adapters.postgres import PostgresJobRepository, create_db_engine
+
+        engine = create_db_engine(cfg.database_url.get_secret_value())
+        session_factory = sessionmaker(bind=engine)
+        return PostgresJobRepository(session_factory)
     return InMemoryJobRepository()
 
 
 def _build_storage(cfg: WorkerSettings) -> StoragePort:
     """Construct object storage adapter from worker settings."""
     if cfg.storage_backend == "r2":
-        from packages.adapters.r2 import R2StorageAdapter
+        from packages.adapters.r2 import CloudflareR2StorageAdapter
 
-        return R2StorageAdapter(
+        return CloudflareR2StorageAdapter(
             endpoint_url=cfg.storage_r2_endpoint_url,
             access_key_id=cfg.storage_r2_access_key_id.get_secret_value(),
             secret_access_key=cfg.storage_r2_secret_access_key.get_secret_value(),
@@ -93,9 +97,9 @@ def _build_storage(cfg: WorkerSettings) -> StoragePort:
 def _build_workflow(cfg: WorkerSettings) -> WorkflowPort:
     """Construct workflow queue adapter from worker settings."""
     if cfg.workflow_backend == "azure_queue":
-        from packages.adapters.azure_queue import AzureQueueWorkflowAdapter
+        from packages.adapters.azure_queue import AzureStorageQueueWorkflowAdapter
 
-        return AzureQueueWorkflowAdapter(account_url=cfg.workflow_azure_queue_account_url)
+        return AzureStorageQueueWorkflowAdapter(account_url=cfg.workflow_azure_queue_account_url)
     return InMemoryWorkflowAdapter()
 
 
