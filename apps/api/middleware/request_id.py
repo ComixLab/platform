@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Awaitable, Callable
 from uuid import uuid4
@@ -9,6 +10,7 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 REQUEST_ID_HEADER = "X-Request-Id"
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 logger = structlog.get_logger("comixlab.http")
 
 
@@ -21,7 +23,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         incoming = request.headers.get(REQUEST_ID_HEADER, "").strip()
-        request_id = incoming if incoming else f"req_{uuid4().hex[:16]}"
+        # Never trust arbitrary client input in logs/headers: accept only a bounded safe charset.
+        valid = _REQUEST_ID_PATTERN.fullmatch(incoming) is not None
+        request_id = incoming if valid else f"req_{uuid4().hex[:16]}"
         start = time.perf_counter()
 
         structlog.contextvars.clear_contextvars()

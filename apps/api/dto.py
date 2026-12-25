@@ -34,7 +34,7 @@ class ProjectResponse(BaseModel):
 class InitUploadRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    filename: str = Field(min_length=1)
+    filename: str = Field(min_length=1, max_length=255)
     content_type: Literal["video/mp4", "video/quicktime", "video/webm", "video/x-matroska"]
     size_bytes: int = Field(gt=0)
     sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
@@ -62,7 +62,7 @@ class CompletedPartDTO(BaseModel):
 class CompleteUploadRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    object_key: str = Field(min_length=1)
+    object_key: str = Field(min_length=1, max_length=1024)
     parts: list[CompletedPartDTO] = Field(min_length=1)
 
 

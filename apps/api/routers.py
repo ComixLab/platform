@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import uuid4
 
+import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
 from apps.api.dependencies import Container, get_container, get_workspace_id
@@ -29,7 +30,10 @@ from packages.core.domain import (
     StageName,
     StageRun,
     build_tenant_object_key,
+    is_tenant_source_key,
 )
+
+logger = structlog.get_logger("comixlab.api")
 
 ContainerDep = Annotated[Container, Depends(get_container)]
 WorkspaceDep = Annotated[str, Depends(get_workspace_id)]
@@ -44,6 +48,12 @@ def _require_project(container: Container, *, workspace_id: str, project_id: str
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     return project
+
+
+def _require_owned_object_key(workspace_id: str, project_id: str, object_key: str) -> None:
+    """Reject object keys outside the caller's tenant/project source prefix."""
+    if not is_tenant_source_key(workspace_id, project_id, object_key):
+        raise HTTPException(status_code=400, detail="object_key does not belong to this project")
 
 
 def _create_initial_job(
@@ -137,7 +147,10 @@ def init_upload(
             detail=f"Upload exceeds max size of {container.settings.media_max_upload_mb} MB",
         )
 
-    object_key = build_tenant_object_key(workspace_id, project_id, payload.filename)
+    try:
+        object_key = build_tenant_object_key(workspace_id, project_id, payload.filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     init = container.storage.init_multipart_upload(
         bucket=container.settings.media_source_bucket,
         object_key=object_key,
@@ -171,6 +184,7 @@ def complete_upload(
 ) -> CompleteUploadResponse:
     """Finalize multipart upload, record SourceAsset, and enqueue validation stage."""
     _require_project(container, workspace_id=workspace_id, project_id=project_id)
+    _require_owned_object_key(workspace_id, project_id, payload.object_key)
     try:
         verified_size = container.storage.complete_multipart_upload(
             bucket=container.settings.media_source_bucket,
@@ -179,9 +193,11 @@ def complete_upload(
             parts=[CompletedPart(part_number=p.part_number, etag=p.etag) for p in payload.parts],
         )
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        logger.warning("upload_complete_not_found", upload_id=upload_id, error=str(exc))
+        raise HTTPException(status_code=404, detail="Upload not found") from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        logger.warning("upload_complete_rejected", upload_id=upload_id, error=str(exc))
+        raise HTTPException(status_code=400, detail="Invalid upload completion request") from exc
 
     asset = SourceAsset(
         id=f"src_{uuid4().hex[:16]}",
@@ -212,6 +228,7 @@ def abort_upload(
 ) -> Response:
     """Abort an incomplete multipart upload."""
     _require_project(container, workspace_id=workspace_id, project_id=project_id)
+    _require_owned_object_key(workspace_id, project_id, object_key)
     container.storage.abort_multipart_upload(
         bucket=container.settings.media_source_bucket,
         object_key=object_key,
