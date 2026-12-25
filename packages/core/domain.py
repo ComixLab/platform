@@ -216,3 +216,4 @@ class QueuedStageMessage:
 
     message: StageMessage
     receipt: QueueReceipt
+    dequeue_count: int = 1
