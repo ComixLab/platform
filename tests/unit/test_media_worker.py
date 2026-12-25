@@ -10,7 +10,7 @@ import pytest
 
 from apps.worker.config import WorkerSettings
 from apps.worker.main import drain_media_queues
-from apps.worker.runner import StageRunner
+from apps.worker.runner import TERMINAL_STAGE, StageRunner
 from packages.adapters.in_memory import (
     InMemoryJobRepository,
     InMemoryStorageAdapter,
@@ -558,9 +558,9 @@ def test_replay_of_succeeded_terminal_stage_heals_job_state() -> None:
     runner, jobs = _runner_with(_FakeMediaProcessor(_valid_probe()))
     job = _job(jobs)
     job.state = JobState.RUNNING
-    job.stages.append(StageRun(stage=StageName.TRANSCRIBE, status=JobState.SUCCEEDED))
+    job.stages.append(StageRun(stage=TERMINAL_STAGE, status=JobState.SUCCEEDED))
     jobs.save(job)
-    runner.handle(_make_message(StageName.TRANSCRIBE))
+    runner.handle(_make_message(TERMINAL_STAGE))
     assert _job(jobs).state == JobState.SUCCEEDED
 
 
@@ -577,9 +577,9 @@ def test_fail_job_does_not_fail_a_job_whose_stage_already_succeeded() -> None:
     runner, jobs = _runner_with(_FakeMediaProcessor(_valid_probe()))
     job = _job(jobs)
     job.state = JobState.RUNNING
-    job.stages.append(StageRun(stage=StageName.TRANSCRIBE, status=JobState.SUCCEEDED))
+    job.stages.append(StageRun(stage=TERMINAL_STAGE, status=JobState.SUCCEEDED))
     jobs.save(job)
-    runner.fail_job(_make_message(StageName.TRANSCRIBE), error_code="MaxDequeueExceeded")
+    runner.fail_job(_make_message(TERMINAL_STAGE), error_code="MaxDequeueExceeded")
     assert _job(jobs).state == JobState.SUCCEEDED
 
 
