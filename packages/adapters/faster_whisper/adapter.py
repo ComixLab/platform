@@ -12,7 +12,7 @@ from packages.core.ports import TranscriptionPort
 
 
 def _sec_to_ms(seconds: float) -> int:
-    return int(round(seconds * 1000))
+    return round(seconds * 1000)
 
 
 def _map_word(raw_word: Any) -> TranscriptWord:
@@ -72,7 +72,7 @@ class FasterWhisperAdapter(TranscriptionPort):
         if self._model is not None:
             return self._model
         try:
-            from faster_whisper import WhisperModel
+            from faster_whisper import WhisperModel  # type: ignore[import-not-found]
         except ImportError as exc:
             raise TranscriptionError(
                 "faster-whisper is not installed; install the transcription extra."
