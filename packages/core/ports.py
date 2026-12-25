@@ -18,6 +18,7 @@ from packages.core.domain import (
     SourceAsset,
     StageMessage,
     StageName,
+    TranscriptResult,
 )
 
 
@@ -120,3 +121,14 @@ class MediaProcessorPort(Protocol):
         *,
         target_fps: int = 30,
     ) -> MediaNormalizeOutput: ...
+
+
+class TranscriptionPort(Protocol):
+    """Speech-to-text transcription port returning word-level timestamps."""
+
+    def transcribe(
+        self,
+        audio_path: Path,
+        *,
+        language: str | None = None,
+    ) -> TranscriptResult: ...
