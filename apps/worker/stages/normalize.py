@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from packages.core.domain import StageMessage, is_tenant_source_key
+from packages.core.errors import PermanentStageError
 from packages.core.ports import MediaProcessorPort, StoragePort
 
 
@@ -34,7 +35,7 @@ def run_normalize_stage(
     """Normalize source video and audio track and upload artifacts to working storage."""
     source_key = str(message.payload.get("object_key", "")).strip()
     if not is_tenant_source_key(message.workspace_id, message.project_id, source_key):
-        raise ValueError("Invalid or unauthorized object_key")
+        raise PermanentStageError("Invalid or unauthorized object_key")
 
     prefix = f"{message.workspace_id}/{message.project_id}/working/{message.job_id}"
     working_copy_key = f"{prefix}/video_normalized.mp4"
