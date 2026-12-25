@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Any
 
 from packages.core.domain import CompletedPart, MultipartUploadInit, PresignedPart
@@ -107,3 +108,23 @@ class CloudflareR2StorageAdapter:
             Key=object_key,
             UploadId=upload_id,
         )
+
+    def download_file(self, *, bucket: str, object_key: str, dest_path: Path) -> int:
+        self._s3.download_file(bucket, object_key, str(dest_path))
+        return dest_path.stat().st_size
+
+    def upload_file(
+        self,
+        *,
+        bucket: str,
+        object_key: str,
+        src_path: Path,
+        content_type: str,
+    ) -> int:
+        self._s3.upload_file(
+            str(src_path),
+            bucket,
+            object_key,
+            ExtraArgs={"ContentType": content_type},
+        )
+        return src_path.stat().st_size
