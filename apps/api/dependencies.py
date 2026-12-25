@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from apps.api.config import Settings
 from packages.adapters.auth import ClerkAuthAdapter, DevHeaderAuthAdapter
@@ -124,18 +125,20 @@ def get_container(request: Request) -> Container:
 
 _DEFAULT_WORKSPACE_ENVS = frozenset({"local", "test"})
 
+# auto_error=False: auth errors stay our AuthenticationError (401 + WWW-Authenticate).
+# The scheme exists so OpenAPI advertises bearer auth and Swagger UI shows "Authorize".
+_bearer_scheme = HTTPBearer(auto_error=False, description="Clerk session JWT")
+
 
 def get_current_principal(
     request: Request,
-    authorization: str | None = Header(default=None, alias="Authorization"),
+    bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)] = None,
     x_workspace_id: str | None = Header(default=None, alias="X-Workspace-Id"),
 ) -> AuthPrincipal:
     """Resolve the authenticated principal for the current request."""
     container = get_container(request)
     if container.settings.auth_provider == "clerk":
-        if not authorization or not authorization.lower().startswith("bearer "):
-            raise AuthenticationError("Missing or invalid Authorization header")
-        token = authorization[7:].strip()
+        token = bearer.credentials.strip() if bearer is not None else ""
         if not token:
             raise AuthenticationError("Missing or invalid Authorization header")
         return container.auth.verify_bearer_token(token)

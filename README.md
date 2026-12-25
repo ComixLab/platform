@@ -81,6 +81,15 @@ The API enforces tenant-scoped authentication through `AuthProviderPort` (`packa
 - `COMIXLAB_AUTH_CLERK_ISSUER`: HTTPS issuer URL for your Clerk instance (required when `COMIXLAB_AUTH_PROVIDER=clerk`).
 - `dev_header` (`DevHeaderAuthAdapter`) is permitted only in `local`, `test`, and `dev` environments. See [ADR-0003](./docs/adr/0003-clerk-jwt-auth-and-workspace-binding.md).
 
+## API Docs (Swagger)
+
+Interactive docs are served by the API itself: `/docs` (Swagger UI), `/redoc`, `/openapi.json`. Locally: `http://localhost:8000/docs`. In dev: `https://api-dev.comixlab.dpdns.org/docs` (behind Cloudflare Access).
+
+- With `COMIXLAB_AUTH_PROVIDER=clerk` click **Authorize** and paste a Clerk session JWT (no `Bearer ` prefix). Tokens live about 60 s, so re-paste when you get a 401.
+- With `dev_header` auth (local/test) leave Authorize empty; optionally set the `X-Workspace-Id` header.
+- `COMIXLAB_API_DOCS_ENABLED` forces docs on/off; unset means on everywhere except `COMIXLAB_ENV=prod`.
+- The committed spec is `packages/schemas/generated/openapi.v1.json` (exported from the app by `make codegen`; CI fails on drift). See ADR-0007.
+
 ## Worker Pools & Stage 3 Transcription
 
 The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), and Stage 3 (transcribe) routed by `COMIXLAB_WORKER_POOL`:

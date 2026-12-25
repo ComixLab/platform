@@ -57,6 +57,7 @@ jobs:
         if: hashFiles('scripts/codegen_schemas.py') != ''
         run: |
           uv run python scripts/codegen_schemas.py
+          PYTHONPATH=. uv run python scripts/export_openapi.py
           git diff --exit-code packages/schemas/generated
 
   unit-tests:
