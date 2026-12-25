@@ -151,11 +151,11 @@ def _build_workflow(cfg: WorkerSettings) -> tuple[WorkflowPort, QueueConsumerPor
 def _build_transcriber(cfg: WorkerSettings) -> TranscriptionPort:
     """Construct ASR transcription adapter from worker settings."""
     if cfg.asr_backend == "stub":
-        from packages.adapters.asr.stub import StubTranscriptionAdapter
+        from packages.adapters.faster_whisper.adapter import StubTranscriptionAdapter
 
         return StubTranscriptionAdapter()
 
-    from packages.adapters.asr.faster_whisper import FasterWhisperAdapter
+    from packages.adapters.faster_whisper.adapter import FasterWhisperAdapter
 
     return FasterWhisperAdapter(
         model_name=cfg.asr_model,
