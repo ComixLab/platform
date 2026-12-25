@@ -74,9 +74,11 @@ def build_container(settings: Settings | None = None) -> Container:
         session_factory = sessionmaker(bind=engine, expire_on_commit=False)
         projects: ProjectRepositoryPort = PostgresProjectRepository(session_factory)
         jobs: JobRepositoryPort = PostgresJobRepository(session_factory)
-    else:
+    elif cfg.repository_backend == "in_memory":
         projects = InMemoryProjectRepository()
         jobs = InMemoryJobRepository()
+    else:
+        raise ValueError(f"Unsupported repository_backend: {cfg.repository_backend}")
     return Container(
         settings=cfg,
         storage=_build_storage(cfg),
