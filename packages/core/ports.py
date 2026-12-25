@@ -9,6 +9,7 @@ from packages.core.domain import (
     AuthPrincipal,
     CompletedPart,
     Job,
+    MediaAnalysisDocument,
     MediaAnalysisResult,
     MediaNormalizeOutput,
     MediaProbe,
@@ -17,8 +18,10 @@ from packages.core.domain import (
     QueuedStageMessage,
     QueueReceipt,
     SourceAsset,
+    SpeakerDiarizationResult,
     StageMessage,
     StageName,
+    TranscriptDocument,
     TranscriptResult,
 )
 
@@ -154,3 +157,16 @@ class MediaAnalysisPort(Protocol):
         *,
         max_frames: int = 120,
     ) -> MediaAnalysisResult: ...
+
+
+class SpeakerDiarizationPort(Protocol):
+    """Speaker diarization port grouping transcript segments into speaker clusters."""
+
+    def diarize(
+        self,
+        *,
+        transcript: TranscriptDocument,
+        analysis: MediaAnalysisDocument | None = None,
+        audio_path: Path | None = None,
+        character_notes: str | None = None,
+    ) -> SpeakerDiarizationResult: ...
