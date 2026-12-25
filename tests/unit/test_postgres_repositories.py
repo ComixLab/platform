@@ -119,7 +119,7 @@ def test_job_repository_idempotency_stage_updates_and_tenant_isolation(tmp_path:
 
 
 def test_alembic_upgrade_and_downgrade_roundtrip(
-    tmp_path: Path, 
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
@@ -233,3 +233,38 @@ def test_alembic_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
     with pytest.raises(RuntimeError, match="COMIXLAB_DATABASE_URL"):
         command.upgrade(Config("alembic.ini"), "head")
+
+
+def test_job_save_is_monotonic_for_stale_writers(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_m",
+            workspace_id="ws_alpha",
+            title="M",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+
+    def _job(state: JobState, status: JobState) -> Job:
+        return Job(
+            id="job_m",
+            workspace_id="ws_alpha",
+            project_id="prj_m",
+            idempotency_key="k",
+            state=state,
+            stages=[StageRun(stage=StageName.VALIDATE, status=status)],
+        )
+
+    jobs.create(_job(JobState.QUEUED, JobState.QUEUED))
+    jobs.save(_job(JobState.RUNNING, JobState.SUCCEEDED))
+    # Stale copy tries to regress the stage and the job.
+    jobs.save(_job(JobState.RUNNING, JobState.RUNNING))
+    saved = jobs.get(workspace_id="ws_alpha", job_id="job_m")
+    assert saved is not None and saved.stages[0].status == JobState.SUCCEEDED
+
+    jobs.save(_job(JobState.CANCELLED, JobState.SUCCEEDED))
+    jobs.save(_job(JobState.RUNNING, JobState.SUCCEEDED))
+    saved = jobs.get(workspace_id="ws_alpha", job_id="job_m")
+    assert saved is not None and saved.state == JobState.CANCELLED

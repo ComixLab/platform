@@ -52,6 +52,10 @@ def _sync_stages(row: JobModel, job: Job) -> None:
     synced: list[StageRunModel] = []
     for idx, stage in enumerate(job.stages):
         model = existing.get(idx) or StageRunModel(position=idx)
+        if model.status == JobState.SUCCEEDED.value and stage.status != JobState.SUCCEEDED:
+            # Stale writer must not regress a checkpointed stage (monotonic progress).
+            synced.append(model)
+            continue
         model.stage = stage.stage.value
         model.status = stage.status.value
         model.attempt = stage.attempt
@@ -272,12 +276,15 @@ class PostgresJobRepository:
                         JobModel.workspace_id == job.workspace_id,
                         JobModel.id == job.id,
                     )
+                    .with_for_update()
                 )
                 row = session.scalar(stmt)
                 if row is None:
                     raise KeyError(f"Job not found: {job.id}")
 
-                row.state = job.state.value
+                # Cancellation is sticky: a stale worker copy must not revive the job.
+                if row.state != JobState.CANCELLED.value:
+                    row.state = job.state.value
                 _sync_stages(row, job)
                 session.commit()
                 return job
