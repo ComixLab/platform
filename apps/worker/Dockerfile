@@ -14,7 +14,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH"
 
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg=7:5.1.* && rm -rf /var/lib/apt/lists/* && ffmpeg -version | head -n 1
 
 RUN addgroup --system --gid 10001 comixlab \
     && adduser --system --uid 10001 --ingroup comixlab --no-create-home comixlab
