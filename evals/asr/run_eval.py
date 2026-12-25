@@ -24,8 +24,8 @@ import argparse
 import io
 import re
 import tempfile
-import unicodedata
 import time
+import unicodedata
 from pathlib import Path
 
 import jiwer
