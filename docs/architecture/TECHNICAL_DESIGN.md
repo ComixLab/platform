@@ -100,7 +100,7 @@ AI-generated drafts and user `EditOperation` layers are stored separately so reg
 Every tenant-scoped table carries `workspace_id`.
 
 **Request hardening (current behavior):**
-- `X-Workspace-Id` must match `^[A-Za-z0-9_-]{1,64}$`; it is required outside `local`/`test` environments. Under `COMIXLAB_AUTH_PROVIDER=clerk` the header is ignored and the workspace is derived from the verified JWT (ADR-0003); it is trusted only in `local`/`test` with `dev_header` auth.
+- `X-Workspace-Id` must match `^[A-Za-z0-9_-]{1,64}$`; it is required outside `local`/`test` environments. Under `COMIXLAB_AUTH_PROVIDER=clerk` the header is ignored and the workspace is derived from the verified JWT (ADR-0003); it is trusted only with `dev_header` auth (`local`, `test` and `dev` without Clerk).
 - `object_key` on upload complete/abort must live under `<workspace_id>/<project_id>/source/` (otherwise `400`); filenames are length-bounded and control characters / `.` / `..` rejected.
 - `X-Request-Id` is echoed only if it matches `^[A-Za-z0-9._-]{8,64}$`; otherwise a server ID is generated.
 - Secrets in `Settings` (`database_url`, R2 keys, Sentry DSN, OTLP headers) are `SecretStr`; storage/adapter errors are logged server-side, not returned to clients; `PersistenceError` maps to `503`.
