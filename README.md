@@ -28,7 +28,8 @@ platform/
 │   ├── copilot-instructions.md      # Points to AGENTS.md
 │   └── workflows/
 │       ├── ci.yml                   # lint, typecheck, arch-boundaries, schema-check, unit-tests, security
-│       ├── gemini-review.yml        # Thin trigger -> org reusable Gemini PR review (on PR open, new commits, or `@gemini-cli /review`)
+│       ├── gemini-review.yml        # Comment-only trigger -> org reusable Gemini deep review (`@gemini-cli /review deep`)
+│       ├── gemini-config-sync.yml   # Fails if .gemini/styleguide.md drifts from GEMINI.md
 │       └── image-publish.yml        # linux/amd64 container image builds -> ghcr.io/comixlab/*
 ├── apps/
 │   ├── api/                         # Thin FastAPI controllers, DTOs, DI container, CF Access guard, Dockerfile
