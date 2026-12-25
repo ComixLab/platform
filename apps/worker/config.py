@@ -32,6 +32,7 @@ class WorkerSettings(BaseSettings):
     media_normalize_timeout_s: int = 900
     asr_backend: Literal["stub", "faster_whisper"] = "faster_whisper"
     asr_model: str = "small"
+    asr_model_id: str = ""  # provenance label recorded in transcripts; defaults to asr_model
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"
     asr_language: str = ""

@@ -90,7 +90,7 @@ The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (nor
 
 Retry semantics: workers receive one queue message at a time. A transient failure leaves the job `running` and re-delivers the message after `COMIXLAB_WORKER_RETRY_DELAY_SECONDS` (default 60); the job becomes `failed` on a permanent error (unsupported or corrupt media) or when `COMIXLAB_WORKER_MAX_DEQUEUE_COUNT` is reached. Cancelled jobs are never revived.
 
-The AI image bakes in the pinned ASR model (`COMIXLAB_ASR_MODEL=/opt/models/asr`, offline at runtime). `COMIXLAB_ASR_BACKEND` (`faster_whisper`|`stub`), `COMIXLAB_ASR_MODEL`, `COMIXLAB_ASR_DEVICE`, `COMIXLAB_ASR_COMPUTE_TYPE`, `COMIXLAB_ASR_LANGUAGE` (empty = auto-detect) and `COMIXLAB_ASR_TIMEOUT_S` (enforced per decoded segment; must fit inside the queue visibility timeout) configure it.
+The AI image bakes in the pinned ASR model (`COMIXLAB_ASR_MODEL=/opt/models/asr`, offline at runtime). `COMIXLAB_ASR_BACKEND` (`faster_whisper`|`stub`), `COMIXLAB_ASR_MODEL`, `COMIXLAB_ASR_MODEL_ID` (provenance label written to `model_name` in transcripts; defaults to the model path/name), `COMIXLAB_ASR_DEVICE`, `COMIXLAB_ASR_COMPUTE_TYPE`, `COMIXLAB_ASR_LANGUAGE` (empty = auto-detect) and `COMIXLAB_ASR_TIMEOUT_S` (enforced per decoded segment; must fit inside the queue visibility timeout) configure it.
 
 Stage 3 consumes `audio_track_key`, invokes `TranscriptionPort`, writes `transcript.v1.json` validated against `packages/schemas/transcript_document.v1.json`, and transitions the job to `SUCCEEDED`.
 

@@ -64,6 +64,7 @@ class FasterWhisperAdapter(TranscriptionPort):
         self,
         *,
         model_name: str = "small",
+        model_id: str | None = None,
         device: str = "cpu",
         compute_type: str = "int8",
         beam_size: int = 5,
@@ -73,6 +74,7 @@ class FasterWhisperAdapter(TranscriptionPort):
         model: Any | None = None,
     ) -> None:
         self._model_name = model_name
+        self._model_id = model_id or model_name
         self._device = device
         self._compute_type = compute_type
         self._beam_size = beam_size
@@ -129,7 +131,7 @@ class FasterWhisperAdapter(TranscriptionPort):
             language=str(getattr(info, "language", language or "")),
             language_probability=float(getattr(info, "language_probability", 0.0)),
             duration_ms=_sec_to_ms(float(getattr(info, "duration", 0.0))),
-            model_name=self._model_name,
+            model_name=self._model_id,
             segments=segments,
         )
 
