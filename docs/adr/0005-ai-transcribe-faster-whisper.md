@@ -21,11 +21,13 @@ We implement Stage 3 (`comixlab.ai.transcribe`) using the following architectura
 
 3. **Dedicated AI Worker Container (`apps/worker/Dockerfile.ai`):**
    - Build a separate worker image from `apps/worker/Dockerfile.ai` setting `COMIXLAB_WORKER_POOL=ai` and `HF_HOME=/tmp/huggingface`.
-   - Pin `faster-whisper==1.1.1` via `uv pip install` during the AI image build so `apps/api`, `worker-media`, and `uv.lock` are not bloated with ML dependencies.
+   - Pin `faster-whisper==1.1.1` in the `ai` dependency group (`pyproject.toml`, locked in `uv.lock`) and install it only via `uv sync --group ai` in `Dockerfile.ai`, so `apps/api` and `worker-media` images stay free of ML dependencies.
+   - Bake the pinned model revision (`Systran/faster-whisper-small`) into the image and run with `HF_HUB_OFFLINE=1`; cold starts never contact HuggingFace.
+   - Bound ASR time with `COMIXLAB_ASR_TIMEOUT_S` (checked per decoded segment); it must stay below the queue visibility timeout.
 
 4. **Durable `TranscriptDocument` v1.0 Artifact:**
    - Persist validated `TranscriptDocument` v1.0 artifacts conforming to `packages/schemas/transcript_document.v1.json` in `cxl-story-documents-<env>`.
-   - Key artifacts with a SHA-256 `cache_key` for idempotency and deduplication, enforce `is_tenant_working_key` storage key validation, and emit metadata-only structured logs (no transcript text or user content in logs).
+   - Key the artifact by `job_id` (idempotent re-runs overwrite the same key) and record a SHA-256 `cache_key` (audio bytes + model + language) in the stage run for future cross-job deduplication (not yet used to skip work); enforce `is_tenant_working_key` storage key validation, and emit metadata-only structured logs (no transcript text or user content in logs).
 
 ## Consequences
 
@@ -35,5 +37,5 @@ We implement Stage 3 (`comixlab.ai.transcribe`) using the following architectura
   - Trivial upgrade path to GPU / `large-v3` or a hosted ASR provider via a `TranscriptionPort` adapter swap without changing core orchestration.
   - Offline test suites run reliably using `StubTranscriptionAdapter`.
 - **Trade-offs / Risks:**
-  - CPU `int8` inference with `small` is slower than GPU-accelerated models and incurs cold-start model download time on fresh containers (cached under `HF_HOME=/tmp/huggingface`).
-  - Keeping `faster-whisper==1.1.1` out of `uv.lock` requires tracking and updating the pin explicitly inside `apps/worker/Dockerfile.ai`.
+  - CPU `int8` inference with `small` is slower than GPU-accelerated models, and `small` is weak for Hindi/Hinglish (PRD UN1); an ASR eval on English, Hindi and Hinglish clips must pick the production checkpoint.
+  - The baked model adds about 460 MB to the AI image; updating the model means bumping `ASR_MODEL_REVISION` in `Dockerfile.ai`.

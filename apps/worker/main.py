@@ -140,9 +140,7 @@ def _build_workflow(cfg: WorkerSettings) -> tuple[WorkflowPort, QueueConsumerPor
     if cfg.workflow_backend == "azure_queue":
         from packages.adapters.azure_queue import AzureStorageQueueWorkflowAdapter
 
-        adapter = AzureStorageQueueWorkflowAdapter(
-            account_url=cfg.workflow_azure_queue_account_url
-        )
+        adapter = AzureStorageQueueWorkflowAdapter(account_url=cfg.workflow_azure_queue_account_url)
         return adapter, adapter
     in_memory = InMemoryWorkflowAdapter()
     return in_memory, in_memory
@@ -161,6 +159,7 @@ def _build_transcriber(cfg: WorkerSettings) -> TranscriptionPort:
         model_name=cfg.asr_model,
         device=cfg.asr_device,
         compute_type=cfg.asr_compute_type,
+        timeout_s=cfg.asr_timeout_s,
     )
 
 

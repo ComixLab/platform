@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+import types
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
@@ -31,7 +33,7 @@ from packages.core.domain import (
     TranscriptSegment,
     TranscriptWord,
 )
-from packages.core.errors import PermanentStageError
+from packages.core.errors import PermanentStageError, TranscriptionError
 
 WORKING_BUCKET = "cxl-working-media-dev"
 STORY_BUCKET = "cxl-story-documents-dev"
@@ -41,10 +43,7 @@ JOB_ID = "job_1"
 AUDIO_KEY = f"{WORKSPACE_ID}/{PROJECT_ID}/working/{JOB_ID}/audio_16k.wav"
 TRANSCRIPT_KEY = f"{WORKSPACE_ID}/{PROJECT_ID}/transcripts/{JOB_ID}/transcript.v1.json"
 SCHEMA_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "packages"
-    / "schemas"
-    / "transcript_document.v1.json"
+    Path(__file__).resolve().parents[2] / "packages" / "schemas" / "transcript_document.v1.json"
 )
 
 
@@ -378,3 +377,10 @@ def test_map_whisper_segments_converts_seconds_to_ms_and_words() -> None:
     assert word.start_ms == 123
     assert word.end_ms == 457
     assert word.probability == pytest.approx(0.91)
+
+
+def test_map_whisper_segments_raises_when_deadline_exceeded() -> None:
+    raw_segment = types.SimpleNamespace(id=0, start=0.0, end=1.0, text="hi", words=[])
+
+    with pytest.raises(TranscriptionError, match="time budget"):
+        map_whisper_segments([raw_segment], deadline=time.monotonic() - 1)

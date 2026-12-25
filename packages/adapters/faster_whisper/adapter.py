@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -24,10 +25,20 @@ def _map_word(raw_word: Any) -> TranscriptWord:
     )
 
 
-def map_whisper_segments(raw_segments: Iterable[Any]) -> tuple[TranscriptSegment, ...]:
-    """Convert faster-whisper segment objects into immutable TranscriptSegment records."""
+def map_whisper_segments(
+    raw_segments: Iterable[Any],
+    *,
+    deadline: float | None = None,
+) -> tuple[TranscriptSegment, ...]:
+    """Convert faster-whisper segment objects into immutable TranscriptSegment records.
+
+    ``deadline`` is a ``time.monotonic()`` value. faster-whisper decodes lazily while
+    this loop iterates, so checking it per segment is what bounds total ASR time.
+    """
     segments: list[TranscriptSegment] = []
     for index, raw_seg in enumerate(raw_segments):
+        if deadline is not None and time.monotonic() > deadline:
+            raise TranscriptionError("transcription exceeded the configured time budget")
         raw_words = getattr(raw_seg, "words", None) or ()
         words = tuple(_map_word(word) for word in raw_words)
         avg_logprob = getattr(raw_seg, "avg_logprob", None)
@@ -56,6 +67,7 @@ class FasterWhisperAdapter(TranscriptionPort):
         device: str = "cpu",
         compute_type: str = "int8",
         beam_size: int = 5,
+        timeout_s: float | None = None,
         vad_filter: bool = True,
         download_root: str | None = None,
         model: Any | None = None,
@@ -64,6 +76,7 @@ class FasterWhisperAdapter(TranscriptionPort):
         self._device = device
         self._compute_type = compute_type
         self._beam_size = beam_size
+        self._timeout_s = timeout_s
         self._vad_filter = vad_filter
         self._download_root = download_root
         self._model = model
@@ -72,7 +85,7 @@ class FasterWhisperAdapter(TranscriptionPort):
         if self._model is not None:
             return self._model
         try:
-            from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+            from faster_whisper import WhisperModel  # type: ignore[import-not-found,import-untyped,unused-ignore]
         except ImportError as exc:
             raise TranscriptionError(
                 "faster-whisper is not installed; install the transcription extra."
@@ -98,6 +111,7 @@ class FasterWhisperAdapter(TranscriptionPort):
         language: str | None = None,
     ) -> TranscriptResult:
         model = self._get_model()
+        deadline = None if self._timeout_s is None else time.monotonic() + self._timeout_s
         try:
             raw_segments, info = model.transcribe(
                 str(audio_path),
@@ -106,7 +120,7 @@ class FasterWhisperAdapter(TranscriptionPort):
                 beam_size=self._beam_size,
                 vad_filter=self._vad_filter,
             )
-            segments = map_whisper_segments(raw_segments)
+            segments = map_whisper_segments(raw_segments, deadline=deadline)
         except TranscriptionError:
             raise
         except Exception as exc:

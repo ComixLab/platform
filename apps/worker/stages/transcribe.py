@@ -29,7 +29,9 @@ class TranscriptionStageResult:
 def _compute_cache_key(audio_path: Path, model_name: str, language: str | None) -> str:
     """Compute a deterministic SHA-256 cache key for audio bytes and ASR settings."""
     hasher = hashlib.sha256()
-    hasher.update(audio_path.read_bytes())
+    with audio_path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            hasher.update(chunk)
     hasher.update(model_name.encode("utf-8"))
     hasher.update((language or "auto").encode("utf-8"))
     return hasher.hexdigest()

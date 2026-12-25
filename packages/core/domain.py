@@ -218,6 +218,12 @@ class QueuedStageMessage:
     receipt: QueueReceipt
     dequeue_count: int = 1
 
+
+def working_prefix(workspace_id: str, project_id: str, job_id: str) -> str:
+    """Return the object-key prefix (no trailing slash) for a job's working artifacts."""
+    return f"{workspace_id}/{project_id}/working/{job_id}"
+
+
 def is_tenant_working_key(
     workspace_id: str,
     project_id: str,
@@ -227,7 +233,7 @@ def is_tenant_working_key(
     """Return True only if ``object_key`` lives under this job's working prefix."""
     if not object_key or len(object_key) > MAX_OBJECT_KEY_LENGTH:
         return False
-    prefix = f"{workspace_id}/{project_id}/working/{job_id}/"
+    prefix = f"{working_prefix(workspace_id, project_id, job_id)}/"
     if not object_key.startswith(prefix):
         return False
     name = object_key[len(prefix) :]

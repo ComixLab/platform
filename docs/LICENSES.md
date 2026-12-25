@@ -9,5 +9,10 @@ Every AI model, font, or system binary used in ComixLab MUST be verified for com
 | Comic Neue | Font | SIL OFL 1.1 | Allowed | Pending spike | Verify embedding in Playwright PDF export |
 | Baloo 2 | Font | SIL OFL 1.1 | Allowed | Pending spike | Verify Devanagari conjunct rendering in Playwright PDF export |
 | CTranslate2 | Inference Engine | MIT | Allowed | Approved | Transitive dependency of `faster-whisper==1.1.1` in `apps/worker/Dockerfile.ai` |
+| PyAV (`av`) | Python Library + bundled FFmpeg | LGPL-2.1+ wrapper; wheels bundle FFmpeg built with `libx264`/`libx265` (GPL) | Redistributed in `ghcr.io/comixlab/comixlab-worker-ai` for R1-Alpha | Launch Gate: GPL/LGPL review | Hard dependency of `faster-whisper`; only decodes audio. Pinned to `av==14.2.0` (`ai` dependency group). Presence of `libx264`/`libx265` confirmed on the macOS wheel; the linux manylinux wheel is assumed to match and must be confirmed in the built image before launch. Same posture as Debian ffmpeg above |
+| onnxruntime | Inference Engine | MIT | Allowed | Approved | Runs Silero VAD inside `faster-whisper` |
+| tokenizers | Library | Apache-2.0 | Allowed | Approved | Transitive dependency of `faster-whisper` |
+| huggingface-hub | Library | Apache-2.0 | Allowed | Approved | Used at image build time only (`HF_HUB_OFFLINE=1` at runtime) |
+| Systran/faster-whisper-small | Speech Model Weights (CT2) | MIT | Allowed | Approved | Pinned revision `536b0662742c02347bc0e980a01041f333bce120`, baked into the AI image |
 | Whisper | Speech Model Weights | MIT | Allowed | Approved | OpenAI Whisper model weights (default `small`) converted for CTranslate2 |
 | Silero VAD | Voice Activity Detection Model | MIT | Allowed | Approved | Used by `faster-whisper` when `vad_filter=True` |

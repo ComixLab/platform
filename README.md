@@ -88,6 +88,8 @@ The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (nor
 - `COMIXLAB_WORKER_POOL=ai`: Runs Stage 3 (`TRANSCRIBE`) using `apps/worker/Dockerfile.ai` and `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`).
 - `COMIXLAB_WORKER_POOL=all`: Runs all configured stages in a single worker process (useful for local development and tests).
 
+The AI image bakes in the pinned ASR model (`COMIXLAB_ASR_MODEL=/opt/models/asr`, offline at runtime). `COMIXLAB_ASR_BACKEND` (`faster_whisper`|`stub`), `COMIXLAB_ASR_MODEL`, `COMIXLAB_ASR_DEVICE`, `COMIXLAB_ASR_COMPUTE_TYPE`, `COMIXLAB_ASR_LANGUAGE` (empty = auto-detect) and `COMIXLAB_ASR_TIMEOUT_S` (enforced per decoded segment; must fit inside the queue visibility timeout) configure it.
+
 Stage 3 consumes `audio_track_key`, invokes `TranscriptionPort`, writes `transcript.v1.json` validated against `packages/schemas/transcript_document.v1.json`, and transitions the job to `SUCCEEDED`.
 
 
