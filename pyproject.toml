@@ -24,6 +24,11 @@ dependencies = [
 ]
 
 [dependency-groups]
+# Installed only in apps/worker/Dockerfile.ai (`uv sync --group ai`); keeps ML deps out of api/media images.
+ai = [
+  "faster-whisper==1.1.1",
+  "av==14.2.0",  # faster-whisper 1.1.1 breaks on av>=19; 14.3+/14.4 ship no manylinux wheels
+]
 dev = [
   "httpx2",
   "import-linter>=2.1",

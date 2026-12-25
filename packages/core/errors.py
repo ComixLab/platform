@@ -17,3 +17,7 @@ class MediaProcessingError(RuntimeError):
 
 class PermanentStageError(RuntimeError):
     """Non-retryable stage failure (invalid input, tenant mismatch, corrupt media)."""
+
+
+class TranscriptionError(RuntimeError):
+    """Retryable speech-to-text failure raised by transcription adapters."""

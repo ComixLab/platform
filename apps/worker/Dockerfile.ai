@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1.7
+
+FROM python:3.12-slim-bookworm AS builder
+
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /usr/local/bin/uv
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --group ai --no-install-project
+
+# Bake the pinned ASR model into the image so cold starts never hit HuggingFace.
+ARG ASR_MODEL_REPO=Systran/faster-whisper-small
+ARG ASR_MODEL_REVISION=536b0662742c02347bc0e980a01041f333bce120
+RUN /app/.venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('${ASR_MODEL_REPO}', revision='${ASR_MODEL_REVISION}', local_dir='/opt/models/asr')"
+
+FROM python:3.12-slim-bookworm AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    COMIXLAB_WORKER_POOL=ai \
+    HF_HOME=/tmp/huggingface \
+    HF_HUB_OFFLINE=1 \
+    COMIXLAB_ASR_MODEL=/opt/models/asr \
+    PATH="/app/.venv/bin:$PATH"
+
+RUN addgroup --system --gid 10001 comixlab \
+    && adduser --system --uid 10001 --ingroup comixlab --no-create-home comixlab
+
+WORKDIR /app
+COPY --from=builder --chown=comixlab:comixlab /app/.venv /app/.venv
+COPY --from=builder /opt/models/asr /opt/models/asr
+COPY --chown=comixlab:comixlab apps/__init__.py /app/apps/__init__.py
+COPY --chown=comixlab:comixlab apps/worker /app/apps/worker
+COPY --chown=comixlab:comixlab packages /app/packages
+
+USER comixlab
+
+CMD ["python", "-m", "apps.worker.main"]

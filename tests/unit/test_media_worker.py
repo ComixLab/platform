@@ -253,7 +253,7 @@ def test_normalize_stage_uploads_working_artifacts_and_marks_job_succeeded() -> 
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
     assert updated is not None
-    assert updated.state == JobState.SUCCEEDED
+    assert updated.state == JobState.RUNNING
     stage = next(s for s in updated.stages if s.stage == StageName.NORMALIZE)
     assert stage.status == JobState.SUCCEEDED
 
@@ -263,6 +263,9 @@ def test_normalize_stage_uploads_working_artifacts_and_marks_job_succeeded() -> 
     assert (WORKING_BUCKET, video_key) in storage._objects
     assert (WORKING_BUCKET, audio_key) in storage._objects
     assert stage.output_key == video_key
+    assert len(workflow.enqueued) == 1
+    assert workflow.enqueued[0].stage == StageName.TRANSCRIBE
+    assert workflow.enqueued[0].payload["audio_track_key"] == audio_key
 
 
 def test_stage_runner_idempotency_skips_succeeded_validate_stage() -> None:
@@ -321,7 +324,11 @@ def test_drain_media_queues_runs_validate_then_normalize_and_deletes_messages() 
     assert workflow.deleted_receipts[1][0] == StageName.NORMALIZE
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
     assert updated is not None
-    assert updated.state == JobState.SUCCEEDED
+    assert updated.state == JobState.RUNNING
+    transcribe_msgs = [m for m in workflow.enqueued if m.stage == StageName.TRANSCRIBE]
+    assert len(transcribe_msgs) == 1
+    expected_audio = f"{WORKSPACE_ID}/{PROJECT_ID}/working/{JOB_ID}/audio_16k.wav"
+    assert transcribe_msgs[0].payload["audio_track_key"] == expected_audio
 
 
 def test_parse_ffprobe_json_valid_with_rotation_tag() -> None:

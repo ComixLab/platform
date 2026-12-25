@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import Literal
 
 from apps.worker.config import WorkerSettings
 from apps.worker.runner import StageRunner
@@ -19,6 +20,7 @@ from packages.core.ports import (
     JobRepositoryPort,
     QueueConsumerPort,
     StoragePort,
+    TranscriptionPort,
     WorkflowPort,
 )
 
@@ -28,6 +30,15 @@ logger = logging.getLogger("comixlab.worker")
 def _log_json(event: str, **extra: object) -> None:
     """Emit structured JSON log line."""
     logger.info(json.dumps({"event": event, **extra}))
+
+
+def _stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...]:
+    """Return ordered stage queues drained by the given worker pool."""
+    if pool == "media":
+        return (StageName.VALIDATE, StageName.NORMALIZE)
+    if pool == "ai":
+        return (StageName.TRANSCRIBE,)
+    return (StageName.VALIDATE, StageName.NORMALIZE, StageName.TRANSCRIBE)
 
 
 def drain_media_queues(
@@ -129,16 +140,31 @@ def _build_workflow(cfg: WorkerSettings) -> tuple[WorkflowPort, QueueConsumerPor
     if cfg.workflow_backend == "azure_queue":
         from packages.adapters.azure_queue import AzureStorageQueueWorkflowAdapter
 
-        adapter = AzureStorageQueueWorkflowAdapter(
-            account_url=cfg.workflow_azure_queue_account_url
-        )
+        adapter = AzureStorageQueueWorkflowAdapter(account_url=cfg.workflow_azure_queue_account_url)
         return adapter, adapter
     in_memory = InMemoryWorkflowAdapter()
     return in_memory, in_memory
 
 
+def _build_transcriber(cfg: WorkerSettings) -> TranscriptionPort:
+    """Construct ASR transcription adapter from worker settings."""
+    if cfg.asr_backend == "stub":
+        from packages.adapters.faster_whisper.adapter import StubTranscriptionAdapter
+
+        return StubTranscriptionAdapter()
+
+    from packages.adapters.faster_whisper.adapter import FasterWhisperAdapter
+
+    return FasterWhisperAdapter(
+        model_name=cfg.asr_model,
+        device=cfg.asr_device,
+        compute_type=cfg.asr_compute_type,
+        timeout_s=cfg.asr_timeout_s,
+    )
+
+
 def main() -> None:
-    """Drain queued validate/normalize media stages and exit."""
+    """Drain queued stages for the configured worker pool and exit."""
     cfg = WorkerSettings()
     logging.basicConfig(
         level=getattr(logging, cfg.obs_log_level.upper(), logging.INFO),
@@ -151,22 +177,27 @@ def main() -> None:
         probe_timeout_s=cfg.media_probe_timeout_s,
         normalize_timeout_s=cfg.media_normalize_timeout_s,
     )
+    transcriber = _build_transcriber(cfg)
     runner = StageRunner(
         jobs=jobs,
         workflow=workflow,
         storage=storage,
         media=media,
+        transcriber=transcriber,
         source_bucket=cfg.media_source_bucket,
         working_bucket=cfg.media_working_bucket,
+        story_bucket=cfg.media_story_bucket,
+        asr_language=cfg.asr_language or None,
         min_duration_ms=cfg.media_min_duration_ms,
         max_duration_ms=cfg.media_max_duration_ms,
         max_dimension=cfg.media_max_dimension,
         target_fps=cfg.media_target_fps,
     )
-    _log_json("worker_drain_started", env=cfg.env)
+    _log_json("worker_drain_started", env=cfg.env, worker_pool=cfg.worker_pool)
     processed = drain_media_queues(
         runner=runner,
         consumer=consumer,
+        stages=_stages_for_pool(cfg.worker_pool),
         max_messages=cfg.worker_max_messages_per_run,
         visibility_timeout=cfg.worker_visibility_timeout_seconds,
         max_dequeue_count=cfg.worker_max_dequeue_count,

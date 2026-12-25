@@ -7,6 +7,7 @@ from pathlib import Path
 from apps.api.config import Settings
 from apps.api.dependencies import build_container
 from apps.worker.runner import StageRunner
+from packages.adapters.faster_whisper.adapter import StubTranscriptionAdapter
 from packages.adapters.in_memory import InMemoryWorkflowAdapter
 from packages.core.domain import (
     CompletedPart,
@@ -109,7 +110,11 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
             workspace_id="ws_1",
             project_id="prj_1",
             idempotency_key="idem_1",
-            stages=[StageRun(StageName.VALIDATE), StageRun(StageName.NORMALIZE)],
+            stages=[
+                StageRun(StageName.VALIDATE),
+                StageRun(StageName.NORMALIZE),
+                StageRun(StageName.TRANSCRIBE),
+            ],
         )
     )
     container.workflow.enqueue_stage(
@@ -130,6 +135,8 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
         media=_FakeMediaProcessor(),
         source_bucket=container.settings.media_source_bucket,
         working_bucket=container.settings.media_source_bucket,
+        transcriber=StubTranscriptionAdapter(),
+        story_bucket="cxl-story-documents-dev",
     )
     while container.workflow.enqueued:
         runner.handle(container.workflow.enqueued.pop(0))
@@ -140,9 +147,14 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
     assert [stage.status for stage in finished.stages] == [
         JobState.SUCCEEDED,
         JobState.SUCCEEDED,
+        JobState.SUCCEEDED,
     ]
     assert finished.stages[0].attempt == 1
     assert finished.stages[1].attempt == 1
+    assert finished.stages[2].attempt == 1
+    transcript_key = "ws_1/prj_1/transcripts/job_1/transcript.v1.json"
+    assert finished.stages[2].output_key == transcript_key
+    assert ("cxl-story-documents-dev", transcript_key) in container.storage._objects
 
     # Re-delivering a succeeded stage must be a no-op (idempotent).
     runner.handle(

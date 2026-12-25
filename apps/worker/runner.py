@@ -1,4 +1,4 @@
-"""Idempotent stage runner dispatching validate and normalize pipeline stages."""
+"""Idempotent stage runner dispatching validate, normalize, and transcribe stages."""
 
 from __future__ import annotations
 
@@ -6,12 +6,14 @@ import json
 import logging
 
 from apps.worker.stages.normalize import run_normalize_stage
+from apps.worker.stages.transcribe import run_transcribe_stage
 from apps.worker.stages.validate import run_validate_stage
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
 from packages.core.ports import (
     JobRepositoryPort,
     MediaProcessorPort,
     StoragePort,
+    TranscriptionPort,
     WorkflowPort,
 )
 
@@ -41,8 +43,11 @@ class StageRunner:
         workflow: WorkflowPort,
         storage: StoragePort,
         media: MediaProcessorPort,
+        transcriber: TranscriptionPort | None = None,
         source_bucket: str = "cxl-source-videos-dev",
         working_bucket: str = "cxl-working-media-dev",
+        story_bucket: str = "cxl-story-documents-dev",
+        asr_language: str | None = None,
         min_duration_ms: int = 1_000,
         max_duration_ms: int = 1_800_000,
         max_dimension: int = 4096,
@@ -52,8 +57,11 @@ class StageRunner:
         self._workflow = workflow
         self._storage = storage
         self._media = media
+        self._transcriber = transcriber
         self._source_bucket = source_bucket
         self._working_bucket = working_bucket
+        self._story_bucket = story_bucket
+        self._asr_language = asr_language
         self._min_duration_ms = min_duration_ms
         self._max_duration_ms = max_duration_ms
         self._max_dimension = max_dimension
@@ -87,51 +95,89 @@ class StageRunner:
 
     def _execute_stage(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
         if message.stage == StageName.VALIDATE:
-            validation = run_validate_stage(
-                message,
-                storage=self._storage,
-                media=self._media,
-                source_bucket=self._source_bucket,
-                min_duration_ms=self._min_duration_ms,
-                max_duration_ms=self._max_duration_ms,
-                max_dimension=self._max_dimension,
-            )
-            if not validation.is_valid:
-                raise ValueError("Media validation failed")
-            self._enqueue_normalize(job, validation.object_key)
-            stage_run.status = JobState.SUCCEEDED
-            stage_run.cache_key = validation.cache_key
-            stage_run.output_key = validation.object_key
-            self._jobs.save(job)
-            _log_event(
-                message,
-                "stage_succeeded",
-                duration_ms=validation.duration_ms,
-                cache_key=validation.cache_key,
-            )
+            self._run_validate(job, stage_run, message)
             return
-
         if message.stage == StageName.NORMALIZE:
-            normalization = run_normalize_stage(
-                message,
-                storage=self._storage,
-                media=self._media,
-                source_bucket=self._source_bucket,
-                working_bucket=self._working_bucket,
-                target_fps=self._target_fps,
-            )
-            stage_run.status = JobState.SUCCEEDED
-            stage_run.output_key = normalization.working_copy_key
-            job.state = JobState.SUCCEEDED
-            self._jobs.save(job)
-            _log_event(
-                message,
-                "stage_succeeded",
-                working_copy_key=normalization.working_copy_key,
-            )
+            self._run_normalize(job, stage_run, message)
             return
-
+        if message.stage == StageName.TRANSCRIBE:
+            self._run_transcribe(job, stage_run, message)
+            return
         raise NotImplementedError(f"Unsupported stage: {message.stage.value}")
+
+    def _run_validate(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        validation = run_validate_stage(
+            message,
+            storage=self._storage,
+            media=self._media,
+            source_bucket=self._source_bucket,
+            min_duration_ms=self._min_duration_ms,
+            max_duration_ms=self._max_duration_ms,
+            max_dimension=self._max_dimension,
+        )
+        if not validation.is_valid:
+            raise ValueError("Media validation failed")
+        self._enqueue_normalize(job, validation.object_key)
+        stage_run.status = JobState.SUCCEEDED
+        stage_run.cache_key = validation.cache_key
+        stage_run.output_key = validation.object_key
+        self._jobs.save(job)
+        _log_event(
+            message,
+            "stage_succeeded",
+            duration_ms=validation.duration_ms,
+            cache_key=validation.cache_key,
+        )
+
+    def _run_normalize(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        normalization = run_normalize_stage(
+            message,
+            storage=self._storage,
+            media=self._media,
+            source_bucket=self._source_bucket,
+            working_bucket=self._working_bucket,
+            target_fps=self._target_fps,
+        )
+        self._enqueue_transcribe(
+            job,
+            normalization.audio_track_key,
+            normalization.working_copy_key,
+        )
+        stage_run.status = JobState.SUCCEEDED
+        stage_run.output_key = normalization.working_copy_key
+        job.state = JobState.RUNNING
+        self._jobs.save(job)
+        _log_event(
+            message,
+            "stage_succeeded",
+            working_copy_key=normalization.working_copy_key,
+        )
+
+    def _run_transcribe(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._transcriber is None:
+            raise RuntimeError("TranscriptionPort is not configured")
+        result = run_transcribe_stage(
+            message,
+            storage=self._storage,
+            transcriber=self._transcriber,
+            working_bucket=self._working_bucket,
+            story_bucket=self._story_bucket,
+            language=self._asr_language,
+        )
+        stage_run.cache_key = result.cache_key
+        stage_run.output_key = result.transcript_key
+        stage_run.status = JobState.SUCCEEDED
+        job.state = JobState.SUCCEEDED
+        self._jobs.save(job)
+        _log_event(
+            message,
+            "stage_succeeded",
+            language=result.language,
+            segment_count=result.segment_count,
+            word_count=result.word_count,
+            duration_ms=result.duration_ms,
+            transcript_key=result.transcript_key,
+        )
 
     def _enqueue_normalize(self, job: Job, object_key: str) -> None:
         self._workflow.enqueue_stage(
@@ -142,6 +188,26 @@ class StageRunner:
                 stage=StageName.NORMALIZE,
                 idempotency_key=f"{job.id}:normalize",
                 payload={"object_key": object_key},
+            )
+        )
+
+    def _enqueue_transcribe(
+        self,
+        job: Job,
+        audio_track_key: str,
+        working_copy_key: str,
+    ) -> None:
+        self._workflow.enqueue_stage(
+            StageMessage(
+                job_id=job.id,
+                workspace_id=job.workspace_id,
+                project_id=job.project_id,
+                stage=StageName.TRANSCRIBE,
+                idempotency_key=f"{job.id}:transcribe",
+                payload={
+                    "audio_track_key": audio_track_key,
+                    "working_copy_key": working_copy_key,
+                },
             )
         )
 
