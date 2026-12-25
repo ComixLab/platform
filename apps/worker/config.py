@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,9 +26,23 @@ class WorkerSettings(BaseSettings):
     media_max_duration_ms: int = 1_800_000  # 30 minutes max guardrail
     media_max_dimension: int = 4096
     media_target_fps: int = 30
+    media_probe_timeout_s: int = 30
+    media_normalize_timeout_s: int = 900
     worker_max_messages_per_run: int = 10
-    worker_visibility_timeout_seconds: int = 300
+    worker_max_dequeue_count: int = 3
+    worker_visibility_timeout_seconds: int = 2100
     obs_service_name: str = "comixlab-worker-media"
     obs_log_level: str = "INFO"
     obs_log_json: bool = True
     obs_sentry_dsn: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def _validate_visibility_timeout(self) -> WorkerSettings:
+        min_timeout = self.media_probe_timeout_s + (2 * self.media_normalize_timeout_s) + 60
+        if self.worker_visibility_timeout_seconds < min_timeout:
+            raise ValueError(
+                "worker_visibility_timeout_seconds "
+                f"({self.worker_visibility_timeout_seconds}) must be >= "
+                f"{min_timeout} (media_probe_timeout_s + 2 * media_normalize_timeout_s + 60)"
+            )
+        return self
