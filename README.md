@@ -27,7 +27,7 @@ platform/
 ├── .github/
 │   ├── copilot-instructions.md      # Points to AGENTS.md
 │   └── workflows/
-│       ├── ci.yml                   # lint, typecheck, arch-boundaries, schema-check, unit-tests, security
+│       ├── ci.yml                   # lint, typecheck, arch-boundaries, schema-check, unit-tests, postgres-integration, security
 │       ├── gemini-review.yml        # Comment-only trigger -> org reusable Gemini deep review (`@gemini-cli /review deep`)
 │       ├── gemini-config-sync.yml   # Fails if .gemini/styleguide.md drifts from GEMINI.md
 │       └── image-publish.yml        # linux/amd64 container image builds -> ghcr.io/comixlab/*
@@ -66,6 +66,10 @@ make check
 
 # Run Python and TypeScript test suites
 make test
+
+# Run PostgreSQL integration tests (target database name must end in _test; create it once)
+docker compose exec postgres createdb -U comixlab comixlab_test
+COMIXLAB_TEST_DATABASE_URL=postgresql+psycopg://comixlab:<local-dev-password>@localhost:5432/comixlab_test uv run pytest tests/integration/test_postgres_integration.py
 ```
 
 ## Automated Gemini Review
