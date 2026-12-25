@@ -22,6 +22,7 @@ COPY --from=builder --chown=comixlab:comixlab /app/.venv /app/.venv
 COPY --chown=comixlab:comixlab apps/__init__.py /app/apps/__init__.py
 COPY --chown=comixlab:comixlab apps/api /app/apps/api
 COPY --chown=comixlab:comixlab packages /app/packages
+COPY --chown=comixlab:comixlab alembic.ini /app/alembic.ini
 
 USER comixlab
 EXPOSE 8000

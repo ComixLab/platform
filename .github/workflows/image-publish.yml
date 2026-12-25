@@ -9,6 +9,7 @@ on:
       - "packages/**"
       - "pyproject.toml"
       - "uv.lock"
+      - "alembic.ini"
       - ".github/workflows/image-publish.yml"
   workflow_dispatch:
 
