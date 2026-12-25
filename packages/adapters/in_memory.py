@@ -182,6 +182,14 @@ class InMemoryProjectRepository:
         self._assets[(asset.workspace_id, asset.id)] = asset
         return asset
 
+    def get_latest_asset(self, *, workspace_id: str, project_id: str) -> SourceAsset | None:
+        candidates = [
+            a
+            for (ws, _), a in self._assets.items()
+            if ws == workspace_id and a.project_id == project_id
+        ]
+        return max(candidates, key=lambda a: a.created_at, default=None)
+
 
 class InMemoryJobRepository:
     """Tenant-scoped in-memory JobRepositoryPort with idempotency lookup."""
@@ -191,6 +199,13 @@ class InMemoryJobRepository:
         self._by_key: dict[tuple[str, str, str], str] = {}
 
     def create(self, job: Job) -> Job:
+        existing = self.get_by_idempotency_key(
+            workspace_id=job.workspace_id,
+            project_id=job.project_id,
+            idempotency_key=job.idempotency_key,
+        )
+        if existing is not None:
+            return existing
         self._jobs[(job.workspace_id, job.id)] = job
         self._by_key[(job.workspace_id, job.project_id, job.idempotency_key)] = job.id
         return job

@@ -144,6 +144,37 @@ class PostgresProjectRepository:
         except SQLAlchemyError as exc:
             raise PersistenceError(str(exc)) from exc
 
+    def get_latest_asset(self, *, workspace_id: str, project_id: str) -> SourceAsset | None:
+        try:
+            with self._session_factory() as session:
+                stmt = (
+                    select(SourceAssetModel)
+                    .where(
+                        SourceAssetModel.workspace_id == workspace_id,
+                        SourceAssetModel.project_id == project_id,
+                    )
+                    .order_by(SourceAssetModel.created_at.desc())
+                    .limit(1)
+                )
+                row = session.scalar(stmt)
+                if row is None:
+                    return None
+                created_at = row.created_at
+                if created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=UTC)
+                return SourceAsset(
+                    id=row.id,
+                    workspace_id=row.workspace_id,
+                    project_id=row.project_id,
+                    object_key=row.object_key,
+                    content_type=row.content_type,
+                    size_bytes=row.size_bytes,
+                    sha256=row.sha256,
+                    created_at=created_at,
+                )
+        except SQLAlchemyError as exc:
+            raise PersistenceError(str(exc)) from exc
+
 
 class PostgresJobRepository:
     """Tenant-scoped SQLAlchemy implementation of JobRepositoryPort."""

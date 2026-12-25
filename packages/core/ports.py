@@ -80,6 +80,10 @@ class ProjectRepositoryPort(Protocol):
 
     def save_asset(self, asset: SourceAsset) -> SourceAsset: ...
 
+    def get_latest_asset(self, *, workspace_id: str, project_id: str) -> SourceAsset | None:
+        """Return the most recently uploaded source asset for the project, if any."""
+        ...
+
 
 class JobRepositoryPort(Protocol):
     """Tenant-scoped repository: every query MUST filter by workspace_id."""
