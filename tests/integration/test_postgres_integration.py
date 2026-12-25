@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import os
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect, text
+from sqlalchemy.orm import sessionmaker
+
+from packages.adapters.postgres import (
+    PostgresJobRepository,
+    PostgresProjectRepository,
+    create_db_engine,
+)
+from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
+
+TEST_DB_URL = os.getenv("COMIXLAB_TEST_DATABASE_URL", "").strip()
+
+pytestmark = pytest.mark.skipif(
+    not TEST_DB_URL,
+    reason="COMIXLAB_TEST_DATABASE_URL not set; skipping PostgreSQL integration tests",
+)
+
+
+def _alembic_config(db_url: str) -> Config:
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
+    return cfg
+
+
+def test_postgres_migrations_and_repository_roundtrip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
+    cfg = _alembic_config(TEST_DB_URL)
+
+    # Start clean, upgrade to head, verify tables exist in PostgreSQL
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+
+    engine = create_db_engine(TEST_DB_URL)
+    try:
+        tables = set(inspect(engine).get_table_names())
+        assert {"projects", "source_assets", "jobs", "stage_runs"}.issubset(tables)
+
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        projects = PostgresProjectRepository(factory)
+        jobs = PostgresJobRepository(factory)
+
+        # Create project & verify tenant isolation
+        project = Project(
+            id="prj_pg_001",
+            workspace_id="ws_pg_alpha",
+            title="Postgres Integration Episode",
+            description="Verified against real PostgreSQL 16",
+            rights_attested=True,
+            rights_attestation_version="v1-" + ("x" * 80),
+        )
+        projects.create(project)
+
+        loaded = projects.get(workspace_id="ws_pg_alpha", project_id="prj_pg_001")
+        assert loaded is not None
+        assert loaded.title == "Postgres Integration Episode"
+        assert projects.get(workspace_id="ws_pg_beta", project_id="prj_pg_001") is None
+
+        # Verify long (>512 char) object_key persists cleanly in Text column
+        long_key = f"ws_pg_alpha/prj_pg_001/source/{'a' * 520}.mp4"
+        asset = SourceAsset(
+            id="src_pg_001",
+            workspace_id="ws_pg_alpha",
+            project_id="prj_pg_001",
+            object_key=long_key,
+            content_type="video/mp4",
+            size_bytes=2048,
+        )
+        assert projects.save_asset(asset).object_key == long_key
+
+        # Verify concurrent idempotency conflict recovery & stage updates
+        job = Job(
+            id="job_pg_winner",
+            workspace_id="ws_pg_alpha",
+            project_id="prj_pg_001",
+            idempotency_key="idem-" + ("k" * 140),
+            state=JobState.QUEUED,
+            stages=[
+                StageRun(stage=StageName.VALIDATE),
+                StageRun(stage=StageName.NORMALIZE),
+            ],
+        )
+        created = jobs.create(job)
+        duplicate = jobs.create(
+            Job(
+                id="job_pg_loser",
+                workspace_id="ws_pg_alpha",
+                project_id="prj_pg_001",
+                idempotency_key=job.idempotency_key,
+                state=JobState.QUEUED,
+            )
+        )
+        assert duplicate.id == created.id == "job_pg_winner"
+
+        created.state = JobState.RUNNING
+        created.stages[0].status = JobState.SUCCEEDED
+        created.stages[0].attempt = 1
+        created.stages[0].output_key = long_key
+        jobs.save(created)
+
+        reloaded = jobs.get(workspace_id="ws_pg_alpha", job_id="job_pg_winner")
+        assert reloaded is not None
+        assert reloaded.state == JobState.RUNNING
+        assert reloaded.stages[0].status == JobState.SUCCEEDED
+        assert reloaded.stages[0].output_key == long_key
+
+        # Verify DB connectivity & clean downgrade/upgrade cycle
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT 1")).scalar_one() == 1
+    finally:
+        engine.dispose()
+
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
