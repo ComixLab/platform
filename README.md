@@ -81,7 +81,7 @@ The API enforces tenant-scoped authentication through `AuthProviderPort` (`packa
 - `COMIXLAB_AUTH_CLERK_ISSUER`: HTTPS issuer URL for your Clerk instance (required when `COMIXLAB_AUTH_PROVIDER=clerk`).
 - `dev_header` (`DevHeaderAuthAdapter`) is permitted only in `local`, `test`, and `dev` environments. See [ADR-0003](./docs/adr/0003-clerk-jwt-auth-and-workspace-binding.md).
 
-Current build status and open work: [`docs/STATUS.md`](docs/STATUS.md).
+Current build status and open work: [`docs/STATUS.md`](docs/STATUS.md). Testing: [`docs/TESTING.md`](docs/TESTING.md).
 
 ## API Docs (Swagger)
 
