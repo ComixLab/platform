@@ -49,3 +49,16 @@ def test_start_job_enqueues_latest_asset_and_is_idempotent() -> None:
     enqueued = container.workflow.enqueued  # type: ignore[attr-defined]
     assert len(enqueued) == 1
     assert enqueued[0].payload["object_key"].endswith("clip.mp4")
+
+
+def test_init_upload_keys_are_unique_per_upload() -> None:
+    client, _, project_id = _setup()
+    body = {"filename": "clip.mp4", "content_type": "video/mp4", "size_bytes": 6 * 1024 * 1024}
+    keys = {
+        client.post(f"/v1/projects/{project_id}/uploads/init", json=body, headers=WS).json()[
+            "object_key"
+        ]
+        for _ in range(2)
+    }
+    assert len(keys) == 2
+    assert all(k.endswith("/clip.mp4") for k in keys)

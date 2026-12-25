@@ -151,7 +151,9 @@ def init_upload(
         )
 
     try:
-        object_key = build_tenant_object_key(workspace_id, project_id, payload.filename)
+        object_key = build_tenant_object_key(
+            workspace_id, project_id, payload.filename, upload_token=uuid4().hex[:12]
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     init = container.storage.init_multipart_upload(
@@ -188,6 +190,7 @@ def complete_upload(
     """Finalize multipart upload, record SourceAsset, and enqueue validation stage."""
     _require_project(container, workspace_id=workspace_id, project_id=project_id)
     _require_owned_object_key(workspace_id, project_id, payload.object_key)
+    max_bytes = container.settings.media_max_upload_mb * 1024 * 1024
     try:
         verified_size = container.storage.complete_multipart_upload(
             bucket=container.settings.media_source_bucket,
@@ -201,6 +204,11 @@ def complete_upload(
     except ValueError as exc:
         logger.warning("upload_complete_rejected", upload_id=upload_id, error=str(exc))
         raise HTTPException(status_code=400, detail="Invalid upload completion request") from exc
+
+    if verified_size > max_bytes:
+        # Declared size at init is client-supplied; enforce on the stored object.
+        logger.warning("upload_complete_oversize", upload_id=upload_id, size=verified_size)
+        raise HTTPException(status_code=413, detail="Uploaded object exceeds max size")
 
     asset = SourceAsset(
         id=f"src_{uuid4().hex[:16]}",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -176,6 +177,10 @@ def build_silent_audio_cmd(audio_out: Path, *, duration_ms: int) -> list[str]:
     ]
 
 
+# FFmpeg parses untrusted media; never hand it DB/R2/Key Vault secrets via environ.
+_SAFE_ENV = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")}
+
+
 class FFmpegMediaAdapter:
     """MediaProcessorPort implementation backed by local ffmpeg/ffprobe binaries."""
 
@@ -201,6 +206,7 @@ class FFmpegMediaAdapter:
                 text=True,
                 timeout=timeout,
                 check=False,
+                env=_SAFE_ENV,
             )
         except FileNotFoundError as exc:
             raise MediaProcessingError(f"Media binary not found: {cmd[0]}") from exc

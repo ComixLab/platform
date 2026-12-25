@@ -148,8 +148,14 @@ MAX_OBJECT_KEY_LENGTH = 1024
 WORKSPACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
-def build_tenant_object_key(workspace_id: str, project_id: str, filename: str) -> str:
-    """Build a tenant-isolated object key prefixed with <workspace_id>/<project_id>/."""
+def build_tenant_object_key(
+    workspace_id: str, project_id: str, filename: str, *, upload_token: str = ""
+) -> str:
+    """Build a tenant-isolated object key prefixed with <workspace_id>/<project_id>/.
+
+    A per-upload ``upload_token`` segment stops a same-name re-upload from silently
+    replacing an already validated source object.
+    """
     safe_name = filename.strip().replace("\\", "/").split("/")[-1]
     if not safe_name or safe_name in {".", ".."}:
         raise ValueError("filename must not be empty")
@@ -157,7 +163,8 @@ def build_tenant_object_key(workspace_id: str, project_id: str, filename: str) -
         raise ValueError("filename is too long")
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in safe_name):
         raise ValueError("filename contains control characters")
-    return f"{workspace_id}/{project_id}/source/{safe_name}"
+    token = f"{upload_token}/" if upload_token else ""
+    return f"{workspace_id}/{project_id}/source/{token}{safe_name}"
 
 
 def is_tenant_source_key(workspace_id: str, project_id: str, object_key: str) -> bool:
