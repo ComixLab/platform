@@ -56,7 +56,8 @@ def create_app(container: Container | None = None) -> FastAPI:
 
     @application.exception_handler(PersistenceError)
     async def _persistence_error(_: Request, exc: PersistenceError) -> JSONResponse:
-        logger.error("persistence_error", error=str(exc), exc_info=exc)
+        # Message may embed SQL parameters (user text); log the type only.
+        logger.error("persistence_error", error_type=type(exc).__name__)
         return JSONResponse(status_code=503, content={"detail": "Service temporarily unavailable"})
 
     application.include_router(health_router)
