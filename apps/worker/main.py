@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from typing import Literal
 
 from apps.worker.config import WorkerSettings
@@ -208,14 +209,14 @@ def _build_analyzer(cfg: WorkerSettings) -> MediaAnalysisPort:
 
         return StubMediaAnalyzer()
 
-    from packages.adapters.opencv_analysis.adapter import OpenCVMediaAnalyzer
+    from packages.adapters.opencv_analysis.adapter import OpenCVMediaAnalyzer, build_face_detector
 
-    return OpenCVMediaAnalyzer(
-        face_detector=cfg.face_detector,
-        face_model_path=cfg.face_model_path or None,
-        face_model_id=cfg.face_model_id or None,
-        timeout_s=cfg.media_analyze_timeout_s,
+    detector = build_face_detector(
+        cfg.face_detector,
+        model_path=Path(cfg.face_model_path) if cfg.face_model_path else None,
+        model_id=cfg.face_model_id or None,
     )
+    return OpenCVMediaAnalyzer(face_detector=detector, timeout_seconds=cfg.media_analyze_timeout_s)
 
 
 def main() -> None:
