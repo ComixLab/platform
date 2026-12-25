@@ -13,6 +13,16 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+@dataclass(frozen=True)
+class AuthPrincipal:
+    """Authenticated caller identity resolved from request credentials."""
+
+    user_id: str
+    workspace_id: str
+    email: str | None = None
+    org_role: str | None = None
+
+
 class JobState(StrEnum):
     """Authoritative lifecycle states for jobs and individual stage runs."""
 
