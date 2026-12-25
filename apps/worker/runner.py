@@ -9,6 +9,7 @@ from apps.worker.stages.normalize import run_normalize_stage
 from apps.worker.stages.transcribe import run_transcribe_stage
 from apps.worker.stages.validate import run_validate_stage
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
+from packages.core.errors import PermanentStageError
 from packages.core.ports import (
     JobRepositoryPort,
     MediaProcessorPort,
@@ -18,6 +19,10 @@ from packages.core.ports import (
 )
 
 logger = logging.getLogger("comixlab.worker")
+
+# Last implemented pipeline stage; the job is SUCCEEDED once it completes.
+# Move this when stages 4+ land (see docs/adr).
+TERMINAL_STAGE = StageName.TRANSCRIBE
 
 
 def _log_event(message: StageMessage, event: str, **extra: object) -> None:
@@ -67,14 +72,25 @@ class StageRunner:
         self._max_dimension = max_dimension
         self._target_fps = target_fps
 
-    def handle(self, message: StageMessage) -> None:
-        """Process a single StageMessage, skipping stages that already succeeded."""
+    def handle(self, message: StageMessage, *, final_attempt: bool = False) -> None:
+        """Process a StageMessage, skipping cancelled jobs and already-succeeded stages.
+
+        The job is marked FAILED only for permanent errors or when ``final_attempt``
+        is set (queue will not redeliver); otherwise it stays RUNNING for the retry.
+        """
         job = self._jobs.get(workspace_id=message.workspace_id, job_id=message.job_id)
         if job is None:
             raise LookupError(f"Job not found: {message.job_id}")
+        if job.state == JobState.CANCELLED:
+            _log_event(message, "stage_skipped_job_cancelled")
+            return
 
         stage_run = self._get_or_create_stage(job.stages, message.stage)
         if stage_run.status == JobState.SUCCEEDED:
+            # Replay after a crash between stage save and ack: heal the job state.
+            if message.stage == TERMINAL_STAGE and job.state != JobState.SUCCEEDED:
+                job.state = JobState.SUCCEEDED
+                self._jobs.save(job)
             _log_event(message, "stage_skipped_already_succeeded")
             return
 
@@ -88,10 +104,23 @@ class StageRunner:
         except Exception as exc:
             stage_run.status = JobState.FAILED
             stage_run.error_code = type(exc).__name__
-            job.state = JobState.FAILED
+            if final_attempt or isinstance(exc, PermanentStageError):
+                job.state = JobState.FAILED
             self._jobs.save(job)
             _log_event(message, "stage_failed", error_code=type(exc).__name__)
             raise
+
+    def fail_job(self, message: StageMessage, *, error_code: str) -> None:
+        """Mark the job and stage FAILED without executing (e.g. retries exhausted)."""
+        job = self._jobs.get(workspace_id=message.workspace_id, job_id=message.job_id)
+        if job is None or job.state in (JobState.CANCELLED, JobState.SUCCEEDED):
+            return
+        stage_run = self._get_or_create_stage(job.stages, message.stage)
+        stage_run.status = JobState.FAILED
+        stage_run.error_code = error_code
+        job.state = JobState.FAILED
+        self._jobs.save(job)
+        _log_event(message, "stage_failed", error_code=error_code)
 
     def _execute_stage(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
         if message.stage == StageName.VALIDATE:
@@ -116,7 +145,7 @@ class StageRunner:
             max_dimension=self._max_dimension,
         )
         if not validation.is_valid:
-            raise ValueError("Media validation failed")
+            raise PermanentStageError("Media validation failed")
         self._enqueue_normalize(job, validation.object_key)
         stage_run.status = JobState.SUCCEEDED
         stage_run.cache_key = validation.cache_key
@@ -167,7 +196,7 @@ class StageRunner:
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.transcript_key
         stage_run.status = JobState.SUCCEEDED
-        job.state = JobState.SUCCEEDED
+        job.state = JobState.SUCCEEDED  # TERMINAL_STAGE
         self._jobs.save(job)
         _log_event(
             message,

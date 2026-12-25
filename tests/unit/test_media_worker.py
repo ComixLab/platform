@@ -31,7 +31,7 @@ from packages.core.domain import (
     StageName,
     StageRun,
 )
-from packages.core.errors import MediaProcessingError, PermanentStageError
+from packages.core.errors import MediaInputError, MediaProcessingError, PermanentStageError
 
 SOURCE_BUCKET = "cxl-source-videos-dev"
 WORKING_BUCKET = "cxl-working-media-dev"
@@ -409,6 +409,7 @@ def test_drain_media_queues_deletes_after_max_dequeue_count() -> None:
         def __init__(self, dequeue_count: int) -> None:
             self._dequeue_count = dequeue_count
             self.deleted: list[tuple[StageName, str]] = []
+            self.delayed: list[int] = []
 
         def receive_messages(
             self,
@@ -417,7 +418,7 @@ def test_drain_media_queues_deletes_after_max_dequeue_count() -> None:
             max_messages: int,
             visibility_timeout: int,
         ) -> list[QueuedStageMessage]:
-            if stage != StageName.VALIDATE:
+            if stage != StageName.VALIDATE or self.deleted:
                 return []
             return [
                 QueuedStageMessage(
@@ -429,6 +430,9 @@ def test_drain_media_queues_deletes_after_max_dequeue_count() -> None:
 
         def delete_message(self, stage: StageName, receipt: str) -> None:
             self.deleted.append((stage, receipt))
+
+        def set_retry_delay(self, stage: StageName, receipt: str, delay_seconds: int) -> None:
+            self.delayed.append(delay_seconds)
 
     jobs = InMemoryJobRepository()
     workflow = InMemoryWorkflowAdapter()
@@ -456,3 +460,105 @@ def test_drain_media_queues_deletes_after_max_dequeue_count() -> None:
 
     assert processed == 1
     assert consumer.deleted == [(StageName.VALIDATE, "rcpt-1")]
+    assert consumer.delayed == []
+    job = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
+    assert job is not None and job.state == JobState.FAILED
+
+
+class _OneShotConsumer:
+    """Delivers one message once; records acks and retry delays."""
+
+    def __init__(self, message: StageMessage, dequeue_count: int) -> None:
+        self._pending = [QueuedStageMessage(message, "rcpt-1", dequeue_count)]
+        self.deleted: list[str] = []
+        self.delayed: list[int] = []
+
+    def receive_messages(
+        self, stage: StageName, *, max_messages: int, visibility_timeout: int
+    ) -> list[QueuedStageMessage]:
+        assert max_messages == 1
+        if stage != StageName.VALIDATE:
+            return []
+        batch, self._pending = self._pending, []
+        return batch
+
+    def delete_message(self, stage: StageName, receipt: str) -> None:
+        self.deleted.append(receipt)
+
+    def set_retry_delay(self, stage: StageName, receipt: str, delay_seconds: int) -> None:
+        self.delayed.append(delay_seconds)
+
+
+class _RaisingMedia(_FakeMediaProcessor):
+    def __init__(self, exc: Exception) -> None:
+        super().__init__(_valid_probe())
+        self._exc = exc
+
+    def probe(self, src_path: Path) -> MediaProbe:
+        raise self._exc
+
+
+def _runner_with(media: _FakeMediaProcessor) -> tuple[StageRunner, InMemoryJobRepository]:
+    jobs = InMemoryJobRepository()
+    storage = InMemoryStorageAdapter()
+    storage.put_bytes(bucket=SOURCE_BUCKET, object_key=SOURCE_KEY, data=b"source-video")
+    _seed_job(jobs)
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=InMemoryWorkflowAdapter(),
+        storage=storage,
+        media=media,
+        source_bucket=SOURCE_BUCKET,
+        working_bucket=WORKING_BUCKET,
+    )
+    return runner, jobs
+
+
+def _job(jobs: InMemoryJobRepository) -> Job:
+    job = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
+    assert job is not None
+    return job
+
+
+def test_transient_failure_keeps_job_running_and_delays_retry() -> None:
+    runner, jobs = _runner_with(_RaisingMedia(MediaProcessingError("timed out")))
+    consumer = _OneShotConsumer(_make_message(StageName.VALIDATE), dequeue_count=1)
+    drain_media_queues(runner=runner, consumer=consumer, retry_delay_seconds=45)
+    assert consumer.deleted == []
+    assert consumer.delayed == [45]
+    assert _job(jobs).state == JobState.RUNNING
+
+
+def test_corrupt_media_is_permanent_and_fails_job_immediately() -> None:
+    runner, jobs = _runner_with(_RaisingMedia(MediaInputError("moov atom not found")))
+    consumer = _OneShotConsumer(_make_message(StageName.VALIDATE), dequeue_count=1)
+    drain_media_queues(runner=runner, consumer=consumer)
+    assert consumer.deleted == ["rcpt-1"]
+    assert _job(jobs).state == JobState.FAILED
+
+
+def test_dequeue_overflow_fails_job_without_running_stage() -> None:
+    runner, jobs = _runner_with(_RaisingMedia(AssertionError("must not run")))
+    consumer = _OneShotConsumer(_make_message(StageName.VALIDATE), dequeue_count=4)
+    drain_media_queues(runner=runner, consumer=consumer, max_dequeue_count=3)
+    assert consumer.deleted == ["rcpt-1"]
+    assert _job(jobs).state == JobState.FAILED
+
+
+def test_cancelled_job_is_not_revived() -> None:
+    runner, jobs = _runner_with(_FakeMediaProcessor(_valid_probe()))
+    job = _job(jobs)
+    job.state = JobState.CANCELLED
+    jobs.save(job)
+    runner.handle(_make_message(StageName.VALIDATE))
+    assert _job(jobs).state == JobState.CANCELLED
+
+
+def test_replay_of_succeeded_terminal_stage_heals_job_state() -> None:
+    runner, jobs = _runner_with(_FakeMediaProcessor(_valid_probe()))
+    job = _job(jobs)
+    job.state = JobState.RUNNING
+    job.stages.append(StageRun(stage=StageName.TRANSCRIBE, status=JobState.SUCCEEDED))
+    jobs.save(job)
+    runner.handle(_make_message(StageName.TRANSCRIBE))
+    assert _job(jobs).state == JobState.SUCCEEDED

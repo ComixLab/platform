@@ -120,6 +120,7 @@ class InMemoryWorkflowAdapter:
         self._queues: dict[StageName, list[QueuedStageMessage]] = {}
         self.deleted_receipts: list[tuple[StageName, QueueReceipt]] = []
         self._delivery_counts: dict[str, int] = {}
+        self.retry_delays: list[tuple[StageName, QueueReceipt, int]] = []
 
     def enqueue_stage(self, message: StageMessage) -> None:
         self.enqueued.append(message)
@@ -158,6 +159,9 @@ class InMemoryWorkflowAdapter:
 
     def delete_message(self, stage: StageName, receipt: QueueReceipt) -> None:
         self.deleted_receipts.append((stage, receipt))
+
+    def set_retry_delay(self, stage: StageName, receipt: QueueReceipt, delay_seconds: int) -> None:
+        self.retry_delays.append((stage, receipt, delay_seconds))
 
 
 class InMemoryProjectRepository:

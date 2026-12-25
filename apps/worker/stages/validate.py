@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from packages.core.domain import MediaProbe, StageMessage, is_tenant_source_key
-from packages.core.errors import PermanentStageError
+from packages.core.errors import MediaInputError, PermanentStageError
 from packages.core.ports import MediaProcessorPort, StoragePort
 
 ALLOWED_FORMATS = frozenset({"mov", "mp4", "matroska", "webm"})
@@ -89,7 +89,11 @@ def run_validate_stage(
         src_path = Path(tmp_dir) / Path(object_key).name
         storage.download_file(bucket=source_bucket, object_key=object_key, dest_path=src_path)
         cache_key = _sha256_file(src_path)
-        probe = media.probe(src_path)
+        try:
+            probe = media.probe(src_path)
+        except MediaInputError as exc:
+            # ffprobe rejected the file itself: retrying cannot help.
+            raise PermanentStageError("Source media is unreadable or corrupt") from exc
 
     video_codec = _validate_probe(
         probe,

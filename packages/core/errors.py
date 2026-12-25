@@ -15,6 +15,10 @@ class MediaProcessingError(RuntimeError):
     """Media inspection or transcoding failure raised by media adapters."""
 
 
+class MediaInputError(MediaProcessingError):
+    """Media tool rejected the input itself (e.g. ffprobe exit != 0: corrupt or unreadable file)."""
+
+
 class PermanentStageError(RuntimeError):
     """Non-retryable stage failure (invalid input, tenant mismatch, corrupt media)."""
 

@@ -39,6 +39,7 @@ class WorkerSettings(BaseSettings):
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
+    worker_retry_delay_seconds: int = 60
     obs_service_name: str = "comixlab-worker-media"
     obs_log_level: str = "INFO"
     obs_log_json: bool = True
