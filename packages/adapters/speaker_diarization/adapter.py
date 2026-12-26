@@ -14,6 +14,7 @@ same ``SpeakerDiarizationPort`` in R1-Beta without modifying core or API code.
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 from typing import Literal
 
@@ -30,24 +31,32 @@ from packages.core.ports import SpeakerDiarizationPort
 
 DiarizerKind = Literal["stub", "single_speaker", "pause_heuristic"]
 
-_NAME_LINE_RE = re.compile(r"^\s*(?:[-*]\s*)?([A-Za-z\u0900-\u097F][\w\s'.-]{0,39}?)(?:\s*[:(]|$)")
+def _is_name_start(ch: str) -> bool:
+    return unicodedata.category(ch).startswith("L")
+
+
+def _is_name_char(ch: str) -> bool:
+    cat = unicodedata.category(ch)
+    return cat.startswith(("L", "M", "N")) or ch in " '.-"
 
 
 def _parse_suggested_names(character_notes: str | None) -> list[str]:
-    """Extract candidate character names from free-form project character_notes."""
+    """Extract Unicode character names (preserving combining marks) from character_notes."""
     if not character_notes:
         return []
     names: list[str] = []
     seen: set[str] = set()
     for raw_line in re.split(r"[\n,;]+", character_notes):
-        match = _NAME_LINE_RE.match(raw_line.strip())
-        if not match:
+        cleaned = re.sub(r"^\s*[-*]\s*", "", raw_line.strip())
+        head = re.split(r"[:(]", cleaned, maxsplit=1)[0].strip()
+        if not head or len(head) > 40 or not _is_name_start(head[0]):
             continue
-        candidate = match.group(1).strip()
-        lowered = candidate.lower()
-        if candidate and lowered not in seen:
+        if not all(_is_name_char(ch) for ch in head):
+            continue
+        lowered = head.lower()
+        if lowered not in seen:
             seen.add(lowered)
-            names.append(candidate)
+            names.append(head)
     return names
 
 
