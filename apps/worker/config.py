@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -44,8 +44,8 @@ class WorkerSettings(BaseSettings):
     asr_language: str = ""
     asr_timeout_s: int = 900
     diarizer_backend: Literal["stub", "single_speaker", "pause_heuristic"] = "pause_heuristic"
-    diarizer_pause_threshold_ms: int = 1200
-    diarizer_max_speakers: int = 2
+    diarizer_pause_threshold_ms: int = Field(default=1200, ge=0)
+    diarizer_max_speakers: int = Field(default=2, ge=1)
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
