@@ -1,0 +1,166 @@
+"""Composition root: build adapters, stage runner, and pool-to-stage routing from settings."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+from apps.worker.config import WorkerSettings
+from apps.worker.handlers import StageSettings
+from apps.worker.runner import StageRunner
+from packages.adapters.in_memory import (
+    InMemoryJobRepository,
+    InMemoryProjectRepository,
+    InMemoryStorageAdapter,
+    InMemoryWorkflowAdapter,
+)
+from packages.adapters.media.ffmpeg import FFmpegMediaAdapter
+from packages.core.domain import StageName
+from packages.core.ports import (
+    JobRepositoryPort,
+    MediaAnalysisPort,
+    ProjectRepositoryPort,
+    QueueConsumerPort,
+    SpeakerDiarizationPort,
+    StoragePort,
+    TranscriptionPort,
+    WorkflowPort,
+)
+
+
+def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...]:
+    """Return ordered stage queues drained by the given worker pool."""
+    if pool == "media":
+        return (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)
+    if pool == "ai":
+        return (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS)
+    return (
+        StageName.VALIDATE,
+        StageName.NORMALIZE,
+        StageName.TRANSCRIBE,
+        StageName.ANALYZE,
+        StageName.IDENTIFY_SPEAKERS,
+    )
+
+
+def _build_repositories(cfg: WorkerSettings) -> tuple[JobRepositoryPort, ProjectRepositoryPort]:
+    """Construct job and project repository adapters from worker settings."""
+    if cfg.repository_backend == "postgres":
+        from sqlalchemy.orm import sessionmaker
+
+        from packages.adapters.postgres import (
+            PostgresJobRepository,
+            PostgresProjectRepository,
+            create_db_engine,
+        )
+
+        engine = create_db_engine(cfg.database_url.get_secret_value())
+        session_factory = sessionmaker(bind=engine)
+        return PostgresJobRepository(session_factory), PostgresProjectRepository(session_factory)
+    return InMemoryJobRepository(), InMemoryProjectRepository()
+
+
+def _build_storage(cfg: WorkerSettings) -> StoragePort:
+    """Construct object storage adapter from worker settings."""
+    if cfg.storage_backend == "r2":
+        from packages.adapters.r2 import CloudflareR2StorageAdapter
+
+        return CloudflareR2StorageAdapter(
+            endpoint_url=cfg.storage_r2_endpoint_url,
+            access_key_id=cfg.storage_r2_access_key_id.get_secret_value(),
+            secret_access_key=cfg.storage_r2_secret_access_key.get_secret_value(),
+        )
+    return InMemoryStorageAdapter()
+
+
+def _build_workflow(cfg: WorkerSettings) -> tuple[WorkflowPort, QueueConsumerPort]:
+    """Construct workflow queue adapter from worker settings."""
+    if cfg.workflow_backend == "azure_queue":
+        from packages.adapters.azure_queue import AzureStorageQueueWorkflowAdapter
+
+        adapter = AzureStorageQueueWorkflowAdapter(account_url=cfg.workflow_azure_queue_account_url)
+        return adapter, adapter
+    in_memory = InMemoryWorkflowAdapter()
+    return in_memory, in_memory
+
+
+def _build_transcriber(cfg: WorkerSettings) -> TranscriptionPort:
+    """Construct ASR transcription adapter from worker settings."""
+    if cfg.asr_backend == "stub":
+        from packages.adapters.faster_whisper.adapter import StubTranscriptionAdapter
+
+        return StubTranscriptionAdapter()
+
+    from packages.adapters.faster_whisper.adapter import FasterWhisperAdapter
+
+    return FasterWhisperAdapter(
+        model_name=cfg.asr_model,
+        model_id=cfg.asr_model_id or None,
+        device=cfg.asr_device,
+        compute_type=cfg.asr_compute_type,
+        timeout_s=cfg.asr_timeout_s,
+    )
+
+
+def _build_analyzer(cfg: WorkerSettings) -> MediaAnalysisPort:
+    """Construct Stage 4 media analysis adapter from worker settings."""
+    if cfg.media_analyze_backend == "stub":
+        from packages.adapters.opencv_analysis.adapter import StubMediaAnalyzer
+
+        return StubMediaAnalyzer()
+
+    from packages.adapters.opencv_analysis.adapter import OpenCVMediaAnalyzer, build_face_detector
+
+    detector = build_face_detector(
+        cfg.face_detector,
+        model_path=Path(cfg.face_model_path) if cfg.face_model_path else None,
+        model_id=cfg.face_model_id or None,
+    )
+    return OpenCVMediaAnalyzer(face_detector=detector, timeout_seconds=cfg.media_analyze_timeout_s)
+
+
+def _build_diarizer(cfg: WorkerSettings) -> SpeakerDiarizationPort:
+    """Construct Stage 5 speaker diarization adapter from worker settings."""
+    from packages.adapters.speaker_diarization.adapter import build_diarizer
+
+    return build_diarizer(
+        cfg.diarizer_backend,
+        pause_threshold_ms=cfg.diarizer_pause_threshold_ms,
+        max_speakers=cfg.diarizer_max_speakers,
+    )
+
+
+def _stage_settings(cfg: WorkerSettings) -> StageSettings:
+    return StageSettings(
+        source_bucket=cfg.media_source_bucket,
+        working_bucket=cfg.media_working_bucket,
+        story_bucket=cfg.media_story_bucket,
+        asr_language=cfg.asr_language or None,
+        min_duration_ms=cfg.media_min_duration_ms,
+        max_duration_ms=cfg.media_max_duration_ms,
+        max_dimension=cfg.media_max_dimension,
+        target_fps=cfg.media_target_fps,
+        media_analyze_max_frames=cfg.media_analyze_max_frames,
+    )
+
+
+def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
+    """Wire adapters for the configured pool; only build heavy adapters the pool needs."""
+    stages = stages_for_pool(cfg.worker_pool)
+    jobs, projects = _build_repositories(cfg)
+    workflow, consumer = _build_workflow(cfg)
+    runner = StageRunner(
+        jobs=jobs,
+        projects=projects,
+        workflow=workflow,
+        storage=_build_storage(cfg),
+        media=FFmpegMediaAdapter(
+            probe_timeout_s=cfg.media_probe_timeout_s,
+            normalize_timeout_s=cfg.media_normalize_timeout_s,
+        ),
+        transcriber=_build_transcriber(cfg) if StageName.TRANSCRIBE in stages else None,
+        analyzer=_build_analyzer(cfg) if StageName.ANALYZE in stages else None,
+        diarizer=_build_diarizer(cfg) if StageName.IDENTIFY_SPEAKERS in stages else None,
+        settings=_stage_settings(cfg),
+    )
+    return runner, consumer

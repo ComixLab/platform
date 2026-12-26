@@ -12,7 +12,13 @@ from apps.api.dependencies import Container, build_container
 from apps.api.middleware.cf_access import CloudflareAccessMiddleware
 from apps.api.middleware.request_id import RequestContextMiddleware
 from apps.api.openapi import API_DESCRIPTION, API_TITLE, API_VERSION, TAGS_METADATA
-from apps.api.routers import health_router, jobs_router, projects_router
+from apps.api.routers import (
+    health_router,
+    jobs_router,
+    projects_router,
+    speakers_router,
+    uploads_router,
+)
 from packages.adapters.observability import (
     configure_logging,
     configure_otel,
@@ -23,24 +29,25 @@ from packages.core.errors import AuthenticationError, PersistenceError
 logger = structlog.get_logger("comixlab.api")
 
 
-def create_app(container: Container | None = None) -> FastAPI:
-    """Create and configure the FastAPI application instance."""
-    app_container = container or build_container(Settings())
-    cfg = app_container.settings
+def _configure_observability(cfg: Settings) -> bool:
+    """Set up logging, Sentry and OTel; return whether OTel instrumentation is enabled."""
     configure_logging(level=cfg.obs_log_level, json_logs=cfg.obs_log_json)
     configure_sentry(
         dsn=cfg.obs_sentry_dsn.get_secret_value(),
         environment=cfg.env,
         traces_sample_rate=cfg.obs_sentry_traces_sample_rate,
     )
-    otel_enabled = configure_otel(
+    return configure_otel(
         service_name=cfg.obs_service_name,
         environment=cfg.env,
         otlp_endpoint=cfg.obs_otel_otlp_endpoint,
         otlp_headers=cfg.obs_otel_otlp_headers.get_secret_value(),
     )
+
+
+def _build_fastapi(cfg: Settings) -> FastAPI:
     docs = cfg.docs_enabled
-    application = FastAPI(
+    return FastAPI(
         title=API_TITLE,
         version=API_VERSION,
         description=API_DESCRIPTION,
@@ -51,10 +58,12 @@ def create_app(container: Container | None = None) -> FastAPI:
         generate_unique_id_function=lambda route: route.name,
         swagger_ui_parameters={"persistAuthorization": True, "displayRequestDuration": True},
     )
-    application.state.container = app_container
-    application.add_middleware(CloudflareAccessMiddleware, settings=app_container.settings)
+
+
+def _add_middleware(application: FastAPI, cfg: Settings) -> None:
+    application.add_middleware(CloudflareAccessMiddleware, settings=cfg)
     application.add_middleware(RequestContextMiddleware)
-    origins = [o.strip() for o in app_container.settings.api_cors_origins.split(",") if o.strip()]
+    origins = [o.strip() for o in cfg.api_cors_origins.split(",") if o.strip()]
     if origins:
         # Added last so it is outermost: preflights are answered before auth runs.
         application.add_middleware(
@@ -65,11 +74,9 @@ def create_app(container: Container | None = None) -> FastAPI:
             expose_headers=["X-Request-Id"],
             max_age=3600,
         )
-    if otel_enabled:
-        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
-        FastAPIInstrumentor.instrument_app(application)
 
+def _register_exception_handlers(application: FastAPI) -> None:
     @application.exception_handler(AuthenticationError)
     async def _authentication_error(_: Request, exc: AuthenticationError) -> JSONResponse:
         return JSONResponse(
@@ -84,9 +91,28 @@ def create_app(container: Container | None = None) -> FastAPI:
         logger.error("persistence_error", error_type=type(exc).__name__)
         return JSONResponse(status_code=503, content={"detail": "Service temporarily unavailable"})
 
-    application.include_router(health_router)
-    application.include_router(projects_router)
-    application.include_router(jobs_router)
+
+def create_app(container: Container | None = None) -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    app_container = container or build_container(Settings())
+    cfg = app_container.settings
+    otel_enabled = _configure_observability(cfg)
+    application = _build_fastapi(cfg)
+    application.state.container = app_container
+    _add_middleware(application, cfg)
+    if otel_enabled:
+        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+        FastAPIInstrumentor.instrument_app(application)
+    _register_exception_handlers(application)
+    for router in (
+        health_router,
+        projects_router,
+        uploads_router,
+        jobs_router,
+        speakers_router,
+    ):
+        application.include_router(router)
     return application
 
 

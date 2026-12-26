@@ -104,15 +104,12 @@ class ClerkAuthAdapter(AuthProviderPort):
             raise AuthenticationError("Organization claim is required")
         return _derive_personal_workspace(sub), org_role
 
-    def verify_bearer_token(self, token: str) -> AuthPrincipal:
-        if not token or not token.strip():
-            raise AuthenticationError("Bearer token must not be empty")
-
+    def _decode_claims(self, token: str) -> dict[str, Any]:
+        """Verify signature, issuer, expiry and (optionally) audience; return the claims."""
         try:
             signing_key = self._jwks_client.get_signing_key_from_jwt(token)
         except (PyJWKClientError, PyJWTError) as exc:
             raise AuthenticationError("Unable to resolve signing key") from exc
-
         decode_kwargs: dict[str, Any] = {
             "algorithms": ["RS256"],
             "issuer": self._issuer,
@@ -123,21 +120,28 @@ class ClerkAuthAdapter(AuthProviderPort):
         }
         if self._audience is not None:
             decode_kwargs["audience"] = self._audience
-
         try:
-            claims = jwt.decode(token, signing_key.key, **decode_kwargs)
+            decoded: dict[str, Any] = jwt.decode(token, signing_key.key, **decode_kwargs)
         except PyJWTError as exc:
             raise AuthenticationError("Invalid bearer token") from exc
+        return decoded
 
+    def _check_authorized_party(self, claims: dict[str, Any]) -> None:
+        if not self._authorized_parties:
+            return
+        azp = claims.get("azp")
+        if not isinstance(azp, str) or azp not in self._authorized_parties:
+            raise AuthenticationError("Token authorized party is not allowed")
+
+    def verify_bearer_token(self, token: str) -> AuthPrincipal:
+        if not token or not token.strip():
+            raise AuthenticationError("Bearer token must not be empty")
+
+        claims = self._decode_claims(token)
         subject = claims.get("sub")
         if not isinstance(subject, str) or not subject:
             raise AuthenticationError("Token subject claim is missing")
-
-        if self._authorized_parties:
-            azp = claims.get("azp")
-            if not isinstance(azp, str) or azp not in self._authorized_parties:
-                raise AuthenticationError("Token authorized party is not allowed")
-
+        self._check_authorized_party(claims)
         workspace_id, org_role = self._extract_org_and_workspace(claims, subject)
         email_raw = claims.get("email")
         email = email_raw if isinstance(email_raw, str) and email_raw else None

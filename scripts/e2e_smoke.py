@@ -24,6 +24,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import requests
 
@@ -42,8 +43,8 @@ def _headers() -> dict[str, str]:
     return headers
 
 
-def main() -> int:
-    api, project = os.environ["E2E_API"].rstrip("/"), os.environ["E2E_PROJECT"]
+def _upload_clip(api: str, project: str) -> str:
+    """Init, PUT the single part, complete; return the queued job id."""
     data = CLIP.read_bytes()
     init = requests.post(
         f"{api}/v1/projects/{project}/uploads/init",
@@ -65,41 +66,59 @@ def main() -> int:
         timeout=30,
     )
     done.raise_for_status()
-    job_id = done.json()["job_id"]
+    return str(done.json()["job_id"])
+
+
+def _confirm_speakers(api: str, job_id: str) -> int:
+    """Accept every suggested speaker as a character; return how many were confirmed."""
+    resp = requests.get(f"{api}/v1/jobs/{job_id}/speakers", headers=_headers(), timeout=30)
+    resp.raise_for_status()
+    detected = resp.json().get("speakers", [])
+    characters = [
+        {"id": f"char_{i + 1}", "name": s["suggested_name"], "aliases": []}
+        for i, s in enumerate(detected)
+    ]
+    mappings = [
+        {"speaker_id": s["speaker_id"], "character_id": f"char_{i + 1}"}
+        for i, s in enumerate(detected)
+    ]
+    confirm = requests.post(
+        f"{api}/v1/jobs/{job_id}/confirm-speakers",
+        json={"characters": characters, "mappings": mappings},
+        headers=_headers(),
+        timeout=30,
+    )
+    confirm.raise_for_status()
+    return len(mappings)
+
+
+def _speakers_stage_succeeded(job: dict[str, Any]) -> bool:
+    return any(
+        s["stage"].endswith("identify-speakers") and s["status"] == "succeeded"
+        for s in job["stages"]
+    )
+
+
+def main() -> int:
+    api, project = os.environ["E2E_API"].rstrip("/"), os.environ["E2E_PROJECT"]
+    job_id = _upload_clip(api, project)
     print(f"job {job_id} queued; polling (KEDA starts the workers unattended)")
     deadline = time.monotonic() + TIMEOUT_S
+    confirmed = False
     while time.monotonic() < deadline:
         job = requests.get(f"{api}/v1/jobs/{job_id}", headers=_headers(), timeout=30).json()
         stages = ", ".join(f"{s['stage'].rsplit('.', 1)[-1]}:{s['status']}" for s in job["stages"])
         print(f"  {job['state']}  [{stages}]")
-        if job["state"] == "waiting_for_user":
-            spk_resp = requests.get(
-                f"{api}/v1/jobs/{job_id}/speakers", headers=_headers(), timeout=30
-            )
-            spk_resp.raise_for_status()
-            detected = spk_resp.json().get("speakers", [])
-            characters = [
-                {"id": f"char_{i + 1}", "name": s["suggested_name"], "aliases": []}
-                for i, s in enumerate(detected)
-            ] or [{"id": "char_1", "name": "Speaker 1", "aliases": []}]
-            mappings = [
-                {"speaker_id": s["speaker_id"], "character_id": f"char_{i + 1}"}
-                for i, s in enumerate(detected)
-            ]
-            confirm = requests.post(
-                f"{api}/v1/jobs/{job_id}/confirm-speakers",
-                json={"characters": characters, "mappings": mappings},
-                headers=_headers(),
-                timeout=30,
-            )
-            confirm.raise_for_status()
-            print(f"  confirmed {len(mappings)} speaker(s)")
-            continue
-        if job["state"] == "succeeded":
-            return 0
-        if job["state"] in {"failed", "cancelled"}:
+        if job["state"] == "waiting_for_user" and not confirmed:
+            print(f"  confirmed {_confirm_speakers(api, job_id)} speaker(s)")
+            confirmed = True
+        elif job["state"] == "succeeded":
+            # A green run must prove Stage 5 ran and was confirmed, not just that a job finished.
+            return 0 if confirmed and _speakers_stage_succeeded(job) else 1
+        elif job["state"] in {"failed", "cancelled"}:
             return 1
-        time.sleep(POLL_S)
+        else:
+            time.sleep(POLL_S)
     print("timed out")
     return 2
 

@@ -17,6 +17,22 @@ from packages.core.domain import (
 logger = logging.getLogger(__name__)
 
 
+def _parse_stage_message(content: str) -> StageMessage | None:
+    """Decode a queue body into a StageMessage; None when it is malformed."""
+    try:
+        data = json.loads(content)
+        return StageMessage(
+            job_id=str(data["job_id"]),
+            workspace_id=str(data["workspace_id"]),
+            project_id=str(data["project_id"]),
+            stage=StageName(data["stage"]),
+            idempotency_key=str(data["idempotency_key"]),
+            payload=dict(data.get("payload", {})),
+        )
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+        return None
+
+
 class AzureStorageQueueWorkflowAdapter:
     """WorkflowPort and QueueConsumerPort adapter backed by Azure Storage Queues."""
 
@@ -62,17 +78,8 @@ class AzureStorageQueueWorkflowAdapter:
         )
         results: list[QueuedStageMessage] = []
         for raw in raw_messages:
-            try:
-                data = json.loads(raw.content)
-                message = StageMessage(
-                    job_id=str(data["job_id"]),
-                    workspace_id=str(data["workspace_id"]),
-                    project_id=str(data["project_id"]),
-                    stage=StageName(data["stage"]),
-                    idempotency_key=str(data["idempotency_key"]),
-                    payload=dict(data.get("payload", {})),
-                )
-            except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+            message = _parse_stage_message(raw.content)
+            if message is None:
                 logger.warning(
                     json.dumps(
                         {
@@ -84,14 +91,10 @@ class AzureStorageQueueWorkflowAdapter:
                 )
                 queue_client.delete_message(raw.id, raw.pop_receipt)
                 continue
-            receipt = QueueReceipt(
-                message_id=str(raw.id),
-                pop_receipt=str(raw.pop_receipt),
-            )
             results.append(
                 QueuedStageMessage(
                     message=message,
-                    receipt=receipt,
+                    receipt=QueueReceipt(message_id=str(raw.id), pop_receipt=str(raw.pop_receipt)),
                     dequeue_count=int(getattr(raw, "dequeue_count", 1) or 1),
                 )
             )

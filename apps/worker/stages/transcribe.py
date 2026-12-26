@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import dataclasses
-import hashlib
-import json
 import tempfile
 from pathlib import Path
 
-from packages.core.domain import StageMessage, TranscriptDocument, is_tenant_working_key
+from apps.worker.stages.common import payload_str, sha256_digest, upload_json_document
+from packages.core.domain import (
+    StageMessage,
+    TranscriptDocument,
+    TranscriptResult,
+    is_tenant_working_key,
+)
 from packages.core.errors import PermanentStageError
 from packages.core.ports import StoragePort, TranscriptionPort
 
@@ -26,15 +30,37 @@ class TranscriptionStageResult:
     duration_ms: int
 
 
-def _compute_cache_key(audio_path: Path, model_name: str, language: str | None) -> str:
-    """Compute a deterministic SHA-256 cache key for audio bytes and ASR settings."""
-    hasher = hashlib.sha256()
-    with audio_path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            hasher.update(chunk)
-    hasher.update(model_name.encode("utf-8"))
-    hasher.update((language or "auto").encode("utf-8"))
-    return hasher.hexdigest()
+def _require_audio_key(message: StageMessage) -> str:
+    audio_track_key = payload_str(message, "audio_track_key")
+    if not is_tenant_working_key(
+        message.workspace_id, message.project_id, message.job_id, audio_track_key
+    ):
+        raise PermanentStageError("Invalid or unauthorized audio_track_key")
+    return audio_track_key
+
+
+def _transcript_key(message: StageMessage) -> str:
+    return (
+        f"{message.workspace_id}/{message.project_id}/transcripts/"
+        f"{message.job_id}/transcript.v1.json"
+    )
+
+
+def _build_document(
+    message: StageMessage, audio_track_key: str, result: TranscriptResult
+) -> TranscriptDocument:
+    return TranscriptDocument(
+        schema_version="1.0",
+        job_id=message.job_id,
+        workspace_id=message.workspace_id,
+        project_id=message.project_id,
+        audio_key=audio_track_key,
+        language=result.language,
+        language_probability=result.language_probability,
+        duration_ms=result.duration_ms,
+        model_name=result.model_name,
+        segments=result.segments,
+    )
 
 
 def run_transcribe_stage(
@@ -47,63 +73,31 @@ def run_transcribe_stage(
     language: str | None = None,
 ) -> TranscriptionStageResult:
     """Transcribe normalized 16 kHz audio and upload transcript.v1.json to story storage."""
-    audio_track_key = str(message.payload.get("audio_track_key", "")).strip()
-    if not is_tenant_working_key(
-        message.workspace_id,
-        message.project_id,
-        message.job_id,
-        audio_track_key,
-    ):
-        raise PermanentStageError("Invalid or unauthorized audio_track_key")
-
-    transcript_key = (
-        f"{message.workspace_id}/{message.project_id}/transcripts/"
-        f"{message.job_id}/transcript.v1.json"
-    )
+    audio_track_key = _require_audio_key(message)
+    transcript_key = _transcript_key(message)
 
     with tempfile.TemporaryDirectory(prefix="cxl_asr_") as tmp_dir:
         tmp_root = Path(tmp_dir)
         audio_path = tmp_root / Path(audio_track_key).name
-        transcript_path = tmp_root / "transcript.v1.json"
-
         storage.download_file(
-            bucket=working_bucket,
-            object_key=audio_track_key,
-            dest_path=audio_path,
+            bucket=working_bucket, object_key=audio_track_key, dest_path=audio_path
         )
         result = transcriber.transcribe(audio_path, language=language or None)
-        cache_key = _compute_cache_key(audio_path, result.model_name, language)
-
-        doc = TranscriptDocument(
-            schema_version="1.0",
-            job_id=message.job_id,
-            workspace_id=message.workspace_id,
-            project_id=message.project_id,
-            audio_key=audio_track_key,
-            language=result.language,
-            language_probability=result.language_probability,
-            duration_ms=result.duration_ms,
-            model_name=result.model_name,
-            segments=result.segments,
-        )
-        transcript_path.write_text(
-            json.dumps(dataclasses.asdict(doc), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        storage.upload_file(
+        cache_key = sha256_digest(audio_path, result.model_name, language or "auto")
+        upload_json_document(
+            storage,
             bucket=story_bucket,
             object_key=transcript_key,
-            src_path=transcript_path,
-            content_type="application/json",
+            document=_build_document(message, audio_track_key, result),
+            work_dir=tmp_root,
         )
 
-    word_count = sum(len(segment.text.split()) for segment in result.segments)
     return TranscriptionStageResult(
         audio_track_key=audio_track_key,
         transcript_key=transcript_key,
         cache_key=cache_key,
         language=result.language,
         segment_count=len(result.segments),
-        word_count=word_count,
+        word_count=sum(len(segment.text.split()) for segment in result.segments),
         duration_ms=result.duration_ms,
     )

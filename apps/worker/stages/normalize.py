@@ -6,6 +6,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from apps.worker.stages.common import payload_str
 from packages.core.domain import StageMessage, is_tenant_source_key, working_prefix
 from packages.core.errors import PermanentStageError
 from packages.core.ports import MediaProcessorPort, StoragePort
@@ -23,6 +24,13 @@ class NormalizationResult:
     audio_bytes: int
 
 
+def _upload_all(
+    storage: StoragePort, bucket: str, items: tuple[tuple[str, Path, str], ...]
+) -> None:
+    for key, path, content_type in items:
+        storage.upload_file(bucket=bucket, object_key=key, src_path=path, content_type=content_type)
+
+
 def run_normalize_stage(
     message: StageMessage,
     *,
@@ -33,7 +41,7 @@ def run_normalize_stage(
     target_fps: int = 30,
 ) -> NormalizationResult:
     """Normalize source video and audio track and upload artifacts to working storage."""
-    source_key = str(message.payload.get("object_key", "")).strip()
+    source_key = payload_str(message, "object_key")
     if not is_tenant_source_key(message.workspace_id, message.project_id, source_key):
         raise PermanentStageError("Invalid or unauthorized object_key")
 
@@ -49,17 +57,10 @@ def run_normalize_stage(
 
         storage.download_file(bucket=source_bucket, object_key=source_key, dest_path=src_path)
         output = media.normalize(src_path, video_out, audio_out, target_fps=target_fps)
-        storage.upload_file(
-            bucket=working_bucket,
-            object_key=working_copy_key,
-            src_path=video_out,
-            content_type="video/mp4",
-        )
-        storage.upload_file(
-            bucket=working_bucket,
-            object_key=audio_track_key,
-            src_path=audio_out,
-            content_type="audio/wav",
+        _upload_all(
+            storage,
+            working_bucket,
+            ((working_copy_key, video_out, "video/mp4"), (audio_track_key, audio_out, "audio/wav")),
         )
 
     return NormalizationResult(

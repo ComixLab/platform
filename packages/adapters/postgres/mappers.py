@@ -1,0 +1,109 @@
+"""ORM row <-> domain entity mapping and stage-row merge rules."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from packages.adapters.postgres.models import (
+    JobModel,
+    ProjectModel,
+    SourceAssetModel,
+    StageRunModel,
+)
+from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
+
+
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
+def to_project(row: ProjectModel) -> Project:
+    return Project(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        title=row.title,
+        description=row.description,
+        rights_attested=row.rights_attested,
+        rights_attestation_version=row.rights_attestation_version,
+        character_notes=row.character_notes,
+        style_notes=row.style_notes,
+        created_at=_utc(row.created_at),
+    )
+
+
+def to_asset(row: SourceAssetModel) -> SourceAsset:
+    return SourceAsset(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        project_id=row.project_id,
+        object_key=row.object_key,
+        content_type=row.content_type,
+        size_bytes=row.size_bytes,
+        sha256=row.sha256,
+        created_at=_utc(row.created_at),
+    )
+
+
+def to_job(row: JobModel) -> Job:
+    return Job(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        project_id=row.project_id,
+        idempotency_key=row.idempotency_key,
+        state=JobState(row.state),
+        stages=[
+            StageRun(
+                stage=StageName(s.stage),
+                status=JobState(s.status),
+                attempt=s.attempt,
+                cache_key=s.cache_key,
+                output_key=s.output_key,
+                error_code=s.error_code,
+            )
+            for s in row.stages
+        ],
+        created_at=_utc(row.created_at),
+    )
+
+
+def new_stage_models(job: Job) -> list[StageRunModel]:
+    """Build ordered stage rows for a brand-new job."""
+    return [
+        StageRunModel(
+            position=idx,
+            stage=stage.stage.value,
+            status=stage.status.value,
+            attempt=stage.attempt,
+            cache_key=stage.cache_key,
+            output_key=stage.output_key,
+            error_code=stage.error_code,
+        )
+        for idx, stage in enumerate(job.stages)
+    ]
+
+
+def sync_stages(row: JobModel, job: Job) -> None:
+    """Merge stage rows by stage name; never drop rows and never regress progress.
+
+    A stale writer holding an older Job copy must not delete or downgrade stages
+    another worker already checkpointed. Rows update in place (no PK churn).
+    """
+    by_stage = {s.stage: s for s in row.stages}
+    next_position = max((s.position for s in row.stages), default=-1) + 1
+    for stage in job.stages:
+        model = by_stage.get(stage.stage.value)
+        if model is None:
+            model = StageRunModel(position=next_position)
+            next_position += 1
+            row.stages.append(model)
+            by_stage[stage.stage.value] = model
+        elif model.status == JobState.SUCCEEDED.value or (
+            model.status == JobState.WAITING_FOR_USER.value and stage.status != JobState.SUCCEEDED
+        ):
+            continue
+        model.stage = stage.stage.value
+        model.status = stage.status.value
+        model.attempt = max(model.attempt or 0, stage.attempt)
+        model.cache_key = stage.cache_key
+        model.output_key = stage.output_key
+        model.error_code = stage.error_code

@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from apps.worker.config import WorkerSettings
-from apps.worker.main import drain_media_queues
+from apps.worker.drain import drain_media_queues
+from apps.worker.handlers import StageSettings
 from apps.worker.runner import TERMINAL_STAGE, StageRunner
 from packages.adapters.in_memory import (
     InMemoryJobRepository,
@@ -130,8 +131,7 @@ def test_validate_stage_happy_path() -> None:
         workflow=workflow,
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     runner.handle(_make_message(StageName.VALIDATE))
 
@@ -161,8 +161,7 @@ def test_validate_stage_rejects_duration_over_30_minutes() -> None:
         workflow=workflow,
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     with pytest.raises(PermanentStageError, match="Duration"):
         runner.handle(_make_message(StageName.VALIDATE))
@@ -190,8 +189,7 @@ def test_validate_stage_rejects_missing_or_disallowed_codec(bad_codec: str | Non
         workflow=workflow,
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     with pytest.raises(PermanentStageError, match="codec"):
         runner.handle(_make_message(StageName.VALIDATE))
@@ -218,8 +216,7 @@ def test_validate_stage_rejects_cross_tenant_object_key() -> None:
         workflow=workflow,
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     with pytest.raises(PermanentStageError, match="unauthorized object_key"):
         runner.handle(_make_message(StageName.VALIDATE, object_key=spoofed_key))
@@ -246,8 +243,7 @@ def test_normalize_stage_uploads_working_artifacts_and_marks_job_succeeded() -> 
         workflow=workflow,
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     runner.handle(_make_message(StageName.NORMALIZE))
 
@@ -289,8 +285,7 @@ def test_stage_runner_idempotency_skips_succeeded_validate_stage() -> None:
         workflow=workflow,
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     runner.handle(_make_message(StageName.VALIDATE))
 
@@ -313,8 +308,7 @@ def test_drain_media_queues_runs_validate_then_normalize_and_deletes_messages() 
         workflow=workflow,
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     processed = drain_media_queues(runner=runner, consumer=workflow, max_messages=10)
 
@@ -447,8 +441,7 @@ def test_drain_media_queues_deletes_after_max_dequeue_count() -> None:
         workflow=workflow,
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     consumer = _FakeConsumer(dequeue_count=3)
     processed = drain_media_queues(
@@ -508,8 +501,7 @@ def _runner_with(media: _FakeMediaProcessor) -> tuple[StageRunner, InMemoryJobRe
         workflow=InMemoryWorkflowAdapter(),
         storage=storage,
         media=media,
-        source_bucket=SOURCE_BUCKET,
-        working_bucket=WORKING_BUCKET,
+        settings=StageSettings(source_bucket=SOURCE_BUCKET, working_bucket=WORKING_BUCKET),
     )
     return runner, jobs
 

@@ -102,49 +102,36 @@ def parse_ffprobe_json(raw_json: str) -> MediaProbe:
     )
 
 
+# Landscape is bounded to 1920x1080 and portrait to 1080x1920 so vertical video is not shrunk
+# into a landscape box; the second scale forces even dimensions for yuv420p.
+_NORMALIZE_VIDEO_FILTER = (
+    "scale=w='if(gte(iw,ih),min(1920,iw),min(1080,iw))':"
+    "h='if(gte(iw,ih),min(1080,ih),min(1920,ih))':"
+    "force_original_aspect_ratio=decrease,"
+    "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+)
+_X264_ARGS = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
+
+
 def build_normalize_video_cmd(
     src_path: Path,
     video_out: Path,
     *,
     target_fps: int = 30,
 ) -> list[str]:
-    """Build the ffmpeg command to normalize video to CFR H.264 yuv420p.
-
-    Landscape is bounded to 1920x1080 and portrait to 1080x1920, so vertical
-    video is not shrunk into a landscape box.
-    """
-    vf = (
-        "scale=w='if(gte(iw,ih),min(1920,iw),min(1080,iw))':"
-        "h='if(gte(iw,ih),min(1080,ih),min(1920,ih))':"
-        "force_original_aspect_ratio=decrease,"
-        "scale=trunc(iw/2)*2:trunc(ih/2)*2"
-    )
+    """Build the ffmpeg command to normalize video to CFR H.264 yuv420p (no audio, no metadata)."""
     return [
         "ffmpeg",
         "-y",
-        "-protocol_whitelist",
-        "file,pipe",
-        "-i",
-        str(src_path),
-        "-map_metadata",
-        "-1",
+        *("-protocol_whitelist", "file,pipe"),
+        *("-i", str(src_path)),
+        *("-map_metadata", "-1"),
         "-an",
-        "-vf",
-        vf,
-        "-r",
-        str(target_fps),
-        "-fps_mode",
-        "cfr",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "23",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
+        *("-vf", _NORMALIZE_VIDEO_FILTER),
+        *("-r", str(target_fps)),
+        *("-fps_mode", "cfr"),
+        *_X264_ARGS,
+        *("-movflags", "+faststart"),
         str(video_out),
     ]
 

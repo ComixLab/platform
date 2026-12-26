@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from packages.core.domain import Job, JobState
+from packages.core.domain import Job, JobState, Project
 
 
 class CreateProjectRequest(BaseModel):
@@ -131,6 +131,19 @@ class ConfirmSpeakersRequest(BaseModel):
 
     characters: list[ConfirmCharacterDTO] = Field(default_factory=list)
     mappings: list[SpeakerMappingDTO] = Field(default_factory=list)
+
+
+def to_project_response(project: Project) -> ProjectResponse:
+    """Map domain Project entity to HTTP ProjectResponse DTO."""
+    return ProjectResponse(
+        id=project.id,
+        workspace_id=project.workspace_id,
+        title=project.title,
+        description=project.description,
+        rights_attested=project.rights_attested,
+        rights_attestation_version=project.rights_attestation_version,
+        created_at=project.created_at,
+    )
 
 
 def to_job_response(job: Job) -> JobResponse:

@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from apps.worker.stages.common import payload_str, sha256_digest
 from packages.core.domain import MediaProbe, StageMessage, is_tenant_source_key
 from packages.core.errors import MediaInputError, PermanentStageError
 from packages.core.ports import MediaProcessorPort, StoragePort
 
 ALLOWED_FORMATS = frozenset({"mov", "mp4", "matroska", "webm"})
 ALLOWED_VIDEO_CODECS = frozenset({"h264", "hevc", "vp9", "av1"})
-_HASH_CHUNK_BYTES = 1_048_576
 
 
 @dataclass(frozen=True)
@@ -29,15 +28,6 @@ class ValidationResult:
     duration_ms: int
     has_audio: bool
     is_valid: bool
-
-
-def _sha256_file(path: Path) -> str:
-    """Compute a streamed SHA-256 hex digest for a local file."""
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(_HASH_CHUNK_BYTES):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _validate_probe(
@@ -70,6 +60,14 @@ def _validate_probe(
     return video_codec
 
 
+def _probe_or_fail(media: MediaProcessorPort, src_path: Path) -> MediaProbe:
+    try:
+        return media.probe(src_path)
+    except MediaInputError as exc:
+        # ffprobe rejected the file itself: retrying cannot help.
+        raise PermanentStageError("Source media is unreadable or corrupt") from exc
+
+
 def run_validate_stage(
     message: StageMessage,
     *,
@@ -81,19 +79,15 @@ def run_validate_stage(
     max_dimension: int = 4096,
 ) -> ValidationResult:
     """Download, hash, probe, and validate source media against guardrails."""
-    object_key = str(message.payload.get("object_key", "")).strip()
+    object_key = payload_str(message, "object_key")
     if not is_tenant_source_key(message.workspace_id, message.project_id, object_key):
         raise PermanentStageError("Invalid or unauthorized object_key")
 
     with tempfile.TemporaryDirectory(prefix="cxl_val_") as tmp_dir:
         src_path = Path(tmp_dir) / Path(object_key).name
         storage.download_file(bucket=source_bucket, object_key=object_key, dest_path=src_path)
-        cache_key = _sha256_file(src_path)
-        try:
-            probe = media.probe(src_path)
-        except MediaInputError as exc:
-            # ffprobe rejected the file itself: retrying cannot help.
-            raise PermanentStageError("Source media is unreadable or corrupt") from exc
+        cache_key = sha256_digest(src_path)
+        probe = _probe_or_fail(media, src_path)
 
     video_codec = _validate_probe(
         probe,
