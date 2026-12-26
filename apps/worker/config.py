@@ -43,6 +43,9 @@ class WorkerSettings(BaseSettings):
     asr_compute_type: str = "int8"
     asr_language: str = ""
     asr_timeout_s: int = 900
+    diarizer_backend: Literal["stub", "single_speaker", "pause_heuristic"] = "pause_heuristic"
+    diarizer_pause_threshold_ms: int = 1200
+    diarizer_max_speakers: int = 2
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
