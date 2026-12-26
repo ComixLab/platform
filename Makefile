@@ -13,6 +13,7 @@ codegen:
 
 check:
 	uv run ruff check .
+	uv run python scripts/check_code_size.py
 	uv run mypy --strict apps packages
 	uv run lint-imports
 	pnpm -r --if-present lint

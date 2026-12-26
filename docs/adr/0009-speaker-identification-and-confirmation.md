@@ -11,7 +11,7 @@ Per the confirmed owner decision (2026-12-26), manual speaker labels are accepte
 
 ## Decision
 
-1. **Hexagonal Port (`SpeakerDiarizationPort`):** Defined in `packages/core/ports.py` with immutable domain records (`SpeakerTurn`, `SpeakerCluster`, `SpeakerDiarizationResult`, `ConfirmedCharacter`, `SpeakerMapping`, `SpeakerDocument`) in `packages/core/domain.py`.
+1. **Hexagonal Port (`SpeakerDiarizationPort`):** Defined in `packages/core/ports.py` with immutable domain records (`SpeakerTurn`, `SpeakerCluster`, `SpeakerDiarizationResult`, `ConfirmedCharacter`, `SpeakerMapping`, `SpeakerDocument`) in `packages/core/domain/speakers.py` (re-exported from `packages.core.domain`).
 2. **Strategy Pattern (`packages/adapters/speaker_diarization/`):**
    - `pause_heuristic` (`PauseTurnDiarizer`, default): zero-ML heuristic grouping transcript segments into speaker clusters using configurable pause gaps (`COMIXLAB_DIARIZER_PAUSE_THRESHOLD_MS=1200`) combined with Stage 4 shot-boundary changes, picking a representative preview frame (`sample_frame_id`) per cluster, and extracting suggested names from `Project.character_notes` (including Devanagari/Unicode names).
    - `single_speaker` (`SingleSpeakerDiarizer`): deterministic single-speaker baseline with zero false splits for solo vlogs/narrators.

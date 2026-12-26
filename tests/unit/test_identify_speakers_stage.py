@@ -12,8 +12,9 @@ from fastapi.testclient import TestClient
 from apps.api.config import Settings
 from apps.api.dependencies import build_container
 from apps.api.main import create_app
-from apps.worker.main import _stages_for_pool
+from apps.worker.handlers import StageSettings
 from apps.worker.runner import StageRunner
+from apps.worker.wiring import stages_for_pool
 from packages.adapters.in_memory import (
     InMemoryJobRepository,
     InMemoryProjectRepository,
@@ -353,7 +354,7 @@ def test_identify_speakers_stage_transitions_job_to_waiting_for_user(tmp_path: P
         storage=storage,
         media=_DummyMediaProcessor(),
         diarizer=PauseTurnDiarizer(),
-        story_bucket=STORY_BUCKET,
+        settings=StageSettings(story_bucket=STORY_BUCKET),
     )
     msg = StageMessage(
         job_id="job_1",
@@ -402,7 +403,7 @@ def test_identify_speakers_rejects_cross_tenant_keys() -> None:
         storage=storage,
         media=_DummyMediaProcessor(),
         diarizer=StubSpeakerDiarizer(),
-        story_bucket=STORY_BUCKET,
+        settings=StageSettings(story_bucket=STORY_BUCKET),
     )
     with pytest.raises(PermanentStageError, match="transcript_key"):
         runner.handle(
@@ -435,7 +436,7 @@ def test_api_get_and_confirm_speakers_end_to_end(tmp_path: Path) -> None:
         storage=container.storage,
         media=_DummyMediaProcessor(),
         diarizer=PauseTurnDiarizer(),
-        story_bucket=STORY_BUCKET,
+        settings=StageSettings(story_bucket=STORY_BUCKET),
     )
     runner.handle(
         StageMessage(
@@ -551,9 +552,9 @@ def test_api_get_and_confirm_speakers_end_to_end(tmp_path: Path) -> None:
 
 
 def test_ai_pool_includes_identify_speakers() -> None:
-    assert StageName.IDENTIFY_SPEAKERS in _stages_for_pool("ai")
-    assert StageName.IDENTIFY_SPEAKERS in _stages_for_pool("all")
-    assert StageName.IDENTIFY_SPEAKERS not in _stages_for_pool("media")
+    assert StageName.IDENTIFY_SPEAKERS in stages_for_pool("ai")
+    assert StageName.IDENTIFY_SPEAKERS in stages_for_pool("all")
+    assert StageName.IDENTIFY_SPEAKERS not in stages_for_pool("media")
 
 
 def test_parse_suggested_names_preserves_devanagari_and_accented_unicode() -> None:

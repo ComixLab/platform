@@ -12,8 +12,9 @@ import pytest
 from pydantic import ValidationError
 
 from apps.worker.config import WorkerSettings
-from apps.worker.main import _stages_for_pool
+from apps.worker.handlers import StageSettings
 from apps.worker.runner import StageRunner
+from apps.worker.wiring import stages_for_pool
 from packages.adapters.in_memory import (
     InMemoryJobRepository,
     InMemoryStorageAdapter,
@@ -25,10 +26,12 @@ from packages.adapters.opencv_analysis.adapter import (
     OpenCVMediaAnalyzer,
     StubMediaAnalyzer,
     YuNetFaceDetector,
-    _prune_spool_files,
-    _SampledFrame,
-    _select_best_samples,
     build_face_detector,
+)
+from packages.adapters.opencv_analysis.sampling import (
+    SampledFrame,
+    prune_spool_files,
+    select_best_samples,
 )
 from packages.core.domain import (
     Job,
@@ -227,8 +230,7 @@ def _make_runner(
         storage=storage,
         media=_UnusedMediaProcessor(),
         analyzer=analyzer,
-        working_bucket=WORKING_BUCKET,
-        story_bucket=STORY_BUCKET,
+        settings=StageSettings(working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET),
     )
 
 
@@ -353,7 +355,7 @@ def test_stages_for_pool_routing(
     pool: Literal["media", "ai", "all"],
     expected: tuple[StageName, ...],
 ) -> None:
-    assert _stages_for_pool(pool) == expected
+    assert stages_for_pool(pool) == expected
 
 
 def test_worker_settings_rejects_too_small_visibility_timeout_for_analyze() -> None:
@@ -369,14 +371,14 @@ def test_worker_settings_rejects_too_small_visibility_timeout_for_analyze() -> N
 
 def test_select_best_samples_splits_shots_and_caps_max_frames() -> None:
     samples = [
-        _SampledFrame(0, 640, 480, 10.0, 0.0, spool_path=Path("s_0.jpg")),
-        _SampledFrame(500, 640, 480, 50.0, 0.1, spool_path=Path("s_1.jpg")),
-        _SampledFrame(1200, 640, 480, 20.0, 0.8, spool_path=Path("s_2.jpg")),
-        _SampledFrame(1700, 640, 480, 80.0, 0.1, spool_path=Path("s_3.jpg")),
-        _SampledFrame(2500, 640, 480, 90.0, 0.9, spool_path=Path("s_4.jpg")),
+        SampledFrame(0, 640, 480, 10.0, 0.0, spool_path=Path("s_0.jpg")),
+        SampledFrame(500, 640, 480, 50.0, 0.1, spool_path=Path("s_1.jpg")),
+        SampledFrame(1200, 640, 480, 20.0, 0.8, spool_path=Path("s_2.jpg")),
+        SampledFrame(1700, 640, 480, 80.0, 0.1, spool_path=Path("s_3.jpg")),
+        SampledFrame(2500, 640, 480, 90.0, 0.9, spool_path=Path("s_4.jpg")),
     ]
 
-    grouped = _select_best_samples(
+    grouped = select_best_samples(
         samples,
         scene_threshold=0.5,
         min_shot_ms=1000,
@@ -543,11 +545,11 @@ def test_prune_spool_files_preserves_each_shot_before_evicting_last_frame(tmp_pa
         path.write_bytes(b"jpg")
 
     samples = [
-        _SampledFrame(0, 16, 16, 100.0, 0.0, shot_a_sharp),
-        _SampledFrame(500, 16, 16, 90.0, 0.0, shot_a_soft),
-        _SampledFrame(1500, 16, 16, 10.0, 0.9, shot_b_only),
+        SampledFrame(0, 16, 16, 100.0, 0.0, shot_a_sharp),
+        SampledFrame(500, 16, 16, 90.0, 0.0, shot_a_soft),
+        SampledFrame(1500, 16, 16, 10.0, 0.9, shot_b_only),
     ]
-    _prune_spool_files(samples, max_frames=2, scene_threshold=0.35, min_shot_ms=1000)
+    prune_spool_files(samples, max_frames=2, scene_threshold=0.35, min_shot_ms=1000)
 
     assert samples[0].spool_path == shot_a_sharp
     assert samples[1].spool_path is None

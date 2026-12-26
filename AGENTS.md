@@ -27,8 +27,9 @@ Every AI coding agent and human contributor MUST read and follow this file befor
 2. **DRY & Reusability:**
    - Never duplicate business rules, validation logic, error mapping, or UI primitives across apps or modules. Extract shared pure logic into `packages/core`, `packages/schemas`, or shared utilities.
 3. **File & Function Length Limits:**
-   - Keep functions focused and concise (target <= 40 lines; cyclomatic complexity <= 10, enforced by Ruff `C901`).
-   - Keep files cohesive (target <= 300 lines); split large files by domain responsibility before they grow unwieldy.
+   - Functions are **<= 40 lines** and cyclomatic complexity **<= 10** (Ruff `C901`).
+   - Production files are **<= 300 lines**. Both size limits are hard limits enforced by `scripts/check_code_size.py` in `make check` and CI (tests, generated code and Alembic revisions are exempt). Split by responsibility *before* a file or function crosses the limit; never pad, minify or move lines to dodge the check.
+   - **Open/closed:** adding a stage, endpoint, backend or detector should add a module or register a handler, not edit many existing files. Prefer dispatch tables/Strategy over if-chains on stage or type.
 4. **Docstrings & Comments:**
    - Public modules, Ports, classes, and non-trivial functions must have concise docstrings stating contracts and invariants.
    - Inline comments explain *why* (non-obvious trade-offs, security invariants, edge cases), never restate *what* the code already says.
@@ -48,5 +49,5 @@ Every AI coding agent and human contributor MUST read and follow this file befor
 - **ADRs Required:** Before adding a new dependency, changing a port interface, or altering pipeline stages, create an ADR in `docs/adr/NNNN-title.md`.
 - **License Check:** Before adding any AI model, font, or system binary, verify commercial compatibility and add an entry to `docs/LICENSES.md`.
 - **Tests Required:** Every new module or adapter feature must include unit tests and adapter contract tests.
-- **Pre-PR Verification:** Run `make check` (lint + complexity + typecheck + `import-linter` + unit tests + schema drift check) and ensure 100% pass before opening a PR.
+- **Pre-PR Verification:** Run `make check` (lint + complexity + size limits + typecheck + `import-linter` + unit tests + schema drift check) and ensure 100% pass before opening a PR.
 - **Commits:** Conventional Commits (`feat(media): ...`, `fix(editor): ...`, `refactor(core): ...`, `adr: ...`, `chore(ci): ...`, `docs: ...`).

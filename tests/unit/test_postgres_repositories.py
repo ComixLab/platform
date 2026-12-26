@@ -16,8 +16,8 @@ from packages.adapters.postgres import (
     create_db_engine,
 )
 from packages.adapters.postgres.models import StageRunModel
-from packages.adapters.postgres.repositories import PersistenceError
 from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
+from packages.core.errors import PersistenceError
 
 
 def _make_repos(tmp_path: Path) -> tuple[PostgresProjectRepository, PostgresJobRepository]:

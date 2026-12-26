@@ -6,6 +6,7 @@ from pathlib import Path
 
 from apps.api.config import Settings
 from apps.api.dependencies import build_container
+from apps.worker.handlers import StageSettings
 from apps.worker.runner import StageRunner
 from packages.adapters.faster_whisper.adapter import StubTranscriptionAdapter
 from packages.adapters.in_memory import InMemoryWorkflowAdapter
@@ -137,12 +138,14 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
         workflow=container.workflow,
         storage=container.storage,
         media=_FakeMediaProcessor(),
-        source_bucket=container.settings.media_source_bucket,
-        working_bucket=container.settings.media_source_bucket,
+        settings=StageSettings(
+            source_bucket=container.settings.media_source_bucket,
+            working_bucket=container.settings.media_source_bucket,
+            story_bucket="cxl-story-documents-dev",
+        ),
         transcriber=StubTranscriptionAdapter(),
         analyzer=StubMediaAnalyzer(),
         diarizer=StubSpeakerDiarizer(),
-        story_bucket="cxl-story-documents-dev",
     )
     while container.workflow.enqueued:
         runner.handle(container.workflow.enqueued.pop(0))

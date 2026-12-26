@@ -35,10 +35,7 @@ def _verify_cf_access_jwt(token: str, *, team_domain: str, audience: str) -> dic
     import jwt
 
     normalized_domain = (
-        team_domain.strip()
-        .removeprefix("https://")
-        .removeprefix("http://")
-        .rstrip("/")
+        team_domain.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
     )
     issuer = f"https://{normalized_domain}"
     jwks_url = f"{issuer}/cdn-cgi/access/certs"

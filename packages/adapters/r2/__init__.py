@@ -34,6 +34,22 @@ class CloudflareR2StorageAdapter:
             region_name=region_name,
         )
 
+    def _presign_part(
+        self, bucket: str, object_key: str, upload_id: str, part_number: int, expires_in: int
+    ) -> str:
+        return str(
+            self._s3.generate_presigned_url(
+                ClientMethod="upload_part",
+                Params={
+                    "Bucket": bucket,
+                    "Key": object_key,
+                    "UploadId": upload_id,
+                    "PartNumber": part_number,
+                },
+                ExpiresIn=expires_in,
+            )
+        )
+
     def init_multipart_upload(
         self,
         *,
@@ -54,18 +70,7 @@ class CloudflareR2StorageAdapter:
         parts = [
             PresignedPart(
                 part_number=index,
-                upload_url=str(
-                    self._s3.generate_presigned_url(
-                        ClientMethod="upload_part",
-                        Params={
-                            "Bucket": bucket,
-                            "Key": object_key,
-                            "UploadId": upload_id,
-                            "PartNumber": index,
-                        },
-                        ExpiresIn=expires_in,
-                    )
-                ),
+                upload_url=self._presign_part(bucket, object_key, upload_id, index, expires_in),
             )
             for index in range(1, part_count + 1)
         ]

@@ -35,7 +35,7 @@ We implement Media Worker Stages 1 (`VALIDATE`) and 2 (`NORMALIZE`) using the fo
    - If the process crashes or the queue write fails before checkpointing, the retry safely re-runs and avoids leaving the pipeline permanently stuck in a `SUCCEEDED` state with no downstream message enqueued.
 
 6. **Drain-and-Exit Container Apps Jobs Loop with Permanent Error Deletion:**
-   - `apps/worker/main.py` runs a bounded drain-and-exit loop suited for Azure Container Apps Jobs.
+   - `apps/worker/main.py` (loop in `apps/worker/drain.py`, wiring in `apps/worker/wiring.py`) runs a bounded drain-and-exit loop suited for Azure Container Apps Jobs.
    - Permanent validation failures raising `PermanentStageError` are logged and immediately deleted from the queue rather than left to exhaust retry counts or poison-queue budgets, while transient/unexpected errors remain retriable.
 
 ## Consequences

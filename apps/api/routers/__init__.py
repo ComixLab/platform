@@ -1,0 +1,15 @@
+"""HTTP route modules; each exposes one APIRouter included by ``apps.api.main``."""
+
+from apps.api.routers.health import health_router
+from apps.api.routers.jobs import jobs_router
+from apps.api.routers.projects import projects_router
+from apps.api.routers.speakers import speakers_router
+from apps.api.routers.uploads import uploads_router
+
+__all__ = [
+    "health_router",
+    "jobs_router",
+    "projects_router",
+    "speakers_router",
+    "uploads_router",
+]

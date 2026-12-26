@@ -7,7 +7,7 @@ Licensed under the [Apache License 2.0](./LICENSE).
 ## Engineering Constitution & Standards
 Every human contributor and AI coding agent **must** read [`AGENTS.md`](./AGENTS.md) before modifying code:
 - **Hexagonal Architecture:** `packages/core` and `packages/modules/*` have zero vendor SDK imports (enforced by `import-linter`).
-- **SOLID, DRY & Clean Code:** Focused modules (`<= 300` lines), concise functions (`<= 40` lines, Ruff McCabe `C901 <= 10`), and *why*-focused docstrings/comments.
+- **SOLID, DRY & Clean Code:** Focused modules (`<= 300` lines), concise functions (`<= 40` lines, Ruff McCabe `C901 <= 10`), enforced by `scripts/check_code_size.py` in `make check` and CI, plus *why*-focused docstrings/comments.
 - **Contract-First Schemas:** Edit `packages/schemas/*` first and run `make codegen` (CI blocks schema drift).
 - **Zero-Drift Docs:** Every PR that changes architecture, commands, APIs, config, or folder structure must update all affected `README.md` and `docs/` files in the same PR.
 
@@ -32,10 +32,10 @@ platform/
 │       ├── gemini-config-sync.yml   # Fails if .gemini/styleguide.md drifts from GEMINI.md
 │       └── image-publish.yml        # linux/amd64 container image builds -> ghcr.io/comixlab/*
 ├── apps/
-│   ├── api/                         # Thin FastAPI controllers, DTOs, DI container, CF Access guard, Dockerfile
-│   └── worker/                      # Idempotent StageRunner, validate/normalize stages, CLI entrypoint, Dockerfile
+│   ├── api/                         # routers/ (one module per resource), DTOs, DI container, speaker_review/job_starter use-cases, CF Access guard, Dockerfile
+│   └── worker/                      # runner (state machine), handlers (per-stage), handoff (enqueue next), stages/, drain loop, wiring (composition root), main, Dockerfile
 ├── packages/
-│   ├── core/                        # Pure domain entities & typed Ports (zero vendor SDKs)
+│   ├── core/                        # domain/ (entities by concern, re-exported flat) & typed Ports (zero vendor SDKs)
 │   ├── modules/                     # Isolated domain modules
 │   ├── adapters/                    # in_memory, r2 (boto3), azure_queue adapters, auth/ (ClerkAuthAdapter, DevHeaderAuthAdapter), media/ (FFmpegMediaAdapter for Stages 1-2)
 │   └── schemas/                     # StoryDocument v1.0 JSON Schema + OpenAPI 3.1 contract
@@ -61,7 +61,7 @@ make infra-up
 # Validate schemas and refresh generated markers
 make codegen
 
-# Run lint, complexity, typecheck, architecture boundary checks, and schema drift check
+# Run lint, complexity, file/function size limits, typecheck, architecture boundary checks, and schema drift check
 make check
 
 # Run Python and TypeScript test suites

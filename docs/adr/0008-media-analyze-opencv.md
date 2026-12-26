@@ -11,9 +11,9 @@ When comparing candidate ML/CV models (such as YuNet vs. Haar cascades for face 
 
 ## Decision
 
-1. **Hexagonal Port (`MediaAnalysisPort`):** Defined in `packages/core/ports.py` with immutable domain records (`FaceBox`, `ShotBoundary`, `ExtractedFrame`, `CandidateFrame`, `MediaAnalysisResult`, `MediaAnalysisDocument`) in `packages/core/domain.py`.
+1. **Hexagonal Port (`MediaAnalysisPort`):** Defined in `packages/core/ports.py` with immutable domain records (`FaceBox`, `ShotBoundary`, `ExtractedFrame`, `CandidateFrame`, `MediaAnalysisResult`, `MediaAnalysisDocument`) in `packages/core/domain/analysis.py` (re-exported from `packages.core.domain`).
 2. **Strategy Pattern + Eval-Then-Prune Policy:**
-   - Candidate models that share the same lightweight runtime dependency are implemented as swappable strategies behind a typed `Protocol` (here `FaceDetectorStrategy` in `packages/adapters/opencv_analysis/adapter.py`), selected by environment config (`COMIXLAB_FACE_DETECTOR=yunet|haar|none`, default `yunet`).
+   - Candidate models that share the same lightweight runtime dependency are implemented as swappable strategies behind a typed `Protocol` (here `FaceDetectorStrategy` in `packages/adapters/opencv_analysis/detectors.py`), selected by environment config (`COMIXLAB_FACE_DETECTOR=yunet|haar|none`, default `yunet`).
    - **Guardrail:** Never bundle multiple heavy ML frameworks into the same production Docker image; keep candidate strategies zero-extra-dependency (or in dedicated eval extras), record each candidate's sunset trigger in `docs/STATUS.md`, and remove losing strategies in a follow-up PR once eval benchmarks pick a winner.
 3. **OpenCV + Pinned YuNet / Haar Adapter (`packages/adapters/opencv_analysis/`):**
    - `opencv-python-headless==4.11.0.86` (Apache-2.0) is locked in a dedicated PEP 735 `media` dependency group in `pyproject.toml` / `uv.lock` and installed only in `apps/worker/Dockerfile` (`uv sync --frozen --no-dev --group media --no-install-project`).

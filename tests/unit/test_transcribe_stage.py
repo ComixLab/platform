@@ -13,8 +13,9 @@ import pytest
 from pydantic import ValidationError
 
 from apps.worker.config import WorkerSettings
-from apps.worker.main import _stages_for_pool
+from apps.worker.handlers import StageSettings
 from apps.worker.runner import StageRunner
+from apps.worker.wiring import stages_for_pool
 from packages.adapters.faster_whisper.adapter import map_whisper_segments
 from packages.adapters.in_memory import (
     InMemoryJobRepository,
@@ -206,8 +207,7 @@ def test_transcribe_stage_happy_path_writes_valid_schema(tmp_path: Path) -> None
         storage=storage,
         media=_UnusedMediaProcessor(),
         transcriber=transcriber,
-        working_bucket=WORKING_BUCKET,
-        story_bucket=STORY_BUCKET,
+        settings=StageSettings(working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET),
     )
     runner.handle(_make_message())
 
@@ -260,8 +260,7 @@ def test_transcribe_stage_rejects_cross_tenant_or_cross_job_key(bad_key: str) ->
         storage=storage,
         media=_UnusedMediaProcessor(),
         transcriber=transcriber,
-        working_bucket=WORKING_BUCKET,
-        story_bucket=STORY_BUCKET,
+        settings=StageSettings(working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET),
     )
     with pytest.raises(PermanentStageError, match="audio_track_key"):
         runner.handle(_make_message(audio_track_key=bad_key))
@@ -294,8 +293,7 @@ def test_transcribe_stage_handles_silent_audio_with_valid_schema(tmp_path: Path)
         storage=storage,
         media=_UnusedMediaProcessor(),
         transcriber=transcriber,
-        working_bucket=WORKING_BUCKET,
-        story_bucket=STORY_BUCKET,
+        settings=StageSettings(working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET),
     )
     runner.handle(_make_message())
 
@@ -328,8 +326,7 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
         storage=storage,
         media=_UnusedMediaProcessor(),
         transcriber=transcriber,
-        working_bucket=WORKING_BUCKET,
-        story_bucket=STORY_BUCKET,
+        settings=StageSettings(working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET),
     )
     runner.handle(_make_message())
 
@@ -344,10 +341,10 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
         (
             "all",
             (
-                StageName.VALIDATE, 
-                StageName.NORMALIZE, 
-                StageName.TRANSCRIBE, 
-                StageName.ANALYZE, 
+                StageName.VALIDATE,
+                StageName.NORMALIZE,
+                StageName.TRANSCRIBE,
+                StageName.ANALYZE,
                 StageName.IDENTIFY_SPEAKERS,
             ),
         ),
@@ -357,7 +354,7 @@ def test_stages_for_pool_routing(
     pool: Literal["media", "ai", "all"],
     expected: tuple[StageName, ...],
 ) -> None:
-    assert _stages_for_pool(pool) == expected
+    assert stages_for_pool(pool) == expected
 
 
 def test_worker_settings_rejects_too_small_visibility_timeout_for_asr() -> None:
