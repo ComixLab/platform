@@ -186,7 +186,10 @@ def _make_message(working_copy_key: str = WORKING_COPY_KEY) -> StageMessage:
         project_id=PROJECT_ID,
         stage=StageName.ANALYZE,
         idempotency_key=f"{JOB_ID}:analyze",
-        payload={"working_copy_key": working_copy_key},
+        payload={
+            "working_copy_key": working_copy_key,
+            "transcript_key": "ws_1/prj_1/transcripts/job_1/transcript.v1.json",
+        },
     )
 
 
@@ -236,7 +239,7 @@ def test_analyze_stage_happy_path_writes_valid_schema(tmp_path: Path) -> None:
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
     assert updated is not None
-    assert updated.state == JobState.SUCCEEDED
+    assert updated.state == JobState.RUNNING
     stage = next(s for s in updated.stages if s.stage == StageName.ANALYZE)
     assert stage.status == JobState.SUCCEEDED
     assert stage.output_key == ANALYSIS_KEY
@@ -285,7 +288,7 @@ def test_analyze_stage_handles_zero_shots_with_valid_schema(tmp_path: Path) -> N
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
     assert updated is not None
-    assert updated.state == JobState.SUCCEEDED
+    assert updated.state == JobState.RUNNING
 
 
 def test_analyze_stage_skips_idempotently_and_heals_job_state() -> None:
@@ -304,17 +307,23 @@ def test_analyze_stage_skips_idempotently_and_heals_job_state() -> None:
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
     assert updated is not None
-    assert updated.state == JobState.SUCCEEDED
+    assert updated.state == JobState.RUNNING
 
 
 @pytest.mark.parametrize(
     ("pool", "expected"),
     [
         ("media", (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)),
-        ("ai", (StageName.TRANSCRIBE,)),
+        ("ai", (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS)),
         (
             "all",
-            (StageName.VALIDATE, StageName.NORMALIZE, StageName.TRANSCRIBE, StageName.ANALYZE),
+            (
+                StageName.VALIDATE,
+                StageName.NORMALIZE,
+                StageName.TRANSCRIBE,
+                StageName.ANALYZE,
+                StageName.IDENTIFY_SPEAKERS,
+            ),
         ),
     ],
 )
