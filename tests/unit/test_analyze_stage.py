@@ -25,8 +25,8 @@ from packages.adapters.opencv_analysis.adapter import (
     OpenCVMediaAnalyzer,
     StubMediaAnalyzer,
     YuNetFaceDetector,
-    _SampledFrame,
     _prune_spool_files,
+    _SampledFrame,
     _select_best_samples,
     build_face_detector,
 )
