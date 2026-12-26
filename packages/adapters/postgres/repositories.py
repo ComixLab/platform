@@ -58,7 +58,12 @@ def _sync_stages(row: JobModel, job: Job) -> None:
             next_position += 1
             row.stages.append(model)
             by_stage[stage.stage.value] = model
-        elif model.status == JobState.SUCCEEDED.value and stage.status != JobState.SUCCEEDED:
+        elif model.status == JobState.SUCCEEDED.value:
+            continue
+        elif (
+            model.status == JobState.WAITING_FOR_USER.value
+            and stage.status != JobState.SUCCEEDED
+        ):
             continue
         model.stage = stage.stage.value
         model.status = stage.status.value
@@ -284,8 +289,14 @@ class PostgresJobRepository:
                 if row is None:
                     raise KeyError(f"Job not found: {job.id}")
 
-                # SUCCEEDED and CANCELLED are terminal: a stale worker copy must not revive them.
-                if row.state not in (JobState.CANCELLED.value, JobState.SUCCEEDED.value):
+                # Terminal and WAITING_FOR_USER states must not be regressed by stale snapshots.
+                if row.state not in (
+                    JobState.CANCELLED.value,
+                    JobState.SUCCEEDED.value,
+                ) and not (
+                    row.state == JobState.WAITING_FOR_USER.value
+                    and job.state in (JobState.QUEUED, JobState.RUNNING)
+                ):
                     row.state = job.state.value
                 _sync_stages(row, job)
                 session.commit()
@@ -301,6 +312,7 @@ class PostgresJobRepository:
         stage: StageName,
         new_stage_status: JobState,
         new_job_state: JobState,
+        new_output_key: str | None = None,
     ) -> Job | None:
         try:
             with self._session_factory() as session:
@@ -320,8 +332,11 @@ class PostgresJobRepository:
                 if stage_row is None or stage_row.status != JobState.WAITING_FOR_USER.value:
                     return None
                 stage_row.status = new_stage_status.value
+                if new_output_key is not None:
+                    stage_row.output_key = new_output_key
                 row.state = new_job_state.value
+                result = _to_job(row)
                 session.commit()
-                return _to_job(row)
+                return result
         except SQLAlchemyError as exc:
             raise PersistenceError(str(exc)) from exc
