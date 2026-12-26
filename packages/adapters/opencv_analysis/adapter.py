@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -203,19 +204,15 @@ class _SampledFrame:
     height: int
     sharpness_score: float
     hist_diff: float
-    image: Any
+    spool_path: Path | None
 
 
-def _select_best_samples(
+def _group_shots(
     samples: list[_SampledFrame],
     *,
     scene_threshold: float,
     min_shot_ms: int,
-    max_frames: int,
-) -> list[tuple[str, list[_SampledFrame]]]:
-    """Group sampled frames into shots and select sharpest frames up to max_frames."""
-    if not samples or max_frames <= 0:
-        return []
+) -> list[list[_SampledFrame]]:
     groups: list[list[_SampledFrame]] = [[samples[0]]]
     for sample in samples[1:]:
         current_start = groups[-1][0].timestamp_ms
@@ -225,17 +222,94 @@ def _select_best_samples(
             groups.append([sample])
         else:
             groups[-1].append(sample)
+    return groups
 
-    ranked_by_shot = [
-        (f"shot_{idx:04d}", sorted(group, key=lambda item: item.sharpness_score, reverse=True))
+def _ordered_spooled_samples(group: list[_SampledFrame]) -> list[_SampledFrame]:
+    return sorted(
+        (item for item in group if item.spool_path is not None),
+        key=lambda item: item.sharpness_score,
+        reverse=True,
+    )
+
+
+def _find_prune_candidate(
+    samples: list[_SampledFrame],
+    *,
+    scene_threshold: float,
+    min_shot_ms: int,
+) -> int:
+    groups = _group_shots(
+        samples,
+        scene_threshold=scene_threshold,
+        min_shot_ms=min_shot_ms,
+    )
+    index_by_id = {id(item): idx for idx, item in enumerate(samples)}
+    shot_spooled = [
+        [index_by_id[id(item)] for item in group if item.spool_path is not None]
+        for group in groups
+    ]
+    max_count = max(len(indices) for indices in shot_spooled)
+    candidates: list[int] = []
+    for indices in shot_spooled:
+        if len(indices) == max_count:
+            candidates.extend(indices)
+    return min(candidates, key=lambda idx: samples[idx].sharpness_score)
+
+
+def _prune_spool_files(
+    samples: list[_SampledFrame],
+    max_frames: int,
+    *,
+    scene_threshold: float,
+    min_shot_ms: int,
+) -> None:
+    """Evict lowest-sharpness spooled JPEGs so disk usage stays bounded by max_frames."""
+    limit = max(0, max_frames)
+    while sum(1 for item in samples if item.spool_path is not None) > limit:
+        weakest_idx = _find_prune_candidate(
+            samples,
+            scene_threshold=scene_threshold,
+            min_shot_ms=min_shot_ms,
+        )
+        weakest = samples[weakest_idx]
+        if weakest.spool_path is not None:
+            weakest.spool_path.unlink(missing_ok=True)
+        samples[weakest_idx] = _SampledFrame(
+            timestamp_ms=weakest.timestamp_ms,
+            width=weakest.width,
+            height=weakest.height,
+            sharpness_score=weakest.sharpness_score,
+            hist_diff=weakest.hist_diff,
+            spool_path=None,
+        )
+    
+
+def _select_best_samples(
+    samples: list[_SampledFrame],
+    *,
+    scene_threshold: float,
+    min_shot_ms: int,
+    max_frames: int,
+) -> list[tuple[str, int, int, list[_SampledFrame]]]:
+    """Group sampled frames into shots and select sharpest frames up to max_frames."""
+    if not samples:
+        return []
+    groups = _group_shots(samples, scene_threshold=scene_threshold, min_shot_ms=min_shot_ms)
+    shot_meta = [
+        (
+            f"shot_{idx:04d}",
+            group[0].timestamp_ms,
+            group[-1].timestamp_ms,
+            _ordered_spooled_samples(group),
+        )
         for idx, group in enumerate(groups, start=1)
     ]
-    selected: dict[str, list[_SampledFrame]] = {shot_id: [] for shot_id, _ in ranked_by_shot}
-    remaining = max_frames
+    selected: dict[str, list[_SampledFrame]] = {shot_id: [] for shot_id, _, _, _ in shot_meta}
+    remaining = max(0, max_frames)
     round_idx = 0
     while remaining > 0:
         added_any = False
-        for shot_id, ordered in ranked_by_shot:
+        for shot_id, _, _, ordered in shot_meta:
             if round_idx < len(ordered) and remaining > 0:
                 selected[shot_id].append(ordered[round_idx])
                 remaining -= 1
@@ -245,9 +319,13 @@ def _select_best_samples(
         round_idx += 1
 
     return [
-        (shot_id, sorted(items, key=lambda item: item.timestamp_ms))
-        for shot_id, items in selected.items()
-        if items
+        (
+            shot_id,
+            start_ms,
+            end_ms,
+            sorted(selected[shot_id], key=lambda item: item.timestamp_ms),
+        )
+        for shot_id, start_ms, end_ms, _ in shot_meta
     ]
 
 
@@ -262,6 +340,21 @@ def _import_cv2() -> Any:
     except ImportError as exc:
         raise MediaAnalysisError("opencv-python is not installed") from exc
     return cv2
+
+
+def _spool_frame(
+    cv2: Any,
+    frame: Any,
+    spool_dir: Path | None,
+    sample_index: int,
+) -> Path | None:
+    if spool_dir is None:
+        return None
+    spool_path = spool_dir / f"s_{sample_index:06d}.jpg"
+    ok = cv2.imwrite(str(spool_path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+    if not ok:
+        raise MediaAnalysisError(f"failed to write spooled frame: {spool_path}")
+    return spool_path
 
 
 class OpenCVMediaAnalyzer(MediaAnalysisPort):
@@ -294,11 +387,37 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
         diff = float(cv2.compareHist(prev_hist, hist, cv2.HISTCMP_BHATTACHARYYA))
         return diff, hist
 
+    def _capture_sample(
+        self,
+        cv2: Any,
+        frame: Any,
+        ts_ms: int,
+        prev_hist: Any | None,
+        spool_dir: Path | None,
+        sample_index: int,
+    ) -> tuple[_SampledFrame, Any]:
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        hist_diff, next_hist = self._compute_hist_diff(cv2, gray, prev_hist)
+        height, width = frame.shape[:2]
+        spool_path = _spool_frame(cv2, frame, spool_dir, sample_index)
+        sample = _SampledFrame(
+            timestamp_ms=ts_ms,
+            width=int(width),
+            height=int(height),
+            sharpness_score=sharpness,
+            hist_diff=hist_diff,
+            spool_path=spool_path,
+        )
+        return sample, next_hist
+
     def _sample_video(
         self,
         cv2: Any,
         video_path: Path,
         deadline: float | None,
+        spool_dir: Path | None,
+        max_frames: int,
     ) -> tuple[list[_SampledFrame], int]:
         cap = cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
@@ -318,19 +437,15 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
                     break
                 if idx % step == 0:
                     ts_ms = round((idx / fps) * 1000.0) if fps > 0 else idx * 1000
-                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-                    hist_diff, prev_hist = self._compute_hist_diff(cv2, gray, prev_hist)
-                    height, width = frame.shape[:2]
-                    samples.append(
-                        _SampledFrame(
-                            timestamp_ms=ts_ms,
-                            width=int(width),
-                            height=int(height),
-                            sharpness_score=sharpness,
-                            hist_diff=hist_diff,
-                            image=frame,
-                        )
+                    sample, prev_hist = self._capture_sample(
+                        cv2, frame, ts_ms, prev_hist, spool_dir, len(samples)
+                    )
+                    samples.append(sample)
+                    _prune_spool_files(
+                        samples,
+                        max_frames,
+                        scene_threshold=self._scene_threshold,
+                        min_shot_ms=self._min_shot_ms,
                     )
                     last_ts_ms = ts_ms
                 idx += 1
@@ -343,6 +458,100 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
         finally:
             cap.release()
 
+    def _write_one_frame(
+        self,
+        cv2: Any,
+        frames_dir: Path,
+        shot_id: str,
+        sample: _SampledFrame,
+        frame_counter: int,
+        deadline: float | None,
+    ) -> ExtractedFrame:
+        _check_deadline(deadline)
+        if sample.spool_path is None:
+            raise MediaAnalysisError("selected sample is missing its spooled frame path")
+        image = cv2.imread(str(sample.spool_path))
+        if image is None:
+            raise MediaAnalysisError(f"failed to read spooled frame: {sample.spool_path}")
+        frame_id = f"frame_{frame_counter:04d}"
+        filename = f"{frame_id}.jpg"
+        out_path = frames_dir / filename
+        ok = cv2.imwrite(str(out_path), image, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+        if not ok:
+            raise MediaAnalysisError(f"failed to write extracted frame: {out_path}")
+        faces = self._face_detector.detect(cv2, image, sample.width, sample.height)
+        return ExtractedFrame(
+            frame_id=frame_id,
+            timestamp_ms=sample.timestamp_ms,
+            shot_id=shot_id,
+            local_filename=filename,
+            sharpness_score=sample.sharpness_score,
+            width=sample.width,
+            height=sample.height,
+            faces=faces,
+        )
+
+    def _write_selected_frames(
+        self,
+        cv2: Any,
+        frames_dir: Path,
+        grouped: list[tuple[str, int, int, list[_SampledFrame]]],
+        deadline: float | None,
+    ) -> tuple[list[ShotBoundary], list[ExtractedFrame]]:
+        extracted_frames: list[ExtractedFrame] = []
+        shots: list[ShotBoundary] = []
+        frame_counter = 1
+        for shot_id, start_ms, end_ms, shot_samples in grouped:
+            shot_frame_ids: list[str] = []
+            for sample in shot_samples:
+                frame = self._write_one_frame(
+                    cv2, frames_dir, shot_id, sample, frame_counter, deadline
+                )
+                extracted_frames.append(frame)
+                shot_frame_ids.append(frame.frame_id)
+                frame_counter += 1
+            shots.append(
+                ShotBoundary(
+                    shot_id=shot_id,
+                    start_ms=start_ms,
+                    end_ms=end_ms,
+                    candidate_frame_ids=tuple(shot_frame_ids),
+                )
+            )
+        return shots, extracted_frames
+
+    def _analyze_impl(
+        self,
+        video_path: Path,
+        frames_dir: Path,
+        *,
+        max_frames: int,
+    ) -> MediaAnalysisResult:
+        cv2 = _import_cv2()
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        deadline = time.monotonic() + self._timeout_seconds if self._timeout_seconds > 0 else None
+        with tempfile.TemporaryDirectory(prefix="cxl_spool_") as spool_dir:
+            active_spool = Path(spool_dir) if max_frames > 0 else None
+            samples, duration_ms = self._sample_video(
+                cv2, video_path, deadline, active_spool, max_frames)
+            grouped = _select_best_samples(
+                samples,
+                scene_threshold=self._scene_threshold,
+                min_shot_ms=self._min_shot_ms,
+                max_frames=max_frames,
+            )
+            shots, extracted_frames = self._write_selected_frames(
+                cv2, frames_dir, grouped, deadline
+            )
+        if deadline is not None and time.monotonic() > deadline:
+            raise MediaAnalysisError(_DEADLINE_ERROR_MSG)
+        return MediaAnalysisResult(
+            duration_ms=duration_ms,
+            analyzer_id=self.analyzer_id,
+            shots=tuple(shots),
+            frames=tuple(extracted_frames),
+        )
+
     def analyze(
         self,
         video_path: Path,
@@ -350,56 +559,12 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
         *,
         max_frames: int = 120,
     ) -> MediaAnalysisResult:
-        cv2 = _import_cv2()
-        frames_dir.mkdir(parents=True, exist_ok=True)
-        deadline = time.monotonic() + self._timeout_seconds if self._timeout_seconds > 0 else None
-        samples, duration_ms = self._sample_video(cv2, video_path, deadline)
-        grouped = _select_best_samples(
-            samples,
-            scene_threshold=self._scene_threshold,
-            min_shot_ms=self._min_shot_ms,
-            max_frames=max_frames,
-        )
-        extracted_frames: list[ExtractedFrame] = []
-        shots: list[ShotBoundary] = []
-        frame_counter = 1
-        for shot_id, shot_samples in grouped:
-            shot_frame_ids: list[str] = []
-            for sample in shot_samples:
-                _check_deadline(deadline)
-                frame_id = f"frame_{frame_counter:04d}"
-                filename = f"{frame_id}.jpg"
-                out_path = frames_dir / filename
-                cv2.imwrite(str(out_path), sample.image, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
-                faces = self._face_detector.detect(cv2, sample.image, sample.width, sample.height)
-                extracted_frames.append(
-                    ExtractedFrame(
-                        frame_id=frame_id,
-                        timestamp_ms=sample.timestamp_ms,
-                        shot_id=shot_id,
-                        local_filename=filename,
-                        sharpness_score=sample.sharpness_score,
-                        width=sample.width,
-                        height=sample.height,
-                        faces=faces,
-                    )
-                )
-                shot_frame_ids.append(frame_id)
-                frame_counter += 1
-            shots.append(
-                ShotBoundary(
-                    shot_id=shot_id,
-                    start_ms=shot_samples[0].timestamp_ms,
-                    end_ms=shot_samples[-1].timestamp_ms,
-                    candidate_frame_ids=tuple(shot_frame_ids),
-                )
-            )
-        return MediaAnalysisResult(
-            duration_ms=duration_ms,
-            analyzer_id=self.analyzer_id,
-            shots=tuple(shots),
-            frames=tuple(extracted_frames),
-        )
+        try:
+            return self._analyze_impl(video_path, frames_dir, max_frames=max_frames)
+        except (MediaAnalysisError, PermanentStageError):
+            raise
+        except Exception as exc:
+            raise MediaAnalysisError(f"OpenCV analysis failed: {exc}") from exc
 
 
 class StubMediaAnalyzer(MediaAnalysisPort):
@@ -412,7 +577,14 @@ class StubMediaAnalyzer(MediaAnalysisPort):
         *,
         max_frames: int = 120,
     ) -> MediaAnalysisResult:
-        del video_path, max_frames
+        del video_path
+        if max_frames <= 0:
+            return MediaAnalysisResult(
+                duration_ms=10_000,
+                analyzer_id="stub",
+                shots=(),
+                frames=(),
+            )
         frames_dir.mkdir(parents=True, exist_ok=True)
         filename = "frame_0001.jpg"
         (frames_dir / filename).write_bytes(_MINIMAL_JPEG_BYTES)

@@ -258,9 +258,10 @@ def main() -> None:
         probe_timeout_s=cfg.media_probe_timeout_s,
         normalize_timeout_s=cfg.media_normalize_timeout_s,
     )
-    transcriber = _build_transcriber(cfg)
-    analyzer = _build_analyzer(cfg)
-    diarizer = _build_diarizer(cfg)
+    stages = _stages_for_pool(cfg.worker_pool)
+    transcriber = _build_transcriber(cfg) if StageName.TRANSCRIBE in stages else None
+    analyzer = _build_analyzer(cfg) if StageName.ANALYZE in stages else None
+    diarizer = _build_diarizer(cfg) if StageName.IDENTIFY_SPEAKERS in stages else None
     runner = StageRunner(
         jobs=jobs,
         projects=projects,
@@ -284,7 +285,7 @@ def main() -> None:
     processed = drain_media_queues(
         runner=runner,
         consumer=consumer,
-        stages=_stages_for_pool(cfg.worker_pool),
+        stages=stages,
         max_messages=cfg.worker_max_messages_per_run,
         visibility_timeout=cfg.worker_visibility_timeout_seconds,
         max_dequeue_count=cfg.worker_max_dequeue_count,

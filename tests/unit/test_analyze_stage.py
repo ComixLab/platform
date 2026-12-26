@@ -25,6 +25,7 @@ from packages.adapters.opencv_analysis.adapter import (
     OpenCVMediaAnalyzer,
     StubMediaAnalyzer,
     YuNetFaceDetector,
+    _prune_spool_files,
     _SampledFrame,
     _select_best_samples,
     build_face_detector,
@@ -53,6 +54,7 @@ FRAME_KEY = f"{WORKSPACE_ID}/{PROJECT_ID}/working/{JOB_ID}/frames/frame_0001.jpg
 SCHEMA_PATH = (
     Path(__file__).resolve().parents[2] / "packages" / "schemas" / "media_analysis.v1.json"
 )
+_HEX_CHARS = set("0123456789abcdef")
 
 
 class _UnusedMediaProcessor:
@@ -134,6 +136,11 @@ def _validate_against_schema(document: dict[str, object]) -> None:
     schema = _load_schema()
     _validate_object(document, schema)
     assert document["schema_version"] == "1.0"
+    duration_ms = document["duration_ms"]
+    assert isinstance(duration_ms, int) and duration_ms >= 0
+    cache_key = document["cache_key"]
+    assert isinstance(cache_key, str) and len(cache_key) == 64
+    assert all(ch in _HEX_CHARS for ch in cache_key)
     defs = schema["$defs"]
     assert isinstance(defs, dict)
     shot_schema = defs["ShotBoundary"]
@@ -148,17 +155,32 @@ def _validate_against_schema(document: dict[str, object]) -> None:
     for shot in shots:
         assert isinstance(shot, dict)
         _validate_object(shot, shot_schema)
+        start_ms = shot["start_ms"]
+        end_ms = shot["end_ms"]
+        assert isinstance(start_ms, int) and start_ms >= 0
+        assert isinstance(end_ms, int) and end_ms >= start_ms
 
     frames = document["frames"]
     assert isinstance(frames, list)
     for frame in frames:
         assert isinstance(frame, dict)
         _validate_object(frame, frame_schema)
+        ts_ms = frame["timestamp_ms"]
+        sharpness = frame["sharpness_score"]
+        width = frame["width"]
+        height = frame["height"]
+        assert isinstance(ts_ms, int) and ts_ms >= 0
+        assert isinstance(sharpness, int | float) and sharpness >= 0
+        assert isinstance(width, int) and width >= 1
+        assert isinstance(height, int) and height >= 1
         faces = frame["faces"]
         assert isinstance(faces, list)
         for face in faces:
             assert isinstance(face, dict)
             _validate_object(face, face_schema)
+            for field in ("x", "y", "w", "h", "confidence"):
+                val = face[field]
+                assert isinstance(val, int | float) and 0.0 <= float(val) <= 1.0
 
 
 def _seed_job(
@@ -347,11 +369,11 @@ def test_worker_settings_rejects_too_small_visibility_timeout_for_analyze() -> N
 
 def test_select_best_samples_splits_shots_and_caps_max_frames() -> None:
     samples = [
-        _SampledFrame(0, 640, 480, 10.0, 0.0, None),
-        _SampledFrame(500, 640, 480, 50.0, 0.1, None),
-        _SampledFrame(1200, 640, 480, 20.0, 0.8, None),
-        _SampledFrame(1700, 640, 480, 80.0, 0.1, None),
-        _SampledFrame(2500, 640, 480, 90.0, 0.9, None),
+        _SampledFrame(0, 640, 480, 10.0, 0.0, spool_path=Path("s_0.jpg")),
+        _SampledFrame(500, 640, 480, 50.0, 0.1, spool_path=Path("s_1.jpg")),
+        _SampledFrame(1200, 640, 480, 20.0, 0.8, spool_path=Path("s_2.jpg")),
+        _SampledFrame(1700, 640, 480, 80.0, 0.1, spool_path=Path("s_3.jpg")),
+        _SampledFrame(2500, 640, 480, 90.0, 0.9, spool_path=Path("s_4.jpg")),
     ]
 
     grouped = _select_best_samples(
@@ -361,35 +383,122 @@ def test_select_best_samples_splits_shots_and_caps_max_frames() -> None:
         max_frames=3,
     )
 
-    assert [shot_id for shot_id, _ in grouped] == ["shot_0001", "shot_0002", "shot_0003"]
-    assert sum(len(items) for _, items in grouped) == 3
-    assert grouped[0][1][0].sharpness_score == 50.0
-    assert grouped[1][1][0].sharpness_score == 80.0
-    assert grouped[2][1][0].sharpness_score == 90.0
+    assert [shot_id for shot_id, _, _, _ in grouped] == ["shot_0001", "shot_0002", "shot_0003"]
+    assert [(start, end) for _, start, end, _ in grouped] == [
+        (0, 500),
+        (1200, 1700),
+        (2500, 2500),
+    ]
+    assert sum(len(items) for _, _, _, items in grouped) == 3
+    assert grouped[0][3][0].sharpness_score == 50.0
+    assert grouped[1][3][0].sharpness_score == 80.0
+    assert grouped[2][3][0].sharpness_score == 90.0
+
+
+def test_stub_media_analyzer_max_frames_zero(tmp_path: Path) -> None:
+    frames_dir = tmp_path / "frames"
+    result = StubMediaAnalyzer().analyze(tmp_path / "video.mp4", frames_dir, max_frames=0)
+    assert result.shots == ()
+    assert result.frames == ()
+    assert result.duration_ms == 10_000
+    assert not frames_dir.exists()
+
+
+class _FakeFrame:
+    def __init__(self, sharpness: float) -> None:
+        self.shape = (480, 640, 3)
+        self.sharpness = sharpness
+
+
+class _FakeCapture:
+    def __init__(self, frames: list[_FakeFrame]) -> None:
+        self._frames = frames
+        self._index = 0
+
+    def isOpened(self) -> bool:  # noqa: N802
+        return True
+
+    def get(self, prop: int) -> float:
+        if prop == 5:
+            return 2.0
+        return float(len(self._frames))
+
+    def read(self) -> tuple[bool, Any]:
+        if self._index >= len(self._frames):
+            return False, None
+        frame = self._frames[self._index]
+        self._index += 1
+        return True, frame
+
+    def release(self) -> None:
+        return None
+
+
+class _FakeCV2:
+    CAP_PROP_FPS = 5
+    CAP_PROP_FRAME_COUNT = 7
+    COLOR_BGR2GRAY = 6
+    CV_64F = 6
+    HISTCMP_BHATTACHARYYA = 3
+    IMWRITE_JPEG_QUALITY = 1
+
+    def __init__(self, frames: list[_FakeFrame]) -> None:
+        self._frames = frames
+        self._saved: dict[str, Any] = {}
+
+    def VideoCapture(self, _path: str) -> _FakeCapture:  # noqa: N802
+        return _FakeCapture(self._frames)
+
+    def cvtColor(self, frame: _FakeFrame, _code: int) -> _FakeFrame:  # noqa: N802
+        return frame
+
+    def Laplacian(self, frame: _FakeFrame, _depth: int) -> SimpleNamespace:  # noqa: N802
+        return SimpleNamespace(var=lambda: frame.sharpness)
+
+    def calcHist(self, *_args: Any) -> list[float]:  # noqa: N802
+        return [1.0]
+
+    def normalize(self, hist: list[float], _out: list[float]) -> list[float]:
+        return hist
+
+    def compareHist(self, _a: Any, _b: Any, _method: int) -> float:  # noqa: N802
+        return 0.0
+
+    def imwrite(self, path: str, image: Any, _params: Any = None) -> bool:
+        self._saved[path] = image
+        Path(path).write_bytes(b"\xff\xd8\xff\xd9")
+        return True
+
+    def imread(self, path: str) -> Any:
+        return self._saved.get(path)
+
+
+def test_opencv_media_analyzer_preserves_full_shot_interval_with_max_frames_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_frames = [_FakeFrame(10.0), _FakeFrame(80.0), _FakeFrame(20.0)]
+    monkeypatch.setitem(sys.modules, "cv2", _FakeCV2(fake_frames))
+
+    analyzer = OpenCVMediaAnalyzer(sample_interval_ms=500, min_shot_ms=1000)
+    result = analyzer.analyze(tmp_path / "video.mp4", tmp_path / "frames", max_frames=1)
+
+    assert len(result.shots) == 1
+    assert result.shots[0].start_ms == 0
+    assert result.shots[0].end_ms == 1000
+    assert len(result.frames) == 1
+    assert result.frames[0].sharpness_score == 80.0
+    assert (tmp_path / "frames" / result.frames[0].local_filename).is_file()
 
 
 def test_opencv_media_analyzer_enforces_monotonic_deadline(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class _FakeCapture:
-        def isOpened(self) -> bool:  # noqa: N802
-            return True
-
-        def get(self, prop: int) -> float:
-            del prop
-            return 30.0
-
-        def read(self) -> tuple[bool, Any]:
-            return False, None
-
-        def release(self) -> None:
-            return None
-
     fake_cv2 = SimpleNamespace(
         CAP_PROP_FPS=5,
         CAP_PROP_FRAME_COUNT=7,
-        VideoCapture=lambda _path: _FakeCapture(),
+        VideoCapture=lambda _path: _FakeCapture([]),
     )
     ticks = iter([100.0, 105.0])
     monkeypatch.setitem(sys.modules, "cv2", fake_cv2)
@@ -415,3 +524,25 @@ def test_build_face_detector_strategies(tmp_path: Path) -> None:
     detector = build_face_detector("yunet", model_path=model_file, model_id="yunet-2023mar")
     assert isinstance(detector, YuNetFaceDetector)
     assert detector.strategy_id == "yunet:yunet-2023mar"
+
+
+def test_prune_spool_files_preserves_each_shot_before_evicting_last_frame(tmp_path: Path) -> None:
+    shot_a_sharp = tmp_path / "a1.jpg"
+    shot_a_soft = tmp_path / "a2.jpg"
+    shot_b_only = tmp_path / "b1.jpg"
+    for path in (shot_a_sharp, shot_a_soft, shot_b_only):
+        path.write_bytes(b"jpg")
+
+    samples = [
+        _SampledFrame(0, 16, 16, 100.0, 0.0, shot_a_sharp),
+        _SampledFrame(500, 16, 16, 90.0, 0.0, shot_a_soft),
+        _SampledFrame(1500, 16, 16, 10.0, 0.9, shot_b_only),
+    ]
+    _prune_spool_files(samples, max_frames=2, scene_threshold=0.35, min_shot_ms=1000)
+
+    assert samples[0].spool_path == shot_a_sharp
+    assert samples[1].spool_path is None
+    assert samples[2].spool_path == shot_b_only
+    assert shot_a_sharp.exists()
+    assert not shot_a_soft.exists()
+    assert shot_b_only.exists()

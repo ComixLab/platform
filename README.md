@@ -106,7 +106,7 @@ The AI image bakes in the pinned ASR model (`COMIXLAB_ASR_MODEL=/opt/models/asr`
 
 Stage 3 consumes `audio_track_key`, writes `transcript.v1.json` (`packages/schemas/transcript_document.v1.json`) to `cxl-story-documents-<env>`, and enqueues Stage 4 (`comixlab.media.analyze`).
 
-Stage 4 (`packages/adapters/opencv_analysis/`) analyzes `video_normalized.mp4` for shot boundaries, Laplacian sharpness, and face boxes using a swappable `FaceDetectorStrategy` (`COMIXLAB_FACE_DETECTOR=yunet|haar|none`, default `yunet` with pinned `/opt/models/yunet.onnx`). Candidate JPEGs are stored in `cxl-working-media-<env>` and durable `analysis.v1.json` (`packages/schemas/media_analysis.v1.json`) in `cxl-story-documents-<env>`, transitioning the job to `SUCCEEDED`. Following our eval-then-prune policy (ADR-0008), losing candidate strategies are removed once benchmarked.
+Stage 4 (`packages/adapters/opencv_analysis/`) analyzes `video_normalized.mp4` for shot boundaries, Laplacian sharpness, and face boxes using a swappable `FaceDetectorStrategy` (`COMIXLAB_FACE_DETECTOR=yunet|haar|none`, default `yunet` with pinned `/opt/models/yunet.onnx`). Candidate JPEGs are stored in `cxl-working-media-<env>` and durable `analysis.v1.json` (`packages/schemas/media_analysis.v1.json`) in `cxl-story-documents-<env>`, transitioning the job to `SUCCEEDED`. Following our eval-then-prune policy (ADR-0008), losing candidate strategies are removed once benchmarked. Outside the media Docker image (where the ONNX model is baked at `/opt/models/yunet.onnx` in `apps/worker/Dockerfile`), `COMIXLAB_FACE_DETECTOR=yunet` (default) requires `COMIXLAB_FACE_MODEL_PATH`; alternatively, set `COMIXLAB_FACE_DETECTOR=haar` or `none` for local development without the ONNX file.
 
 
 

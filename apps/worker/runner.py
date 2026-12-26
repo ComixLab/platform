@@ -61,6 +61,7 @@ class StageRunner:
         working_bucket: str = "cxl-working-media-dev",
         story_bucket: str = "cxl-story-documents-dev",
         asr_language: str | None = None,
+        
         min_duration_ms: int = 1_000,
         max_duration_ms: int = 1_800_000,
         max_dimension: int = 4096,
@@ -79,6 +80,7 @@ class StageRunner:
         self._working_bucket = working_bucket
         self._story_bucket = story_bucket
         self._asr_language = asr_language
+        self._media_analyze_max_frames = media_analyze_max_frames
         self._min_duration_ms = min_duration_ms
         self._max_duration_ms = max_duration_ms
         self._max_dimension = max_dimension
@@ -228,6 +230,9 @@ class StageRunner:
     def _run_transcribe(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
         if self._transcriber is None:
             raise RuntimeError("TranscriptionPort is not configured")
+        working_copy_key = str(message.payload.get("working_copy_key", "")).strip()
+        if not working_copy_key:
+            raise PermanentStageError("Missing working_copy_key for analyze enqueue")
         result = run_transcribe_stage(
             message,
             storage=self._storage,
@@ -236,9 +241,6 @@ class StageRunner:
             story_bucket=self._story_bucket,
             language=self._asr_language,
         )
-        working_copy_key = str(message.payload.get("working_copy_key", "")).strip()
-        if not working_copy_key:
-            raise PermanentStageError("Missing working_copy_key in transcribe payload")
         self._enqueue_analyze(job, working_copy_key, result.transcript_key)
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.transcript_key
