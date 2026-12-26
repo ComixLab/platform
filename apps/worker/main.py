@@ -11,6 +11,7 @@ from apps.worker.config import WorkerSettings
 from apps.worker.runner import StageRunner
 from packages.adapters.in_memory import (
     InMemoryJobRepository,
+    InMemoryProjectRepository,
     InMemoryStorageAdapter,
     InMemoryWorkflowAdapter,
 )
@@ -20,7 +21,9 @@ from packages.core.errors import FailureNotRecordedError, JobNotFoundError, Perm
 from packages.core.ports import (
     JobRepositoryPort,
     MediaAnalysisPort,
+    ProjectRepositoryPort,
     QueueConsumerPort,
+    SpeakerDiarizationPort,
     StoragePort,
     TranscriptionPort,
     WorkflowPort,
@@ -39,8 +42,14 @@ def _stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ..
     if pool == "media":
         return (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)
     if pool == "ai":
-        return (StageName.TRANSCRIBE,)
-    return (StageName.VALIDATE, StageName.NORMALIZE, StageName.TRANSCRIBE, StageName.ANALYZE)
+        return (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS)
+    return (
+        StageName.VALIDATE,
+        StageName.NORMALIZE,
+        StageName.TRANSCRIBE,
+        StageName.ANALYZE,
+        StageName.IDENTIFY_SPEAKERS,
+    )
 
 
 def _log_queue_event(
@@ -147,17 +156,21 @@ def drain_media_queues(
     return processed
 
 
-def _build_jobs(cfg: WorkerSettings) -> JobRepositoryPort:
-    """Construct job repository adapter from worker settings."""
+def _build_repositories(cfg: WorkerSettings) -> tuple[JobRepositoryPort, ProjectRepositoryPort]:
+    """Construct job and project repository adapters from worker settings."""
     if cfg.repository_backend == "postgres":
         from sqlalchemy.orm import sessionmaker
 
-        from packages.adapters.postgres import PostgresJobRepository, create_db_engine
+        from packages.adapters.postgres import (
+            PostgresJobRepository,
+            PostgresProjectRepository,
+            create_db_engine,
+        )
 
         engine = create_db_engine(cfg.database_url.get_secret_value())
         session_factory = sessionmaker(bind=engine)
-        return PostgresJobRepository(session_factory)
-    return InMemoryJobRepository()
+        return PostgresJobRepository(session_factory), PostgresProjectRepository(session_factory)
+    return InMemoryJobRepository(), InMemoryProjectRepository()
 
 
 def _build_storage(cfg: WorkerSettings) -> StoragePort:
@@ -219,6 +232,17 @@ def _build_analyzer(cfg: WorkerSettings) -> MediaAnalysisPort:
     return OpenCVMediaAnalyzer(face_detector=detector, timeout_seconds=cfg.media_analyze_timeout_s)
 
 
+def _build_diarizer(cfg: WorkerSettings) -> SpeakerDiarizationPort:
+    """Construct Stage 5 speaker diarization adapter from worker settings."""
+    from packages.adapters.speaker_diarization.adapter import build_diarizer
+
+    return build_diarizer(
+        cfg.diarizer_backend,
+        pause_threshold_ms=cfg.diarizer_pause_threshold_ms,
+        max_speakers=cfg.diarizer_max_speakers,
+    )
+
+
 def main() -> None:
     """Drain queued stages for the configured worker pool and exit."""
     cfg = WorkerSettings()
@@ -227,7 +251,7 @@ def main() -> None:
         level=getattr(logging, cfg.obs_log_level.upper(), logging.INFO),
         format="%(message)s",
     )
-    jobs = _build_jobs(cfg)
+    jobs, projects = _build_repositories(cfg)
     storage = _build_storage(cfg)
     workflow, consumer = _build_workflow(cfg)
     media = FFmpegMediaAdapter(
@@ -236,13 +260,16 @@ def main() -> None:
     )
     transcriber = _build_transcriber(cfg)
     analyzer = _build_analyzer(cfg)
+    diarizer = _build_diarizer(cfg)
     runner = StageRunner(
         jobs=jobs,
+        projects=projects,
         workflow=workflow,
         storage=storage,
         media=media,
         transcriber=transcriber,
         analyzer=analyzer,
+        diarizer=diarizer,
         source_bucket=cfg.media_source_bucket,
         working_bucket=cfg.media_working_bucket,
         story_bucket=cfg.media_story_bucket,
