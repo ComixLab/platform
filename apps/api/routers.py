@@ -448,6 +448,17 @@ def confirm_speakers(
     raw["mappings"] = [m.model_dump() for m in payload.mappings]
     raw["confirmed_at"] = utc_now().isoformat()
 
+    # Atomically claim WAITING_FOR_USER -> SUCCEEDED under a row lock to prevent concurrent races.
+    claimed = container.jobs.transition_waiting_stage(
+        workspace_id=workspace_id,
+        job_id=job_id,
+        stage=StageName.IDENTIFY_SPEAKERS,
+        new_stage_status=JobState.SUCCEEDED,
+        new_job_state=JobState.SUCCEEDED,
+    )
+    if claimed is None:
+        raise HTTPException(status_code=409, detail="Job is not awaiting speaker confirmation")
+
     with tempfile.TemporaryDirectory(prefix="cxl_api_spk_write_") as tmp_dir:
         src = Path(tmp_dir) / "speakers.v1.json"
         src.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -458,8 +469,4 @@ def confirm_speakers(
             content_type="application/json",
         )
 
-    # Until Stage 6 (comixlab.ai.build-story) lands, confirming speakers completes the job.
-    stage_run.status = JobState.SUCCEEDED
-    job.state = JobState.SUCCEEDED
-    container.jobs.save(job)
-    return to_job_response(job)
+    return to_job_response(claimed)
