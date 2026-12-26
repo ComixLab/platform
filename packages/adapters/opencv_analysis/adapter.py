@@ -232,12 +232,45 @@ def _ordered_spooled_samples(group: list[_SampledFrame]) -> list[_SampledFrame]:
     )
 
 
-def _prune_spool_files(samples: list[_SampledFrame], max_frames: int) -> None:
+def _find_prune_candidate(
+    samples: list[_SampledFrame],
+    *,
+    scene_threshold: float,
+    min_shot_ms: int,
+) -> int:
+    groups = _group_shots(
+        samples,
+        scene_threshold=scene_threshold,
+        min_shot_ms=min_shot_ms,
+    )
+    index_by_id = {id(item): idx for idx, item in enumerate(samples)}
+    shot_spooled = [
+        [index_by_id[id(item)] for item in group if item.spool_path is not None]
+        for group in groups
+    ]
+    max_count = max(len(indices) for indices in shot_spooled)
+    candidates: list[int] = []
+    for indices in shot_spooled:
+        if len(indices) == max_count:
+            candidates.extend(indices)
+    return min(candidates, key=lambda idx: samples[idx].sharpness_score)
+
+
+def _prune_spool_files(
+    samples: list[_SampledFrame],
+    max_frames: int,
+    *,
+    scene_threshold: float,
+    min_shot_ms: int,
+) -> None:
     """Evict lowest-sharpness spooled JPEGs so disk usage stays bounded by max_frames."""
     limit = max(0, max_frames)
-    spooled_indices = [idx for idx, item in enumerate(samples) if item.spool_path is not None]
-    while len(spooled_indices) > limit:
-        weakest_idx = min(spooled_indices, key=lambda idx: samples[idx].sharpness_score)
+    while sum(1 for item in samples if item.spool_path is not None) > limit:
+        weakest_idx = _find_prune_candidate(
+            samples,
+            scene_threshold=scene_threshold,
+            min_shot_ms=min_shot_ms,
+        )
         weakest = samples[weakest_idx]
         if weakest.spool_path is not None:
             weakest.spool_path.unlink(missing_ok=True)
@@ -249,9 +282,8 @@ def _prune_spool_files(samples: list[_SampledFrame], max_frames: int) -> None:
             hist_diff=weakest.hist_diff,
             spool_path=None,
         )
-        spooled_indices.remove(weakest_idx)
-
     
+
 def _select_best_samples(
     samples: list[_SampledFrame],
     *,
@@ -409,7 +441,12 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
                         cv2, frame, ts_ms, prev_hist, spool_dir, len(samples)
                     )
                     samples.append(sample)
-                    _prune_spool_files(samples, max_frames)
+                    _prune_spool_files(
+                        samples,
+                        max_frames,
+                        scene_threshold=self._scene_threshold,
+                        min_shot_ms=self._min_shot_ms,
+                    )
                     last_ts_ms = ts_ms
                 idx += 1
             if idx == 0 or not samples:
