@@ -20,16 +20,22 @@ EXEMPT_PARTS = ("/generated/", "/migrations/versions/", "/tests/")
 
 def _tracked_python_files() -> list[Path]:
     out = subprocess.run(
-        ["git", "ls-files", *(f"{root}/**/*.py" for root in ROOTS), *(f"{r}/*.py" for r in ROOTS)],
+        [
+            "git",
+            "ls-files",
+            "-z",
+            *(f"{root}/**/*.py" for root in ROOTS),
+            *(f"{r}/*.py" for r in ROOTS),
+        ],
         check=True,
         capture_output=True,
         text=True,
-    ).stdout.split()
+    ).stdout.split("\0")
     return sorted(
         {
             Path(p)
             for p in out
-            if Path(p).exists() and not any(part in f"/{p}" for part in EXEMPT_PARTS)
+            if p and Path(p).exists() and not any(part in f"/{p}" for part in EXEMPT_PARTS)
         }
     )
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 from pathlib import Path
 from types import ModuleType
 
@@ -41,3 +42,17 @@ def test_accepts_small_module(tmp_path: Path, gate: ModuleType) -> None:
 
 def test_repository_has_no_size_violations(gate: ModuleType) -> None:
     assert gate.main() == 0
+
+
+def test_discovers_tracked_files_with_spaces_and_non_ascii_names(
+    tmp_path: Path, gate: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "apps").mkdir()
+    names = ["plain.py", "space name.py", "café.py"]
+    for name in names:
+        (tmp_path / "apps" / name).write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    monkeypatch.chdir(tmp_path)
+    found = {p.name for p in gate._tracked_python_files()}
+    assert found == set(names)

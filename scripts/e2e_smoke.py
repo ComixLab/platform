@@ -109,7 +109,7 @@ def main() -> int:
         job = requests.get(f"{api}/v1/jobs/{job_id}", headers=_headers(), timeout=30).json()
         stages = ", ".join(f"{s['stage'].rsplit('.', 1)[-1]}:{s['status']}" for s in job["stages"])
         print(f"  {job['state']}  [{stages}]")
-        if job["state"] == "waiting_for_user":
+        if job["state"] == "waiting_for_user" and not confirmed:
             print(f"  confirmed {_confirm_speakers(api, job_id)} speaker(s)")
             confirmed = True
         elif job["state"] == "succeeded":
