@@ -92,12 +92,12 @@ Interactive docs are served by the API itself: `/docs` (Swagger UI), `/redoc`, `
 - `COMIXLAB_API_DOCS_ENABLED` forces docs on/off; unset means on everywhere except `COMIXLAB_ENV=prod`.
 - The committed spec is `packages/schemas/generated/openapi.v1.json` (exported from the app by `make codegen`; CI fails on drift). See ADR-0007.
 
-## Worker Pools & Stages 1–4 Pipeline
+## Worker Pools & Stages 1–5 Pipeline
 
-The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), Stage 3 (transcribe), and Stage 4 (analyze) routed by `COMIXLAB_WORKER_POOL`:
+The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), Stage 3 (transcribe), Stage 4 (analyze), and Stage 5 (identify-speakers) routed by `COMIXLAB_WORKER_POOL`:
 
 - `COMIXLAB_WORKER_POOL=media`: Runs Stages 1, 2, and 4 (`VALIDATE`, `NORMALIZE`, `ANALYZE`) using `apps/worker/Dockerfile` (FFmpeg + `media` dependency group with OpenCV and pinned YuNet ONNX).
-- `COMIXLAB_WORKER_POOL=ai`: Runs Stage 3 (`TRANSCRIBE`) using `apps/worker/Dockerfile.ai` and `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`).
+- `COMIXLAB_WORKER_POOL=ai`: Runs Stages 3 and 5 (`TRANSCRIBE`, `IDENTIFY_SPEAKERS`) using `apps/worker/Dockerfile.ai`, `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`), and `packages/adapters/speaker_diarization/`.
 - `COMIXLAB_WORKER_POOL=all`: Runs all configured stages in a single worker process (useful for local development and tests).
 
 Retry semantics: workers receive one queue message at a time. A transient failure leaves the job `running` and re-delivers the message after `COMIXLAB_WORKER_RETRY_DELAY_SECONDS` (default 60); the job becomes `failed` on a permanent error (unsupported or corrupt media) or when `COMIXLAB_WORKER_MAX_DEQUEUE_COUNT` is reached. Cancelled jobs are never revived.
@@ -106,8 +106,10 @@ The AI image bakes in the pinned ASR model (`COMIXLAB_ASR_MODEL=/opt/models/asr`
 
 Stage 3 consumes `audio_track_key`, writes `transcript.v1.json` (`packages/schemas/transcript_document.v1.json`) to `cxl-story-documents-<env>`, and enqueues Stage 4 (`comixlab.media.analyze`).
 
-Stage 4 (`packages/adapters/opencv_analysis/`) analyzes `video_normalized.mp4` for shot boundaries, Laplacian sharpness, and face boxes using a swappable `FaceDetectorStrategy` (`COMIXLAB_FACE_DETECTOR=yunet|haar|none`, default `yunet` with pinned `/opt/models/yunet.onnx`). Candidate JPEGs are stored in `cxl-working-media-<env>` and durable `analysis.v1.json` (`packages/schemas/media_analysis.v1.json`) in `cxl-story-documents-<env>`, transitioning the job to `SUCCEEDED`. Following our eval-then-prune policy (ADR-0008), losing candidate strategies are removed once benchmarked. Outside the media Docker image (where the ONNX model is baked at `/opt/models/yunet.onnx` in `apps/worker/Dockerfile`), `COMIXLAB_FACE_DETECTOR=yunet` (default) requires `COMIXLAB_FACE_MODEL_PATH`; alternatively, set `COMIXLAB_FACE_DETECTOR=haar` or `none` for local development without the ONNX file.
+Stage 4 (`packages/adapters/opencv_analysis/`) analyzes `video_normalized.mp4` for shot boundaries, Laplacian sharpness, and face boxes using a swappable `FaceDetectorStrategy` (`COMIXLAB_FACE_DETECTOR=yunet|haar|none`, default `yunet` with pinned `/opt/models/yunet.onnx`). Candidate JPEGs are stored in `cxl-working-media-<env>` and durable `analysis.v1.json` (`packages/schemas/media_analysis.v1.json`) in `cxl-story-documents-<env>`, and enqueues Stage 5 (`comixlab.ai.identify-speakers`). Following our eval-then-prune policy (ADR-0008), losing candidate strategies are removed once benchmarked. Outside the media Docker image (where the ONNX model is baked at `/opt/models/yunet.onnx` in `apps/worker/Dockerfile`), `COMIXLAB_FACE_DETECTOR=yunet` (default) requires `COMIXLAB_FACE_MODEL_PATH`; alternatively, set `COMIXLAB_FACE_DETECTOR=haar` or `none` for local development without the ONNX file.
 
+
+Stage 5 (`packages/adapters/speaker_diarization/`, ADR-0009) groups transcript segments behind the swappable `SpeakerDiarizationPort` (`COMIXLAB_DIARIZER_BACKEND=pause_heuristic|single_speaker|stub`, default `pause_heuristic`) and pauses the job in `waiting_for_user`. Review detected speakers via `GET /v1/jobs/{job_id}/speakers` and confirm character mappings via `POST /v1/jobs/{job_id}/confirm-speakers` to resume the pipeline.
 
 
 ## Automated Gemini Review
