@@ -26,6 +26,7 @@ from packages.adapters.opencv_analysis.adapter import (
     StubMediaAnalyzer,
     YuNetFaceDetector,
     _SampledFrame,
+    _prune_spool_files,
     _select_best_samples,
     build_face_detector,
 )
@@ -514,3 +515,25 @@ def test_build_face_detector_strategies(tmp_path: Path) -> None:
     detector = build_face_detector("yunet", model_path=model_file, model_id="yunet-2023mar")
     assert isinstance(detector, YuNetFaceDetector)
     assert detector.strategy_id == "yunet:yunet-2023mar"
+
+
+def test_prune_spool_files_preserves_each_shot_before_evicting_last_frame(tmp_path: Path) -> None:
+    shot_a_sharp = tmp_path / "a1.jpg"
+    shot_a_soft = tmp_path / "a2.jpg"
+    shot_b_only = tmp_path / "b1.jpg"
+    for path in (shot_a_sharp, shot_a_soft, shot_b_only):
+        path.write_bytes(b"jpg")
+
+    samples = [
+        _SampledFrame(0, 16, 16, 100.0, 0.0, shot_a_sharp),
+        _SampledFrame(500, 16, 16, 90.0, 0.0, shot_a_soft),
+        _SampledFrame(1500, 16, 16, 10.0, 0.9, shot_b_only),
+    ]
+    _prune_spool_files(samples, max_frames=2, scene_threshold=0.35, min_shot_ms=1000)
+
+    assert samples[0].spool_path == shot_a_sharp
+    assert samples[1].spool_path is None
+    assert samples[2].spool_path == shot_b_only
+    assert shot_a_sharp.exists()
+    assert not shot_a_soft.exists()
+    assert shot_b_only.exists()
