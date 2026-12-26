@@ -80,7 +80,6 @@ class StageRunner:
         self._working_bucket = working_bucket
         self._story_bucket = story_bucket
         self._asr_language = asr_language
-        self._media_analyze_max_frames = media_analyze_max_frames
         self._min_duration_ms = min_duration_ms
         self._max_duration_ms = max_duration_ms
         self._max_dimension = max_dimension
