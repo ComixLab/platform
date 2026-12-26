@@ -177,7 +177,7 @@ def _validate_speakers_schema(doc: dict[str, Any]) -> None:
         assert set(spk.keys()) == spk_req
         assert isinstance(spk["speaker_id"], str) and spk["speaker_id"]
         assert isinstance(spk["suggested_name"], str) and spk["suggested_name"]
-        assert isinstance(spk["segment_count"], int) and spk["segment_count"] >= 1
+        assert isinstance(spk["segment_count"], int) and spk["segment_count"] >= 0
         assert isinstance(spk["total_duration_ms"], int) and spk["total_duration_ms"] >= 0
         assert isinstance(spk["sample_text"], str)
         assert isinstance(spk["sample_start_ms"], int) and spk["sample_start_ms"] >= 0
@@ -196,10 +196,11 @@ def _validate_speakers_schema(doc: dict[str, Any]) -> None:
         assert 0.0 <= float(turn["confidence"]) <= 1.0
 
     for char in doc["characters"]:
-        assert set(char.keys()).issubset({"id", "name", "aliases"})
+        assert set(char.keys()) == {"id", "name", "aliases"}
         assert isinstance(char["id"], str) and char["id"]
         assert isinstance(char["name"], str) and char["name"]
-        assert all(isinstance(a, str) for a in char.get("aliases", []))
+        assert isinstance(char["aliases"], list)
+        assert all(isinstance(a, str) for a in char["aliases"])
 
     for mapping in doc["mappings"]:
         assert set(mapping.keys()) == {"speaker_id", "character_id"}
@@ -487,6 +488,18 @@ def test_api_get_and_confirm_speakers_end_to_end(tmp_path: Path) -> None:
     )
     assert bad_spk.status_code == 400
 
+    # Reject a body that leaves a detected speaker without an explicit decision.
+    missing = client.post(
+        "/v1/jobs/job_1/confirm-speakers",
+        headers=headers,
+        json={
+            "characters": [{"id": "c1", "name": "Aarav", "aliases": []}],
+            "mappings": [{"speaker_id": "spk_0", "character_id": "c1"}],
+        },
+    )
+    assert missing.status_code == 400
+    assert "spk_1" in missing.json()["detail"]
+
     # Valid confirmation (map spk_0 -> c1, spk_1 -> None narrator).
     confirm_res = client.post(
         "/v1/jobs/job_1/confirm-speakers",
@@ -509,7 +522,10 @@ def test_api_get_and_confirm_speakers_end_to_end(tmp_path: Path) -> None:
         headers=headers,
         json={
             "characters": [{"id": "c1", "name": "Aarav", "aliases": []}],
-            "mappings": [{"speaker_id": "spk_0", "character_id": "c1"}],
+            "mappings": [
+                {"speaker_id": "spk_0", "character_id": "c1"},
+                {"speaker_id": "spk_1", "character_id": None},
+            ],
         },
     )
     assert again.status_code == 409
@@ -593,3 +609,56 @@ def test_validate_speakers_schema_rejects_invalid_bounds() -> None:
     }
     with pytest.raises(AssertionError):
         _validate_speakers_schema(bad_turn)
+
+
+def _waiting_container(speakers_bytes: bytes) -> tuple[TestClient, str]:
+    container = build_container(Settings(env="test", media_story_bucket=STORY_BUCKET))
+    assert isinstance(container.storage, InMemoryStorageAdapter)
+    key = "ws_1/prj_1/speakers/job_1/speakers.abc123abc123.v1.json"
+    container.storage.put_bytes(bucket=STORY_BUCKET, object_key=key, data=speakers_bytes)
+    container.jobs.create(
+        Job(
+            id="job_1",
+            workspace_id="ws_1",
+            project_id="prj_1",
+            idempotency_key="idem_1",
+            state=JobState.WAITING_FOR_USER,
+            stages=[
+                StageRun(
+                    StageName.IDENTIFY_SPEAKERS,
+                    status=JobState.WAITING_FOR_USER,
+                    attempt=1,
+                    output_key=key,
+                )
+            ],
+        )
+    )
+    return TestClient(create_app(container=container)), key
+
+
+def test_confirm_speakers_with_zero_detected_speakers_accepts_empty_body() -> None:
+    doc = {
+        "status": "awaiting_confirmation",
+        "diarizer_id": "stub",
+        "speakers": [],
+        "characters": [],
+        "mappings": [],
+        "confirmed_at": None,
+    }
+    client, _ = _waiting_container(json.dumps(doc).encode("utf-8"))
+    res = client.post(
+        "/v1/jobs/job_1/confirm-speakers", headers={"X-Workspace-Id": "ws_1"}, json={}
+    )
+    assert res.status_code == 200
+    assert res.json()["state"] == "succeeded"
+
+
+@pytest.mark.parametrize("payload", [b"", b"{not json", b"\xff\xfe"])
+def test_speakers_endpoints_return_clear_500_for_corrupt_artifact(payload: bytes) -> None:
+    client, _ = _waiting_container(payload)
+    headers = {"X-Workspace-Id": "ws_1"}
+    get_res = client.get("/v1/jobs/job_1/speakers", headers=headers)
+    assert get_res.status_code == 500
+    assert get_res.json()["detail"] == "Speakers artifact is corrupt"
+    post_res = client.post("/v1/jobs/job_1/confirm-speakers", headers=headers, json={})
+    assert post_res.status_code == 500

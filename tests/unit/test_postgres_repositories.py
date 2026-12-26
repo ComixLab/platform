@@ -358,6 +358,29 @@ def test_transition_waiting_stage_contract_and_waiting_guard(tmp_path: Path) -> 
     assert preserved.stages[0].status == JobState.WAITING_FOR_USER
     assert preserved.stages[0].output_key == "ws_alpha/prj_w/speakers/job_w/speakers.aaa.v1.json"
 
+    # A duplicate delivery that exhausts retries (stale FAILED snapshot) must not strand the review.
+    failed = Job(
+        id="job_w",
+        workspace_id="ws_alpha",
+        project_id="prj_w",
+        idempotency_key="k_w",
+        state=JobState.FAILED,
+        stages=[
+            StageRun(
+                stage=StageName.IDENTIFY_SPEAKERS,
+                status=JobState.FAILED,
+                attempt=3,
+                error_code="stage_failed",
+            )
+        ],
+    )
+    jobs.save(failed)
+    still_waiting = jobs.get(workspace_id="ws_alpha", job_id="job_w")
+    assert still_waiting is not None
+    assert still_waiting.state == JobState.WAITING_FOR_USER
+    assert still_waiting.stages[0].status == JobState.WAITING_FOR_USER
+    assert still_waiting.stages[0].error_code is None
+
     # Wrong workspace or missing stage returns None.
     assert (
         jobs.transition_waiting_stage(
@@ -393,6 +416,12 @@ def test_transition_waiting_stage_contract_and_waiting_guard(tmp_path: Path) -> 
     assert won is not None
     assert won.state == JobState.SUCCEEDED
     assert won.stages[0].output_key == confirmed_key
+    assert won.stages[0].status == JobState.SUCCEEDED
+    persisted = jobs.get(workspace_id="ws_alpha", job_id="job_w")
+    assert persisted is not None
+    assert persisted.state == JobState.SUCCEEDED
+    assert persisted.stages[0].status == JobState.SUCCEEDED
+    assert persisted.stages[0].output_key == confirmed_key
 
     # Second confirmation returns None.
     assert (

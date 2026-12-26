@@ -229,7 +229,7 @@ class InMemoryJobRepository:
             if existing is not None:
                 if existing.state in (JobState.CANCELLED, JobState.SUCCEEDED) or (
                     existing.state == JobState.WAITING_FOR_USER
-                    and job.state in (JobState.QUEUED, JobState.RUNNING)
+                    and job.state in (JobState.QUEUED, JobState.RUNNING, JobState.FAILED)
                 ):
                     job.state = existing.state
                 existing_by_stage = {s.stage: s for s in existing.stages}

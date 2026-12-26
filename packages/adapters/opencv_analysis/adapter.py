@@ -224,6 +224,7 @@ def _group_shots(
             groups[-1].append(sample)
     return groups
 
+
 def _ordered_spooled_samples(group: list[_SampledFrame]) -> list[_SampledFrame]:
     return sorted(
         (item for item in group if item.spool_path is not None),
@@ -245,8 +246,7 @@ def _find_prune_candidate(
     )
     index_by_id = {id(item): idx for idx, item in enumerate(samples)}
     shot_spooled = [
-        [index_by_id[id(item)] for item in group if item.spool_path is not None]
-        for group in groups
+        [index_by_id[id(item)] for item in group if item.spool_path is not None] for group in groups
     ]
     max_count = max(len(indices) for indices in shot_spooled)
     candidates: list[int] = []
@@ -282,7 +282,7 @@ def _prune_spool_files(
             hist_diff=weakest.hist_diff,
             spool_path=None,
         )
-    
+
 
 def _select_best_samples(
     samples: list[_SampledFrame],
@@ -432,10 +432,14 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
             last_ts_ms = 0
             while True:
                 _check_deadline(deadline)
-                ok, frame = cap.read()
-                if not ok:
+                # grab() advances without the colour-convert/copy cost of read(); a 30-minute
+                # clip is ~54k frames but only ~3.6k are sampled.
+                if not cap.grab():
                     break
                 if idx % step == 0:
+                    ok, frame = cap.retrieve()
+                    if not ok:
+                        break
                     ts_ms = round((idx / fps) * 1000.0) if fps > 0 else idx * 1000
                     sample, prev_hist = self._capture_sample(
                         cv2, frame, ts_ms, prev_hist, spool_dir, len(samples)
@@ -533,7 +537,8 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
         with tempfile.TemporaryDirectory(prefix="cxl_spool_") as spool_dir:
             active_spool = Path(spool_dir) if max_frames > 0 else None
             samples, duration_ms = self._sample_video(
-                cv2, video_path, deadline, active_spool, max_frames)
+                cv2, video_path, deadline, active_spool, max_frames
+            )
             grouped = _select_best_samples(
                 samples,
                 scene_threshold=self._scene_threshold,

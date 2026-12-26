@@ -151,32 +151,40 @@ def test_postgres_migrations_and_repository_roundtrip(
                 ],
             )
         )
-        barrier = threading.Barrier(2)
-        outcomes: list[Job | None] = []
-        outcomes_lock = threading.Lock()
+        # Hold the row lock in an open transaction; the confirm call must BLOCK on it
+        # (proves transition_waiting_stage uses SELECT ... FOR UPDATE), then exactly one
+        # of two sequential confirmations wins.
+        blocked_result: list[Job | None] = []
 
         def _confirm(idx: int) -> None:
-            barrier.wait()
-            res = jobs.transition_waiting_stage(
-                workspace_id="ws_pg_alpha",
-                job_id=wait_job.id,
-                stage=StageName.IDENTIFY_SPEAKERS,
-                new_stage_status=JobState.SUCCEEDED,
-                new_job_state=JobState.SUCCEEDED,
-                new_output_key=f"ws_pg_alpha/prj_pg_001/speakers/job_pg_wait/c.{idx}.v1.json",
+            blocked_result.append(
+                jobs.transition_waiting_stage(
+                    workspace_id="ws_pg_alpha",
+                    job_id=wait_job.id,
+                    stage=StageName.IDENTIFY_SPEAKERS,
+                    new_stage_status=JobState.SUCCEEDED,
+                    new_job_state=JobState.SUCCEEDED,
+                    new_output_key=f"ws_pg_alpha/prj_pg_001/speakers/job_pg_wait/c.{idx}.v1.json",
+                )
             )
-            with outcomes_lock:
-                outcomes.append(res)
 
-        t1 = threading.Thread(target=_confirm, args=(1,))
-        t2 = threading.Thread(target=_confirm, args=(2,))
-        t1.start()
-        t2.start()
+        with engine.connect() as lock_conn:
+            lock_conn.execute(
+                text("SELECT id FROM jobs WHERE id = :id FOR UPDATE"), {"id": wait_job.id}
+            )
+            t1 = threading.Thread(target=_confirm, args=(1,))
+            t1.start()
+            t1.join(timeout=1.0)
+            assert t1.is_alive(), "transition did not block on the row lock"
+            lock_conn.rollback()
         t1.join(timeout=10)
+        assert not t1.is_alive()
+        t2 = threading.Thread(target=_confirm, args=(2,))
+        t2.start()
         t2.join(timeout=10)
-        winners = [o for o in outcomes if o is not None]
-        assert len(winners) == 1
-        assert outcomes.count(None) == 1
+        assert len(blocked_result) == 2
+        assert sum(1 for o in blocked_result if o is not None) == 1
+        assert blocked_result.count(None) == 1
 
         # Verify DB connectivity & clean downgrade/upgrade cycle
         with engine.connect() as conn:

@@ -95,7 +95,11 @@ def _load_speakers_artifact(container: Container, job: Job) -> tuple[str, dict[s
             )
         except (StorageObjectNotFoundError, FileNotFoundError) as exc:
             raise HTTPException(status_code=409, detail="Speakers artifact is unavailable") from exc
-        raw: dict[str, Any] = json.loads(dest.read_text(encoding="utf-8"))
+        try:
+            raw: dict[str, Any] = json.loads(dest.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            logger.error("speakers_artifact_corrupt", job_id=job.id)
+            raise HTTPException(status_code=500, detail="Speakers artifact is corrupt") from exc
     return stage_run.output_key, raw
 
 
@@ -118,14 +122,19 @@ def _validate_speaker_confirmation(
             )
         seen_speakers.add(mapping.speaker_id)
         if mapping.speaker_id not in detected_speaker_ids:
-            raise HTTPException(
-                status_code=400, detail=f"Unknown speaker_id: {mapping.speaker_id}"
-            )
+            raise HTTPException(status_code=400, detail=f"Unknown speaker_id: {mapping.speaker_id}")
         if mapping.character_id is not None and mapping.character_id not in character_ids:
             raise HTTPException(
                 status_code=400,
                 detail=f"Unknown character_id in mapping: {mapping.character_id}",
             )
+    # Every detected speaker needs an explicit decision (character_id may be null to skip),
+    # otherwise an empty body would silently close the review.
+    unmapped = sorted(detected_speaker_ids - seen_speakers)
+    if unmapped:
+        raise HTTPException(
+            status_code=400, detail=f"Missing mapping for speaker_id: {', '.join(unmapped)}"
+        )
 
 
 def _create_initial_job(
@@ -420,6 +429,7 @@ def get_job_speakers(
         400: {"description": "Invalid character or speaker mapping."},
         404: {"description": "Job not found."},
         409: {"description": "Job is not awaiting speaker confirmation."},
+        500: {"description": "Stored speakers artifact is corrupt."},
     },
 )
 def confirm_speakers(
@@ -454,7 +464,7 @@ def confirm_speakers(
     confirmed_key = (
         f"{job.workspace_id}/{job.project_id}/speakers/"
         f"{job.id}/speakers.confirmed.{uuid4().hex[:12]}.v1.json"
-    )    
+    )
 
     with tempfile.TemporaryDirectory(prefix="cxl_api_spk_write_") as tmp_dir:
         src = Path(tmp_dir) / "speakers.v1.json"

@@ -113,7 +113,6 @@
             "items": {
               "$ref": "#/components/schemas/ConfirmCharacterDTO"
             },
-            "minItems": 1,
             "title": "Characters",
             "type": "array"
           },
@@ -125,9 +124,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "characters"
-        ],
         "title": "ConfirmSpeakersRequest",
         "type": "object"
       },
@@ -792,6 +788,9 @@
           },
           "422": {
             "description": "Request validation failed."
+          },
+          "500": {
+            "description": "Stored speakers artifact is corrupt."
           },
           "503": {
             "description": "Persistence backend unavailable; retry."

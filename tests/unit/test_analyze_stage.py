@@ -430,6 +430,15 @@ class _FakeCapture:
         self._index += 1
         return True, frame
 
+    def grab(self) -> bool:
+        if self._index >= len(self._frames):
+            return False
+        self._index += 1
+        return True
+
+    def retrieve(self) -> tuple[bool, Any]:
+        return True, self._frames[self._index - 1]
+
     def release(self) -> None:
         return None
 

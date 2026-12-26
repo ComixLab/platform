@@ -129,7 +129,7 @@ class SpeakersResponse(BaseModel):
 class ConfirmSpeakersRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    characters: list[ConfirmCharacterDTO] = Field(min_length=1)
+    characters: list[ConfirmCharacterDTO] = Field(default_factory=list)
     mappings: list[SpeakerMappingDTO] = Field(default_factory=list)
 
 

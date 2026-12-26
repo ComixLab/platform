@@ -61,12 +61,11 @@ class StageRunner:
         working_bucket: str = "cxl-working-media-dev",
         story_bucket: str = "cxl-story-documents-dev",
         asr_language: str | None = None,
-        
+        media_analyze_max_frames: int = 120,
         min_duration_ms: int = 1_000,
         max_duration_ms: int = 1_800_000,
         max_dimension: int = 4096,
         target_fps: int = 30,
-        media_analyze_max_frames: int = 120,
     ) -> None:
         self._jobs = jobs
         self._workflow = workflow
@@ -259,6 +258,10 @@ class StageRunner:
     def _run_analyze(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
         if self._analyzer is None:
             raise RuntimeError("MediaAnalysisPort is not configured")
+        # Fail fast: Stage 5 needs the transcript key, so don't burn analysis time without it.
+        transcript_key = str(message.payload.get("transcript_key", "")).strip()
+        if not transcript_key:
+            raise PermanentStageError("Missing transcript_key in analyze payload")
         result = run_analyze_stage(
             message,
             storage=self._storage,
@@ -267,9 +270,6 @@ class StageRunner:
             story_bucket=self._story_bucket,
             max_frames=self._media_analyze_max_frames,
         )
-        transcript_key = str(message.payload.get("transcript_key", "")).strip()
-        if not transcript_key:
-            raise PermanentStageError("Missing transcript_key in analyze payload")
         self._enqueue_identify_speakers(job, transcript_key, result.analysis_key)
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.analysis_key

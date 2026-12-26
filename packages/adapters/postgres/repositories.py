@@ -59,8 +59,7 @@ def _sync_stages(row: JobModel, job: Job) -> None:
             row.stages.append(model)
             by_stage[stage.stage.value] = model
         elif model.status == JobState.SUCCEEDED.value or (
-            model.status == JobState.WAITING_FOR_USER.value
-            and stage.status != JobState.SUCCEEDED
+            model.status == JobState.WAITING_FOR_USER.value and stage.status != JobState.SUCCEEDED
         ):
             continue
         model.stage = stage.stage.value
@@ -293,7 +292,7 @@ class PostgresJobRepository:
                     JobState.SUCCEEDED.value,
                 ) and not (
                     row.state == JobState.WAITING_FOR_USER.value
-                    and job.state in (JobState.QUEUED, JobState.RUNNING)
+                    and job.state in (JobState.QUEUED, JobState.RUNNING, JobState.FAILED)
                 ):
                     row.state = job.state.value
                 _sync_stages(row, job)

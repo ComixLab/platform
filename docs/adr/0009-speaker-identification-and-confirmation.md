@@ -20,9 +20,9 @@ Per the confirmed owner decision (2026-12-26), manual speaker labels are accepte
    - **Prune trigger:** After R1-Alpha multi-speaker user feedback / R1-Beta audio diarizer evaluation (e.g. Sherpa-ONNX / WeSpeaker), prune the losing R1-Alpha heuristic in a follow-up PR (tracked in `docs/STATUS.md`).
 3. **Artifact & Lifecycle (`waiting_for_user`):**
    - Stage 4 (`ANALYZE`) enqueues Stage 5 (`IDENTIFY_SPEAKERS`) with `transcript_key` and `analysis_key`.
-   - Stage 5 persists `speakers.v1.json` (`packages/schemas/speakers.v1.json`) to `cxl-story-documents-<env>` under `<ws>/<project>/speakers/<job>/speakers.v1.json` with `status="awaiting_confirmation"` and transitions both the stage run and job to `JobState.WAITING_FOR_USER`.
+   - Stage 5 persists `speakers.v1.json` (`packages/schemas/speakers.v1.json`) to `cxl-story-documents-<env>` under an immutable per-attempt key `<ws>/<project>/speakers/<job>/speakers.<12hex>.v1.json` (concurrent deliveries never overwrite each other; the job row's `output_key` points at the winner) with `status="awaiting_confirmation"` and transitions both the stage run and job to `JobState.WAITING_FOR_USER`.
    - `GET /v1/jobs/{job_id}/speakers` exposes detected speaker clusters, sample quotes, timestamps, and preview frame IDs.
-   - `POST /v1/jobs/{job_id}/confirm-speakers` validates character IDs and speaker-to-character mappings, updates `speakers.v1.json` to `status="confirmed"`, and advances the job (`SUCCEEDED` until Stage 6 `comixlab.ai.build-story` lands, then `RUNNING` + enqueue `BUILD_STORY`).
+   - `POST /v1/jobs/{job_id}/confirm-speakers` validates character IDs and speaker-to-character mappings, requires every detected speaker to have an explicit mapping (`character_id: null` skips; a video with zero speakers confirms with an empty body), writes `status="confirmed"` to a new immutable key `speakers.confirmed.<12hex>.v1.json`, claims the transition atomically under a row lock (single winner; losers get 409 and leave an orphan object for a later lifecycle rule), and advances the job (`SUCCEEDED` until Stage 6 `comixlab.ai.build-story` lands, then `RUNNING` + enqueue `BUILD_STORY`).
 
 ## Consequences
 
