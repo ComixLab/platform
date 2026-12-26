@@ -90,6 +90,49 @@ class JobResponse(BaseModel):
     created_at: datetime
 
 
+class SpeakerClusterDTO(BaseModel):
+    speaker_id: str
+    suggested_name: str
+    segment_count: int
+    total_duration_ms: int
+    sample_text: str
+    sample_start_ms: int
+    sample_end_ms: int
+    sample_frame_id: str | None = None
+
+
+class ConfirmCharacterDTO(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    name: str = Field(min_length=1, max_length=100)
+    aliases: list[str] = Field(default_factory=list)
+
+
+class SpeakerMappingDTO(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    speaker_id: str = Field(min_length=1, max_length=64)
+    character_id: str | None = Field(default=None, max_length=32)
+
+
+class SpeakersResponse(BaseModel):
+    job_id: str
+    status: Literal["awaiting_confirmation", "confirmed"]
+    diarizer_id: str
+    speakers: list[SpeakerClusterDTO]
+    characters: list[ConfirmCharacterDTO]
+    mappings: list[SpeakerMappingDTO]
+    confirmed_at: str | None = None
+
+
+class ConfirmSpeakersRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    characters: list[ConfirmCharacterDTO] = Field(min_length=1)
+    mappings: list[SpeakerMappingDTO] = Field(default_factory=list)
+
+
 def to_job_response(job: Job) -> JobResponse:
     """Map domain Job entity to HTTP JobResponse DTO."""
     return JobResponse(
