@@ -359,11 +359,11 @@ def test_worker_settings_rejects_too_small_visibility_timeout_for_analyze() -> N
 
 def test_select_best_samples_splits_shots_and_caps_max_frames() -> None:
     samples = [
-        _SampledFrame(0, 640, 480, 10.0, 0.0, None),
-        _SampledFrame(500, 640, 480, 50.0, 0.1, None),
-        _SampledFrame(1200, 640, 480, 20.0, 0.8, None),
-        _SampledFrame(1700, 640, 480, 80.0, 0.1, None),
-        _SampledFrame(2500, 640, 480, 90.0, 0.9, None),
+        _SampledFrame(0, 640, 480, 10.0, 0.0, spool_path=Path("s_0.jpg")),
+        _SampledFrame(500, 640, 480, 50.0, 0.1, spool_path=Path("s_1.jpg")),
+        _SampledFrame(1200, 640, 480, 20.0, 0.8, spool_path=Path("s_2.jpg")),
+        _SampledFrame(1700, 640, 480, 80.0, 0.1, spool_path=Path("s_3.jpg")),
+        _SampledFrame(2500, 640, 480, 90.0, 0.9, spool_path=Path("s_4.jpg")),
     ]
 
     grouped = _select_best_samples(
