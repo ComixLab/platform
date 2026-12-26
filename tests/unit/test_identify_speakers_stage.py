@@ -159,15 +159,53 @@ def _sample_analysis_dict() -> dict[str, Any]:
 
 
 def _validate_speakers_schema(doc: dict[str, Any]) -> None:
+    """Validate every key, type, bound, and additionalProperties rule in speakers.v1.json."""
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     assert set(doc.keys()) == set(schema["required"])
     assert doc["schema_version"] == "1.0"
     assert doc["status"] in {"awaiting_confirmation", "confirmed"}
-    assert len(doc["cache_key"]) == 64
+    assert isinstance(doc["cache_key"], str) and len(doc["cache_key"]) == 64
+    for field in ("job_id", "workspace_id", "project_id", "transcript_key", "analysis_key"):
+        assert isinstance(doc[field], str) and len(doc[field]) >= 1
+    assert isinstance(doc["diarizer_id"], str) and len(doc["diarizer_id"]) >= 1
+    assert doc["confirmed_at"] is None or (
+        isinstance(doc["confirmed_at"], str) and len(doc["confirmed_at"]) >= 1
+    )
+
+    spk_req = set(schema["properties"]["speakers"]["items"]["required"])
     for spk in doc["speakers"]:
-        assert set(spk.keys()) == set(schema["properties"]["speakers"]["items"]["required"])
+        assert set(spk.keys()) == spk_req
+        assert isinstance(spk["speaker_id"], str) and spk["speaker_id"]
+        assert isinstance(spk["suggested_name"], str) and spk["suggested_name"]
+        assert isinstance(spk["segment_count"], int) and spk["segment_count"] >= 1
+        assert isinstance(spk["total_duration_ms"], int) and spk["total_duration_ms"] >= 0
+        assert isinstance(spk["sample_text"], str)
+        assert isinstance(spk["sample_start_ms"], int) and spk["sample_start_ms"] >= 0
+        assert isinstance(spk["sample_end_ms"], int) and spk["sample_end_ms"] >= 0
+        assert spk["sample_frame_id"] is None or isinstance(spk["sample_frame_id"], str)
+
+    turn_req = set(schema["properties"]["turns"]["items"]["required"])
     for turn in doc["turns"]:
-        assert set(turn.keys()) == set(schema["properties"]["turns"]["items"]["required"])
+        assert set(turn.keys()) == turn_req
+        assert isinstance(turn["segment_id"], int) and turn["segment_id"] >= 0
+        assert isinstance(turn["start_ms"], int) and turn["start_ms"] >= 0
+        assert isinstance(turn["end_ms"], int) and turn["end_ms"] >= 0
+        assert isinstance(turn["speaker_id"], str) and turn["speaker_id"]
+        assert isinstance(turn["text"], str)
+        assert isinstance(turn["confidence"], (int, float))
+        assert 0.0 <= float(turn["confidence"]) <= 1.0
+
+    for char in doc["characters"]:
+        assert set(char.keys()).issubset({"id", "name", "aliases"})
+        assert isinstance(char["id"], str) and char["id"]
+        assert isinstance(char["name"], str) and char["name"]
+        assert all(isinstance(a, str) for a in char.get("aliases", []))
+
+    for mapping in doc["mappings"]:
+        assert set(mapping.keys()) == {"speaker_id", "character_id"}
+        assert isinstance(mapping["speaker_id"], str) and mapping["speaker_id"]
+        cid = mapping["character_id"]
+        assert cid is None or (isinstance(cid, str) and len(cid) >= 1)
 
 
 def _seed_job(jobs: InMemoryJobRepository) -> Job:
@@ -331,11 +369,13 @@ def test_identify_speakers_stage_transitions_job_to_waiting_for_user(tmp_path: P
     assert updated.state == JobState.WAITING_FOR_USER
     stage = updated.stages[4]
     assert stage.status == JobState.WAITING_FOR_USER
-    assert stage.output_key == SPEAKERS_KEY
+    assert stage.output_key is not None
+    assert stage.output_key.startswith("ws_1/prj_1/speakers/job_1/speakers.")
+    assert stage.output_key.endswith(".v1.json")
     assert stage.attempt == 1
 
     out_path = tmp_path / "speakers.v1.json"
-    storage.download_file(bucket=STORY_BUCKET, object_key=SPEAKERS_KEY, dest_path=out_path)
+    storage.download_file(bucket=STORY_BUCKET, object_key=stage.output_key, dest_path=out_path)
     doc = json.loads(out_path.read_text(encoding="utf-8"))
     _validate_speakers_schema(doc)
     assert doc["status"] == "awaiting_confirmation"
@@ -475,9 +515,13 @@ def test_api_get_and_confirm_speakers_end_to_end(tmp_path: Path) -> None:
     assert again.status_code == 409
 
     # Persisted speakers.v1.json matches schema and records confirmation.
+    confirmed_stage = next(
+        s for s in confirmed_job["stages"] if s["stage"] == StageName.IDENTIFY_SPEAKERS.value
+    )
+    assert confirmed_stage["output_key"].startswith("ws_1/prj_1/speakers/job_1/speakers.confirmed.")
     out_path = tmp_path / "confirmed_speakers.v1.json"
     container.storage.download_file(
-        bucket=STORY_BUCKET, object_key=SPEAKERS_KEY, dest_path=out_path
+        bucket=STORY_BUCKET, object_key=confirmed_stage["output_key"], dest_path=out_path
     )
     saved = json.loads(out_path.read_text(encoding="utf-8"))
     _validate_speakers_schema(saved)
@@ -494,3 +538,58 @@ def test_ai_pool_includes_identify_speakers() -> None:
     assert StageName.IDENTIFY_SPEAKERS in _stages_for_pool("ai")
     assert StageName.IDENTIFY_SPEAKERS in _stages_for_pool("all")
     assert StageName.IDENTIFY_SPEAKERS not in _stages_for_pool("media")
+
+
+def test_parse_suggested_names_preserves_devanagari_and_accented_unicode() -> None:
+    diarizer = PauseTurnDiarizer(pause_threshold_ms=500, max_speakers=3)
+    transcript = TranscriptDocument(
+        schema_version="1.0",
+        job_id="job_u",
+        workspace_id="ws_1",
+        project_id="prj_1",
+        audio_key="ws_1/prj_1/working/job_u/audio_16k.wav",
+        language="hi",
+        language_probability=0.95,
+        duration_ms=9000,
+        model_name="small",
+        segments=(
+            TranscriptSegment(id=0, start_ms=0, end_ms=1000, text="Namaste", words=()),
+            TranscriptSegment(id=1, start_ms=2500, end_ms=3500, text="Bonjour", words=()),
+            TranscriptSegment(id=2, start_ms=5000, end_ms=6000, text="Hello", words=()),
+        ),
+    )
+    result = diarizer.diarize(
+        transcript=transcript,
+        character_notes="मीरा: host\nÉmile: guest\nअमित: friend",
+    )
+    assert [s.suggested_name for s in result.speakers] == ["मीरा", "Émile", "अमित"]
+
+
+def test_validate_speakers_schema_rejects_invalid_bounds() -> None:
+    bad_turn = {
+        "schema_version": "1.0",
+        "job_id": "job_1",
+        "workspace_id": "ws_1",
+        "project_id": "prj_1",
+        "transcript_key": TRANSCRIPT_KEY,
+        "analysis_key": ANALYSIS_KEY,
+        "cache_key": "a" * 64,
+        "diarizer_id": "stub",
+        "status": "awaiting_confirmation",
+        "speakers": [],
+        "turns": [
+            {
+                "segment_id": 0,
+                "start_ms": -1,
+                "end_ms": 100,
+                "speaker_id": "spk_0",
+                "text": "hi",
+                "confidence": 2.0,
+            }
+        ],
+        "characters": [],
+        "mappings": [],
+        "confirmed_at": None,
+    }
+    with pytest.raises(AssertionError):
+        _validate_speakers_schema(bad_turn)
