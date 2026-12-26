@@ -9,6 +9,7 @@ from packages.core.domain import (
     AuthPrincipal,
     CompletedPart,
     Job,
+    JobState,
     MediaAnalysisDocument,
     MediaAnalysisResult,
     MediaNormalizeOutput,
@@ -101,6 +102,18 @@ class JobRepositoryPort(Protocol):
     ) -> Job | None: ...
 
     def save(self, job: Job) -> Job: ...
+
+    def transition_waiting_stage(
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        new_stage_status: JobState,
+        new_job_state: JobState,
+    ) -> Job | None:
+        """Atomically transition a WAITING_FOR_USER stage under a lock, or return None."""
+        ...
 
 
 class QueueConsumerPort(Protocol):
