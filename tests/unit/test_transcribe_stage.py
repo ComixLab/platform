@@ -343,7 +343,13 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
         ("ai", (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS)),
         (
             "all",
-            (StageName.VALIDATE, StageName.NORMALIZE, StageName.TRANSCRIBE, StageName.ANALYZE, StageName.IDENTIFY_SPEAKERS),
+            (
+                StageName.VALIDATE, 
+                StageName.NORMALIZE, 
+                StageName.TRANSCRIBE, 
+                StageName.ANALYZE, 
+                StageName.IDENTIFY_SPEAKERS,
+            ),
         ),
     ],
 )
