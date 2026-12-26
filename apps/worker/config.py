@@ -30,6 +30,12 @@ class WorkerSettings(BaseSettings):
     media_target_fps: int = 30
     media_probe_timeout_s: int = 30
     media_normalize_timeout_s: int = 900
+    media_analyze_backend: Literal["stub", "opencv"] = "opencv"
+    media_analyze_timeout_s: int = 600
+    media_analyze_max_frames: int = 120
+    face_detector: Literal["yunet", "haar", "none"] = "yunet"
+    face_model_path: str = ""
+    face_model_id: str = ""
     asr_backend: Literal["stub", "faster_whisper"] = "faster_whisper"
     asr_model: str = "small"
     asr_model_id: str = ""  # provenance label recorded in transcripts; defaults to asr_model
@@ -51,6 +57,7 @@ class WorkerSettings(BaseSettings):
         min_required = (
             max(
                 self.media_probe_timeout_s + (2 * self.media_normalize_timeout_s),
+                self.media_analyze_timeout_s,
                 self.asr_timeout_s,
             )
             + 60
@@ -60,6 +67,6 @@ class WorkerSettings(BaseSettings):
                 "worker_visibility_timeout_seconds "
                 f"({self.worker_visibility_timeout_seconds}) must be >= "
                 f"{min_required} (max(media_probe_timeout_s + 2 * media_normalize_timeout_s, "
-                "asr_timeout_s) + 60)"
+                "media_analyze_timeout_s, asr_timeout_s) + 60)"
             )
         return self

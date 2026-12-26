@@ -41,6 +41,7 @@ WORKSPACE_ID = "ws_1"
 PROJECT_ID = "prj_1"
 JOB_ID = "job_1"
 AUDIO_KEY = f"{WORKSPACE_ID}/{PROJECT_ID}/working/{JOB_ID}/audio_16k.wav"
+WORKING_COPY_KEY = f"{WORKSPACE_ID}/{PROJECT_ID}/working/{JOB_ID}/video_normalized.mp4"
 TRANSCRIPT_KEY = f"{WORKSPACE_ID}/{PROJECT_ID}/transcripts/{JOB_ID}/transcript.v1.json"
 SCHEMA_PATH = (
     Path(__file__).resolve().parents[2] / "packages" / "schemas" / "transcript_document.v1.json"
@@ -152,14 +153,20 @@ def _seed_job(jobs: InMemoryJobRepository, stages: list[StageRun] | None = None)
     return job
 
 
-def _make_message(audio_track_key: str = AUDIO_KEY) -> StageMessage:
+def _make_message(
+    audio_track_key: str = AUDIO_KEY,
+    working_copy_key: str = WORKING_COPY_KEY,
+) -> StageMessage:
     return StageMessage(
         job_id=JOB_ID,
         workspace_id=WORKSPACE_ID,
         project_id=PROJECT_ID,
         stage=StageName.TRANSCRIBE,
         idempotency_key=f"{JOB_ID}:transcribe",
-        payload={"audio_track_key": audio_track_key},
+        payload={
+            "audio_track_key": audio_track_key,
+            "working_copy_key": working_copy_key,
+        },
     )
 
 
@@ -220,11 +227,16 @@ def test_transcribe_stage_happy_path_writes_valid_schema(tmp_path: Path) -> None
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
     assert updated is not None
-    assert updated.state == JobState.SUCCEEDED
+    assert updated.state == JobState.RUNNING
     stage = next(s for s in updated.stages if s.stage == StageName.TRANSCRIBE)
     assert stage.status == JobState.SUCCEEDED
     assert stage.output_key == TRANSCRIPT_KEY
     assert stage.cache_key is not None
+
+    enqueued = [msg for msg in workflow.enqueued if msg.stage == StageName.ANALYZE]
+    assert len(enqueued) == 1
+    assert enqueued[0].payload["working_copy_key"] == WORKING_COPY_KEY
+    assert enqueued[0].payload["transcript_key"] == TRANSCRIPT_KEY
 
 
 @pytest.mark.parametrize(
@@ -295,7 +307,7 @@ def test_transcribe_stage_handles_silent_audio_with_valid_schema(tmp_path: Path)
 
     updated = jobs.get(workspace_id=WORKSPACE_ID, job_id=JOB_ID)
     assert updated is not None
-    assert updated.state == JobState.SUCCEEDED
+    assert updated.state == JobState.RUNNING
 
 
 def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
@@ -327,9 +339,12 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
 @pytest.mark.parametrize(
     ("pool", "expected"),
     [
-        ("media", (StageName.VALIDATE, StageName.NORMALIZE)),
+        ("media", (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)),
         ("ai", (StageName.TRANSCRIBE,)),
-        ("all", (StageName.VALIDATE, StageName.NORMALIZE, StageName.TRANSCRIBE)),
+        (
+            "all",
+            (StageName.VALIDATE, StageName.NORMALIZE, StageName.TRANSCRIBE, StageName.ANALYZE),
+        ),
     ],
 )
 def test_stages_for_pool_routing(

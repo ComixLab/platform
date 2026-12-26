@@ -16,3 +16,6 @@ Every AI model, font, or system binary used in ComixLab MUST be verified for com
 | Systran/faster-whisper-small | Speech Model Weights (CT2) | MIT | Allowed | Approved | Pinned revision `536b0662742c02347bc0e980a01041f333bce120`, baked into the AI image |
 | Whisper | Speech Model Weights | MIT | Allowed | Approved | OpenAI Whisper model weights (default `small`) converted for CTranslate2 |
 | Silero VAD | Voice Activity Detection Model | MIT | Allowed | Approved | Used by `faster-whisper` when `vad_filter=True` |
+| OpenCV (`opencv-python-headless==4.11.0.86`) | Computer Vision Library | Apache-2.0 | Allowed | Approved | Locked in `media` dependency group (`apps/worker/Dockerfile`) for Stage 4 shot detection, sharpness, and YuNet inference |
+| NumPy | Numerical Library | BSD-3-Clause | Allowed | Approved | Transitive dependency of `opencv-python-headless` |
+| OpenCV Zoo YuNet (`face_detection_yunet_2023mar.onnx`) | Face Detection Model Weights | MIT | Allowed | Approved | Pinned commit `f12e12798e8314f7c074a6656816c048dcc95b7a`, SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`, baked into `apps/worker/Dockerfile` |

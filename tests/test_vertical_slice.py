@@ -9,6 +9,7 @@ from apps.api.dependencies import build_container
 from apps.worker.runner import StageRunner
 from packages.adapters.faster_whisper.adapter import StubTranscriptionAdapter
 from packages.adapters.in_memory import InMemoryWorkflowAdapter
+from packages.adapters.opencv_analysis.adapter import StubMediaAnalyzer
 from packages.core.domain import (
     CompletedPart,
     Job,
@@ -114,6 +115,7 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
                 StageRun(StageName.VALIDATE),
                 StageRun(StageName.NORMALIZE),
                 StageRun(StageName.TRANSCRIBE),
+                StageRun(StageName.ANALYZE),
             ],
         )
     )
@@ -136,6 +138,7 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
         source_bucket=container.settings.media_source_bucket,
         working_bucket=container.settings.media_source_bucket,
         transcriber=StubTranscriptionAdapter(),
+        analyzer=StubMediaAnalyzer(),
         story_bucket="cxl-story-documents-dev",
     )
     while container.workflow.enqueued:
@@ -148,13 +151,18 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
         JobState.SUCCEEDED,
         JobState.SUCCEEDED,
         JobState.SUCCEEDED,
+        JobState.SUCCEEDED,
     ]
     assert finished.stages[0].attempt == 1
     assert finished.stages[1].attempt == 1
     assert finished.stages[2].attempt == 1
+    assert finished.stages[3].attempt == 1
     transcript_key = "ws_1/prj_1/transcripts/job_1/transcript.v1.json"
     assert finished.stages[2].output_key == transcript_key
     assert ("cxl-story-documents-dev", transcript_key) in container.storage._objects
+    analysis_key = "ws_1/prj_1/analysis/job_1/analysis.v1.json"
+    assert finished.stages[3].output_key == analysis_key
+    assert ("cxl-story-documents-dev", analysis_key) in container.storage._objects
 
     # Re-delivering a succeeded stage must be a no-op (idempotent).
     runner.handle(
