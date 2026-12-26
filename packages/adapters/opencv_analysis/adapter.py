@@ -224,7 +224,34 @@ def _group_shots(
             groups[-1].append(sample)
     return groups
 
+def _ordered_spooled_samples(group: list[_SampledFrame]) -> list[_SampledFrame]:
+    return sorted(
+        (item for item in group if item.spool_path is not None),
+        key=lambda item: item.sharpness_score,
+        reverse=True,
+    )
 
+
+def _prune_spool_files(samples: list[_SampledFrame], max_frames: int) -> None:
+    """Evict lowest-sharpness spooled JPEGs so disk usage stays bounded by max_frames."""
+    limit = max(0, max_frames)
+    spooled_indices = [idx for idx, item in enumerate(samples) if item.spool_path is not None]
+    while len(spooled_indices) > limit:
+        weakest_idx = min(spooled_indices, key=lambda idx: samples[idx].sharpness_score)
+        weakest = samples[weakest_idx]
+        if weakest.spool_path is not None:
+            weakest.spool_path.unlink(missing_ok=True)
+        samples[weakest_idx] = _SampledFrame(
+            timestamp_ms=weakest.timestamp_ms,
+            width=weakest.width,
+            height=weakest.height,
+            sharpness_score=weakest.sharpness_score,
+            hist_diff=weakest.hist_diff,
+            spool_path=None,
+        )
+        spooled_indices.remove(weakest_idx)
+
+    
 def _select_best_samples(
     samples: list[_SampledFrame],
     *,
@@ -241,7 +268,7 @@ def _select_best_samples(
             f"shot_{idx:04d}",
             group[0].timestamp_ms,
             group[-1].timestamp_ms,
-            sorted(group, key=lambda item: item.sharpness_score, reverse=True),
+            _ordered_spooled_samples(group),
         )
         for idx, group in enumerate(groups, start=1)
     ]
@@ -358,6 +385,7 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
         video_path: Path,
         deadline: float | None,
         spool_dir: Path | None,
+        max_frames: int,
     ) -> tuple[list[_SampledFrame], int]:
         cap = cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
@@ -381,6 +409,7 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
                         cv2, frame, ts_ms, prev_hist, spool_dir, len(samples)
                     )
                     samples.append(sample)
+                    _prune_spool_files(samples, max_frames)
                     last_ts_ms = ts_ms
                 idx += 1
             if idx == 0 or not samples:
@@ -466,7 +495,8 @@ class OpenCVMediaAnalyzer(MediaAnalysisPort):
         deadline = time.monotonic() + self._timeout_seconds if self._timeout_seconds > 0 else None
         with tempfile.TemporaryDirectory(prefix="cxl_spool_") as spool_dir:
             active_spool = Path(spool_dir) if max_frames > 0 else None
-            samples, duration_ms = self._sample_video(cv2, video_path, deadline, active_spool)
+            samples, duration_ms = self._sample_video(
+                cv2, video_path, deadline, active_spool, max_frames)
             grouped = _select_best_samples(
                 samples,
                 scene_threshold=self._scene_threshold,
