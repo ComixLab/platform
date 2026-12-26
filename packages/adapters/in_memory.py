@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import math
+import threading
 from pathlib import Path
 from uuid import uuid4
 
 from packages.core.domain import (
     CompletedPart,
     Job,
+    JobState,
     MultipartUploadInit,
     PresignedPart,
     Project,
@@ -197,6 +199,7 @@ class InMemoryJobRepository:
     def __init__(self) -> None:
         self._jobs: dict[tuple[str, str], Job] = {}
         self._by_key: dict[tuple[str, str, str], str] = {}
+        self._lock = threading.Lock()
 
     def create(self, job: Job) -> Job:
         existing = self.get_by_idempotency_key(
@@ -220,5 +223,26 @@ class InMemoryJobRepository:
         return self._jobs.get((workspace_id, job_id)) if job_id else None
 
     def save(self, job: Job) -> Job:
-        self._jobs[(job.workspace_id, job.id)] = job
-        return job
+        with self._lock:
+            self._jobs[(job.workspace_id, job.id)] = job
+            return job
+
+    def transition_waiting_stage(
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        new_stage_status: JobState,
+        new_job_state: JobState,
+    ) -> Job | None:
+        with self._lock:
+            job = self._jobs.get((workspace_id, job_id))
+            if job is None or job.state != JobState.WAITING_FOR_USER:
+                return None
+            stage_run = next((s for s in job.stages if s.stage == stage), None)
+            if stage_run is None or stage_run.status != JobState.WAITING_FOR_USER:
+                return None
+            stage_run.status = new_stage_status
+            job.state = new_job_state
+            return job
