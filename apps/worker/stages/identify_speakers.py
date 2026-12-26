@@ -8,6 +8,7 @@ import json
 import tempfile
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from packages.core.domain import (
     CandidateFrame,
@@ -174,9 +175,10 @@ def run_identify_speakers_stage(
     ):
         raise PermanentStageError("Invalid or unauthorized analysis_key")
 
+    # Per-attempt immutable key prevents concurrent Stage 5 deliveries from clobbering each other.
     speakers_key = (
         f"{message.workspace_id}/{message.project_id}/speakers/"
-        f"{message.job_id}/speakers.v1.json"
+        f"{message.job_id}/speakers.{uuid4().hex[:12]}.v1.json"
     )
 
     with tempfile.TemporaryDirectory(prefix="cxl_speakers_") as tmp_dir:
