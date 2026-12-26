@@ -476,7 +476,9 @@ def test_api_get_and_confirm_speakers_end_to_end(tmp_path: Path) -> None:
 
     # Persisted speakers.v1.json matches schema and records confirmation.
     out_path = tmp_path / "confirmed_speakers.v1.json"
-    container.storage.download_file(bucket=STORY_BUCKET, object_key=SPEAKERS_KEY, dest_path=out_path)
+    container.storage.download_file(
+        bucket=STORY_BUCKET, object_key=SPEAKERS_KEY, dest_path=out_path
+    )
     saved = json.loads(out_path.read_text(encoding="utf-8"))
     _validate_speakers_schema(saved)
     assert saved["status"] == "confirmed"
