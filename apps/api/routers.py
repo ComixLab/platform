@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+import json
+import tempfile
+from pathlib import Path
+from typing import Annotated, Any
 from uuid import uuid4
 
 import structlog
@@ -12,12 +15,17 @@ from apps.api.dependencies import Container, get_container, get_workspace_id
 from apps.api.dto import (
     CompleteUploadRequest,
     CompleteUploadResponse,
+    ConfirmCharacterDTO,
+    ConfirmSpeakersRequest,
     CreateProjectRequest,
     InitUploadRequest,
     InitUploadResponse,
     JobResponse,
     PresignedPartDTO,
     ProjectResponse,
+    SpeakerClusterDTO,
+    SpeakerMappingDTO,
+    SpeakersResponse,
     to_job_response,
 )
 from apps.api.openapi import COMMON_ERRORS
@@ -31,7 +39,9 @@ from packages.core.domain import (
     StageName,
     StageRun,
     build_tenant_object_key,
+    is_tenant_job_artifact_key,
     is_tenant_source_key,
+    utc_now,
 )
 
 logger = structlog.get_logger("comixlab.api")
@@ -55,6 +65,66 @@ def _require_owned_object_key(workspace_id: str, project_id: str, object_key: st
     """Reject object keys outside the caller's tenant/project source prefix."""
     if not is_tenant_source_key(workspace_id, project_id, object_key):
         raise HTTPException(status_code=400, detail="object_key does not belong to this project")
+
+
+def _find_stage(job: Job, stage: StageName) -> StageRun | None:
+    for item in job.stages:
+        if item.stage == stage:
+            return item
+    return None
+
+
+def _load_speakers_artifact(container: Container, job: Job) -> tuple[str, dict[str, Any]]:
+    """Download and parse speakers.v1.json for a job whose Stage 5 has written output."""
+    stage_run = _find_stage(job, StageName.IDENTIFY_SPEAKERS)
+    if stage_run is None or not stage_run.output_key:
+        raise HTTPException(status_code=409, detail="Speakers have not been identified yet")
+    if not is_tenant_job_artifact_key(
+        job.workspace_id, job.project_id, job.id, "speakers", stage_run.output_key
+    ):
+        raise HTTPException(status_code=409, detail="Invalid speakers artifact key")
+
+    with tempfile.TemporaryDirectory(prefix="cxl_api_spk_") as tmp_dir:
+        dest = Path(tmp_dir) / "speakers.v1.json"
+        try:
+            container.storage.download_file(
+                bucket=container.settings.media_story_bucket,
+                object_key=stage_run.output_key,
+                dest_path=dest,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=409, detail="Speakers artifact is unavailable") from exc
+        raw: dict[str, Any] = json.loads(dest.read_text(encoding="utf-8"))
+    return stage_run.output_key, raw
+
+
+def _validate_speaker_confirmation(
+    payload: ConfirmSpeakersRequest,
+    detected_speaker_ids: set[str],
+) -> None:
+    """Ensure confirmed character IDs and speaker mappings are internally consistent."""
+    character_ids: set[str] = set()
+    for char in payload.characters:
+        if char.id in character_ids:
+            raise HTTPException(status_code=400, detail=f"Duplicate character id: {char.id}")
+        character_ids.add(char.id)
+
+    seen_speakers: set[str] = set()
+    for mapping in payload.mappings:
+        if mapping.speaker_id in seen_speakers:
+            raise HTTPException(
+                status_code=400, detail=f"Duplicate speaker_id in mappings: {mapping.speaker_id}"
+            )
+        seen_speakers.add(mapping.speaker_id)
+        if mapping.speaker_id not in detected_speaker_ids:
+            raise HTTPException(
+                status_code=400, detail=f"Unknown speaker_id: {mapping.speaker_id}"
+            )
+        if mapping.character_id is not None and mapping.character_id not in character_ids:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown character_id in mapping: {mapping.character_id}",
+            )
 
 
 def _create_initial_job(
@@ -310,4 +380,86 @@ def get_job(
     job = container.jobs.get(workspace_id=workspace_id, job_id=job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
+    return to_job_response(job)
+
+
+@jobs_router.get(
+    "/jobs/{job_id}/speakers",
+    response_model=SpeakersResponse,
+    responses={
+        404: {"description": "Job not found."},
+        409: {"description": "Speakers have not been identified yet."},
+    },
+)
+def get_job_speakers(
+    job_id: str,
+    workspace_id: WorkspaceDep,
+    container: ContainerDep,
+) -> SpeakersResponse:
+    """Return detected speaker clusters and any saved character mappings for a job."""
+    job = container.jobs.get(workspace_id=workspace_id, job_id=job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    _, raw = _load_speakers_artifact(container, job)
+    return SpeakersResponse(
+        job_id=job.id,
+        status=raw["status"],
+        diarizer_id=raw["diarizer_id"],
+        speakers=[SpeakerClusterDTO(**item) for item in raw.get("speakers", [])],
+        characters=[ConfirmCharacterDTO(**item) for item in raw.get("characters", [])],
+        mappings=[SpeakerMappingDTO(**item) for item in raw.get("mappings", [])],
+        confirmed_at=raw.get("confirmed_at"),
+    )
+
+
+@jobs_router.post(
+    "/jobs/{job_id}/confirm-speakers",
+    response_model=JobResponse,
+    responses={
+        400: {"description": "Invalid character or speaker mapping."},
+        404: {"description": "Job not found."},
+        409: {"description": "Job is not awaiting speaker confirmation."},
+    },
+)
+def confirm_speakers(
+    job_id: str,
+    payload: ConfirmSpeakersRequest,
+    workspace_id: WorkspaceDep,
+    container: ContainerDep,
+) -> JobResponse:
+    """Confirm speaker-to-character mappings and advance the job out of waiting_for_user."""
+    job = container.jobs.get(workspace_id=workspace_id, job_id=job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    stage_run = _find_stage(job, StageName.IDENTIFY_SPEAKERS)
+    if (
+        job.state != JobState.WAITING_FOR_USER
+        or stage_run is None
+        or stage_run.status != JobState.WAITING_FOR_USER
+    ):
+        raise HTTPException(status_code=409, detail="Job is not awaiting speaker confirmation")
+
+    speakers_key, raw = _load_speakers_artifact(container, job)
+    detected_ids = {str(item["speaker_id"]) for item in raw.get("speakers", [])}
+    _validate_speaker_confirmation(payload, detected_ids)
+
+    raw["status"] = "confirmed"
+    raw["characters"] = [c.model_dump() for c in payload.characters]
+    raw["mappings"] = [m.model_dump() for m in payload.mappings]
+    raw["confirmed_at"] = utc_now().isoformat()
+
+    with tempfile.TemporaryDirectory(prefix="cxl_api_spk_write_") as tmp_dir:
+        src = Path(tmp_dir) / "speakers.v1.json"
+        src.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+        container.storage.upload_file(
+            bucket=container.settings.media_story_bucket,
+            object_key=speakers_key,
+            src_path=src,
+            content_type="application/json",
+        )
+
+    # Until Stage 6 (comixlab.ai.build-story) lands, confirming speakers completes the job.
+    stage_run.status = JobState.SUCCEEDED
+    job.state = JobState.SUCCEEDED
+    container.jobs.save(job)
     return to_job_response(job)
