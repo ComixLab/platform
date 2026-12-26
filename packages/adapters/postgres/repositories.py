@@ -292,3 +292,36 @@ class PostgresJobRepository:
                 return job
         except SQLAlchemyError as exc:
             raise PersistenceError(str(exc)) from exc
+
+    def transition_waiting_stage(
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        new_stage_status: JobState,
+        new_job_state: JobState,
+    ) -> Job | None:
+        try:
+            with self._session_factory() as session:
+                stmt = (
+                    select(JobModel)
+                    .options(selectinload(JobModel.stages))
+                    .where(
+                        JobModel.workspace_id == workspace_id,
+                        JobModel.id == job_id,
+                    )
+                    .with_for_update()
+                )
+                row = session.scalar(stmt)
+                if row is None or row.state != JobState.WAITING_FOR_USER.value:
+                    return None
+                stage_row = next((s for s in row.stages if s.stage == stage.value), None)
+                if stage_row is None or stage_row.status != JobState.WAITING_FOR_USER.value:
+                    return None
+                stage_row.status = new_stage_status.value
+                row.state = new_job_state.value
+                session.commit()
+                return _to_job(row)
+        except SQLAlchemyError as exc:
+            raise PersistenceError(str(exc)) from exc
