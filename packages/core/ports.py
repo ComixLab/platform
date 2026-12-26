@@ -111,6 +111,7 @@ class JobRepositoryPort(Protocol):
         stage: StageName,
         new_stage_status: JobState,
         new_job_state: JobState,
+        new_output_key: str | None = None,
     ) -> Job | None:
         """Atomically transition a WAITING_FOR_USER stage under a lock, or return None."""
         ...
