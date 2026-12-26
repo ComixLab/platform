@@ -10,6 +10,7 @@ from apps.worker.runner import StageRunner
 from packages.adapters.faster_whisper.adapter import StubTranscriptionAdapter
 from packages.adapters.in_memory import InMemoryWorkflowAdapter
 from packages.adapters.opencv_analysis.adapter import StubMediaAnalyzer
+from packages.adapters.speaker_diarization.adapter import StubSpeakerDiarizer
 from packages.core.domain import (
     CompletedPart,
     Job,
@@ -116,6 +117,7 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
                 StageRun(StageName.NORMALIZE),
                 StageRun(StageName.TRANSCRIBE),
                 StageRun(StageName.ANALYZE),
+                StageRun(StageName.IDENTIFY_SPEAKERS),
             ],
         )
     )
@@ -139,6 +141,7 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
         working_bucket=container.settings.media_source_bucket,
         transcriber=StubTranscriptionAdapter(),
         analyzer=StubMediaAnalyzer(),
+        diarizer=StubSpeakerDiarizer(),
         story_bucket="cxl-story-documents-dev",
     )
     while container.workflow.enqueued:
@@ -146,12 +149,13 @@ def test_multipart_upload_and_worker_vertical_slice() -> None:
 
     finished = container.jobs.get(workspace_id="ws_1", job_id="job_1")
     assert finished is not None
-    assert finished.state == JobState.SUCCEEDED
+    assert finished.state == JobState.WAITING_FOR_USER
     assert [stage.status for stage in finished.stages] == [
         JobState.SUCCEEDED,
         JobState.SUCCEEDED,
         JobState.SUCCEEDED,
         JobState.SUCCEEDED,
+        JobState.WAITING_FOR_USER,
     ]
     assert finished.stages[0].attempt == 1
     assert finished.stages[1].attempt == 1

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import math
+import threading
 from pathlib import Path
 from uuid import uuid4
 
 from packages.core.domain import (
     CompletedPart,
     Job,
+    JobState,
     MultipartUploadInit,
     PresignedPart,
     Project,
@@ -18,6 +20,7 @@ from packages.core.domain import (
     StageMessage,
     StageName,
 )
+from packages.core.errors import StorageObjectNotFoundError
 
 
 class InMemoryStorageAdapter:
@@ -92,7 +95,7 @@ class InMemoryStorageAdapter:
     def download_file(self, *, bucket: str, object_key: str, dest_path: Path) -> int:
         key = (bucket, object_key)
         if key not in self._objects:
-            raise FileNotFoundError(f"Object not found: {bucket}/{object_key}")
+            raise StorageObjectNotFoundError(f"Object not found: {bucket}/{object_key}")
         data = self._objects[key]
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         dest_path.write_bytes(data)
@@ -197,6 +200,7 @@ class InMemoryJobRepository:
     def __init__(self) -> None:
         self._jobs: dict[tuple[str, str], Job] = {}
         self._by_key: dict[tuple[str, str, str], str] = {}
+        self._lock = threading.Lock()
 
     def create(self, job: Job) -> Job:
         existing = self.get_by_idempotency_key(
@@ -220,5 +224,55 @@ class InMemoryJobRepository:
         return self._jobs.get((workspace_id, job_id)) if job_id else None
 
     def save(self, job: Job) -> Job:
-        self._jobs[(job.workspace_id, job.id)] = job
-        return job
+        with self._lock:
+            existing = self._jobs.get((job.workspace_id, job.id))
+            if existing is not None:
+                if existing.state in (JobState.CANCELLED, JobState.SUCCEEDED) or (
+                    existing.state == JobState.WAITING_FOR_USER
+                    and job.state in (JobState.QUEUED, JobState.RUNNING)
+                ):
+                    job.state = existing.state
+                existing_by_stage = {s.stage: s for s in existing.stages}
+                merged = list(existing.stages)
+                for incoming in job.stages:
+                    prev = existing_by_stage.get(incoming.stage)
+                    if prev is None:
+                        merged.append(incoming)
+                        existing_by_stage[incoming.stage] = incoming
+                    elif prev.status == JobState.SUCCEEDED or (
+                        prev.status == JobState.WAITING_FOR_USER
+                        and incoming.status != JobState.SUCCEEDED
+                    ):
+                        continue
+                    else:
+                        prev.status = incoming.status
+                        prev.attempt = max(prev.attempt, incoming.attempt)
+                        prev.cache_key = incoming.cache_key
+                        prev.output_key = incoming.output_key
+                        prev.error_code = incoming.error_code
+                job.stages = merged
+            self._jobs[(job.workspace_id, job.id)] = job
+            return job
+
+    def transition_waiting_stage(
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        new_stage_status: JobState,
+        new_job_state: JobState,
+        new_output_key: str | None = None,
+    ) -> Job | None:
+        with self._lock:
+            job = self._jobs.get((workspace_id, job_id))
+            if job is None or job.state != JobState.WAITING_FOR_USER:
+                return None
+            stage_run = next((s for s in job.stages if s.stage == stage), None)
+            if stage_run is None or stage_run.status != JobState.WAITING_FOR_USER:
+                return None
+            stage_run.status = new_stage_status
+            if new_output_key is not None:
+                stage_run.output_key = new_output_key
+            job.state = new_job_state
+            return job

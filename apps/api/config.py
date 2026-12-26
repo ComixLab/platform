@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     env: str = "local"
     media_source_bucket: str = "cxl-source-videos-dev"
+    media_story_bucket: str = "cxl-story-documents-dev"
     media_max_upload_mb: int = 2048
     # Swagger UI / ReDoc / openapi.json. None = on everywhere except env == "prod".
     api_docs_enabled: bool | None = None

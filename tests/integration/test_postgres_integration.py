@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import threading
 
 import pytest
 from alembic import command
@@ -131,6 +132,51 @@ def test_postgres_migrations_and_repository_roundtrip(
         assert reloaded.state == JobState.RUNNING
         assert reloaded.stages[0].status == JobState.SUCCEEDED
         assert reloaded.stages[0].output_key == long_key
+
+        # Verify concurrent transition_waiting_stage single-winner lock in PostgreSQL
+        wait_job = jobs.create(
+            Job(
+                id="job_pg_wait",
+                workspace_id="ws_pg_alpha",
+                project_id="prj_pg_001",
+                idempotency_key="idem-pg-wait",
+                state=JobState.WAITING_FOR_USER,
+                stages=[
+                    StageRun(
+                        stage=StageName.IDENTIFY_SPEAKERS,
+                        status=JobState.WAITING_FOR_USER,
+                        attempt=1,
+                        output_key="ws_pg_alpha/prj_pg_001/speakers/job_pg_wait/s.v1.json",
+                    )
+                ],
+            )
+        )
+        barrier = threading.Barrier(2)
+        outcomes: list[Job | None] = []
+        outcomes_lock = threading.Lock()
+
+        def _confirm(idx: int) -> None:
+            barrier.wait()
+            res = jobs.transition_waiting_stage(
+                workspace_id="ws_pg_alpha",
+                job_id=wait_job.id,
+                stage=StageName.IDENTIFY_SPEAKERS,
+                new_stage_status=JobState.SUCCEEDED,
+                new_job_state=JobState.SUCCEEDED,
+                new_output_key=f"ws_pg_alpha/prj_pg_001/speakers/job_pg_wait/c.{idx}.v1.json",
+            )
+            with outcomes_lock:
+                outcomes.append(res)
+
+        t1 = threading.Thread(target=_confirm, args=(1,))
+        t2 = threading.Thread(target=_confirm, args=(2,))
+        t1.start()
+        t2.start()
+        t1.join(timeout=10)
+        t2.join(timeout=10)
+        winners = [o for o in outcomes if o is not None]
+        assert len(winners) == 1
+        assert outcomes.count(None) == 1
 
         # Verify DB connectivity & clean downgrade/upgrade cycle
         with engine.connect() as conn:

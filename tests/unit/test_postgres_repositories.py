@@ -305,3 +305,104 @@ def test_job_save_succeeded_is_terminal_and_keeps_later_stage_rows(tmp_path: Pat
     saved = jobs.get(workspace_id="ws_alpha", job_id="job_t")
     assert saved is not None and saved.state == JobState.SUCCEEDED
     assert {s.stage for s in saved.stages} == {StageName.VALIDATE, StageName.TRANSCRIBE}
+
+
+def test_transition_waiting_stage_contract_and_waiting_guard(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_w",
+            workspace_id="ws_alpha",
+            title="W",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    job = Job(
+        id="job_w",
+        workspace_id="ws_alpha",
+        project_id="prj_w",
+        idempotency_key="k_w",
+        state=JobState.WAITING_FOR_USER,
+        stages=[
+            StageRun(
+                stage=StageName.IDENTIFY_SPEAKERS,
+                status=JobState.WAITING_FOR_USER,
+                attempt=1,
+                output_key="ws_alpha/prj_w/speakers/job_w/speakers.aaa.v1.json",
+            )
+        ],
+    )
+    jobs.create(job)
+
+    # Stale RUNNING save must not regress WAITING_FOR_USER.
+    stale = Job(
+        id="job_w",
+        workspace_id="ws_alpha",
+        project_id="prj_w",
+        idempotency_key="k_w",
+        state=JobState.RUNNING,
+        stages=[
+            StageRun(
+                stage=StageName.IDENTIFY_SPEAKERS,
+                status=JobState.RUNNING,
+                attempt=1,
+                output_key="ws_alpha/prj_w/speakers/job_w/speakers.stale.v1.json",
+            )
+        ],
+    )
+    jobs.save(stale)
+    preserved = jobs.get(workspace_id="ws_alpha", job_id="job_w")
+    assert preserved is not None
+    assert preserved.state == JobState.WAITING_FOR_USER
+    assert preserved.stages[0].status == JobState.WAITING_FOR_USER
+    assert preserved.stages[0].output_key == "ws_alpha/prj_w/speakers/job_w/speakers.aaa.v1.json"
+
+    # Wrong workspace or missing stage returns None.
+    assert (
+        jobs.transition_waiting_stage(
+            workspace_id="ws_other",
+            job_id="job_w",
+            stage=StageName.IDENTIFY_SPEAKERS,
+            new_stage_status=JobState.SUCCEEDED,
+            new_job_state=JobState.SUCCEEDED,
+        )
+        is None
+    )
+    assert (
+        jobs.transition_waiting_stage(
+            workspace_id="ws_alpha",
+            job_id="job_w",
+            stage=StageName.BUILD_STORY,
+            new_stage_status=JobState.SUCCEEDED,
+            new_job_state=JobState.SUCCEEDED,
+        )
+        is None
+    )
+
+    # First valid transition succeeds and updates output_key atomically.
+    confirmed_key = "ws_alpha/prj_w/speakers/job_w/speakers.confirmed.111.v1.json"
+    won = jobs.transition_waiting_stage(
+        workspace_id="ws_alpha",
+        job_id="job_w",
+        stage=StageName.IDENTIFY_SPEAKERS,
+        new_stage_status=JobState.SUCCEEDED,
+        new_job_state=JobState.SUCCEEDED,
+        new_output_key=confirmed_key,
+    )
+    assert won is not None
+    assert won.state == JobState.SUCCEEDED
+    assert won.stages[0].output_key == confirmed_key
+
+    # Second confirmation returns None.
+    assert (
+        jobs.transition_waiting_stage(
+            workspace_id="ws_alpha",
+            job_id="job_w",
+            stage=StageName.IDENTIFY_SPEAKERS,
+            new_stage_status=JobState.SUCCEEDED,
+            new_job_state=JobState.SUCCEEDED,
+            new_output_key="ws_alpha/prj_w/speakers/job_w/speakers.confirmed.222.v1.json",
+        )
+        is None
+    )
