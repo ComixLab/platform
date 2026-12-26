@@ -9,6 +9,8 @@ from packages.core.domain import (
     AuthPrincipal,
     CompletedPart,
     Job,
+    JobState,
+    MediaAnalysisDocument,
     MediaAnalysisResult,
     MediaNormalizeOutput,
     MediaProbe,
@@ -17,8 +19,10 @@ from packages.core.domain import (
     QueuedStageMessage,
     QueueReceipt,
     SourceAsset,
+    SpeakerDiarizationResult,
     StageMessage,
     StageName,
+    TranscriptDocument,
     TranscriptResult,
 )
 
@@ -99,6 +103,19 @@ class JobRepositoryPort(Protocol):
 
     def save(self, job: Job) -> Job: ...
 
+    def transition_waiting_stage(
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        new_stage_status: JobState,
+        new_job_state: JobState,
+        new_output_key: str | None = None,
+    ) -> Job | None:
+        """Atomically transition a WAITING_FOR_USER stage under a lock, or return None."""
+        ...
+
 
 class QueueConsumerPort(Protocol):
     """Queue consumer port for receiving and acknowledging pipeline stage messages."""
@@ -154,3 +171,16 @@ class MediaAnalysisPort(Protocol):
         *,
         max_frames: int = 120,
     ) -> MediaAnalysisResult: ...
+
+
+class SpeakerDiarizationPort(Protocol):
+    """Speaker diarization port grouping transcript segments into speaker clusters."""
+
+    def diarize(
+        self,
+        *,
+        transcript: TranscriptDocument,
+        analysis: MediaAnalysisDocument | None = None,
+        audio_path: Path | None = None,
+        character_notes: str | None = None,
+    ) -> SpeakerDiarizationResult: ...

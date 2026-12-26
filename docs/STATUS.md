@@ -14,7 +14,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | 2 `comixlab.media.normalize` | Done | ADR-0004; portrait-safe scale, `veryfast`. 10/30-minute timing unverified (issue) |
 | 3 `comixlab.ai.transcribe` | Done | ADR-0005; faster-whisper `small`. English WER 0.071, Hindi WER 0.524 (FLEURS, CPU) |
 | 4 `comixlab.media.analyze` | Built | ADR-0008; OpenCV + pluggable `FaceDetectorStrategy` (`yunet` default, `haar`/`none` for eval); OCR deferred (`has_text_overlay=null`) |
-| 5 `identify-speakers` | Open | Manual speaker labels accepted for alpha (owner decision) |
+| 5 `comixlab.ai.identify-speakers` | Built | ADR-0009; `SpeakerDiarizationPort` (`pause_heuristic` default, `single_speaker` baseline), `waiting_for_user`, `GET /v1/jobs/{id}/speakers`, `POST /v1/jobs/{id}/confirm-speakers` |
 | 6 `build-story` | Open | Needs queues and an `EditProposal` flow (AGENTS.md law 4) |
 | 7 `plan-pages` | Open | |
 | 8 `stylize` / `compose` / `export` | Open | No renderer, editor, or web app yet |
@@ -50,4 +50,5 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 | Hinglish eval loader (CS-FLEURS, non-commercial licence) | Before Hinglish launch |
 | `stage_runs` timestamps, Sentry/OTel startup, import-linter beyond `packages.core` | Before alpha users |
 | Prune losing Stage 4 face detector (`yunet` vs `haar` strategy) after eval | After Stage 4 eval |
+| Prune losing Stage 5 diarizer (`pause_heuristic` vs `single_speaker`) or upgrade to audio diarizer | R1-Beta / after alpha eval |
 | Postgres cost verification (Students free-offer claim unverified) | Now (owner) |

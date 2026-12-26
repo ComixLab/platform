@@ -8,14 +8,20 @@ from pathlib import Path
 SCHEMAS_DIR = Path("packages/schemas")
 GENERATED_DIR = SCHEMAS_DIR / "generated" / "python"
 
+REQUIRED_SCHEMA_TITLES = {
+    "story_document.v1.schema.json": "StoryDocumentV1",
+    "speakers.v1.json": "SpeakersDocumentV1",
+}
+
 
 def main() -> None:
     """Validate source JSON schemas and refresh generated Python markers."""
     GENERATED_DIR.mkdir(parents=True, exist_ok=True)
-    story_schema_path = SCHEMAS_DIR / "story_document.v1.schema.json"
-    schema = json.loads(story_schema_path.read_text(encoding="utf-8"))
-    if schema.get("title") != "StoryDocumentV1":
-        raise ValueError("Unexpected StoryDocument schema title")
+    for filename, expected_title in REQUIRED_SCHEMA_TITLES.items():
+        schema_path = SCHEMAS_DIR / filename
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        if schema.get("title") != expected_title:
+            raise ValueError(f"Unexpected schema title in {filename}: {schema.get('title')}")
 
     marker = GENERATED_DIR / "__init__.py"
     marker.write_text(

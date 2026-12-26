@@ -1,0 +1,43 @@
+"""CloudflareR2StorageAdapter.download_file error translation."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packages.adapters.r2 import CloudflareR2StorageAdapter
+from packages.core.errors import PersistenceError, StorageObjectNotFoundError
+
+
+class _ClientError(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.response: dict[str, Any] = {"Error": {"Code": code}}
+
+
+class _FakeS3:
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+
+    def download_file(self, bucket: str, key: str, dest: str) -> None:
+        raise self._exc
+
+
+def _adapter(exc: Exception) -> CloudflareR2StorageAdapter:
+    adapter = object.__new__(CloudflareR2StorageAdapter)
+    adapter._s3 = _FakeS3(exc)
+    return adapter
+
+
+@pytest.mark.parametrize("code", ["404", "NoSuchKey", "NotFound"])
+def test_missing_object_maps_to_storage_object_not_found(code: str, tmp_path: Path) -> None:
+    with pytest.raises(StorageObjectNotFoundError):
+        _adapter(_ClientError(code)).download_file(
+            bucket="b", object_key="k", dest_path=tmp_path / "out"
+        )
+
+
+@pytest.mark.parametrize("exc", [_ClientError("AccessDenied"), RuntimeError("boom")])
+def test_other_failures_map_to_persistence_error(exc: Exception, tmp_path: Path) -> None:
+    with pytest.raises(PersistenceError):
+        _adapter(exc).download_file(bucket="b", object_key="k", dest_path=tmp_path / "out")

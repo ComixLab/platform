@@ -72,6 +72,29 @@ def main() -> int:
         job = requests.get(f"{api}/v1/jobs/{job_id}", headers=_headers(), timeout=30).json()
         stages = ", ".join(f"{s['stage'].rsplit('.', 1)[-1]}:{s['status']}" for s in job["stages"])
         print(f"  {job['state']}  [{stages}]")
+        if job["state"] == "waiting_for_user":
+            spk_resp = requests.get(
+                f"{api}/v1/jobs/{job_id}/speakers", headers=_headers(), timeout=30
+            )
+            spk_resp.raise_for_status()
+            detected = spk_resp.json().get("speakers", [])
+            characters = [
+                {"id": f"char_{i + 1}", "name": s["suggested_name"], "aliases": []}
+                for i, s in enumerate(detected)
+            ] or [{"id": "char_1", "name": "Speaker 1", "aliases": []}]
+            mappings = [
+                {"speaker_id": s["speaker_id"], "character_id": f"char_{i + 1}"}
+                for i, s in enumerate(detected)
+            ]
+            confirm = requests.post(
+                f"{api}/v1/jobs/{job_id}/confirm-speakers",
+                json={"characters": characters, "mappings": mappings},
+                headers=_headers(),
+                timeout=30,
+            )
+            confirm.raise_for_status()
+            print(f"  confirmed {len(mappings)} speaker(s)")
+            continue
         if job["state"] == "succeeded":
             return 0
         if job["state"] in {"failed", "cancelled"}:

@@ -37,3 +37,7 @@ class PermanentStageError(RuntimeError):
 
 class TranscriptionError(RuntimeError):
     """Retryable speech-to-text failure raised by transcription adapters."""
+
+
+class StorageObjectNotFoundError(FileNotFoundError):
+    """Requested object key does not exist in object storage."""
