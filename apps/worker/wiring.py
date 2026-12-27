@@ -19,6 +19,7 @@ from packages.core.domain import StageName
 from packages.core.ports import (
     JobRepositoryPort,
     MediaAnalysisPort,
+    PagePlannerPort,
     ProjectRepositoryPort,
     QueueConsumerPort,
     SpeakerDiarizationPort,
@@ -34,7 +35,12 @@ def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...
     if pool == "media":
         return (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)
     if pool == "ai":
-        return (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS, StageName.BUILD_STORY)
+        return (
+            StageName.TRANSCRIBE,
+            StageName.IDENTIFY_SPEAKERS,
+            StageName.BUILD_STORY,
+            StageName.PLAN_PAGES,
+        )
     return (
         StageName.VALIDATE,
         StageName.NORMALIZE,
@@ -42,6 +48,7 @@ def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...
         StageName.ANALYZE,
         StageName.IDENTIFY_SPEAKERS,
         StageName.BUILD_STORY,
+        StageName.PLAN_PAGES,
     )
 
 
@@ -143,6 +150,17 @@ def _build_story_builder(cfg: WorkerSettings) -> StoryBuilderPort:
     )
 
 
+def _build_page_planner(cfg: WorkerSettings) -> PagePlannerPort:
+    """Construct Stage 7 page planner adapter from worker settings."""
+    from packages.adapters.page_planner.adapter import build_page_planner
+
+    return build_page_planner(
+        cfg.page_planner_backend,
+        max_panels_per_page=cfg.page_planner_max_panels_per_page,
+        max_bubble_chars=cfg.page_planner_max_bubble_chars,
+    )
+
+
 def _stage_settings(cfg: WorkerSettings) -> StageSettings:
     return StageSettings(
         source_bucket=cfg.media_source_bucket,
@@ -154,6 +172,7 @@ def _stage_settings(cfg: WorkerSettings) -> StageSettings:
         max_dimension=cfg.media_max_dimension,
         target_fps=cfg.media_target_fps,
         media_analyze_max_frames=cfg.media_analyze_max_frames,
+        page_planner_target_pages=cfg.page_planner_target_pages or None,
     )
 
 
@@ -175,6 +194,7 @@ def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
         analyzer=_build_analyzer(cfg) if StageName.ANALYZE in stages else None,
         diarizer=_build_diarizer(cfg) if StageName.IDENTIFY_SPEAKERS in stages else None,
         story_builder=_build_story_builder(cfg) if StageName.BUILD_STORY in stages else None,
+        page_planner=_build_page_planner(cfg) if StageName.PLAN_PAGES in stages else None,
         settings=_stage_settings(cfg),
     )
     return runner, consumer
