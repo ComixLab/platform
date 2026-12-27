@@ -25,6 +25,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | --- | --- | --- |
 | Multipart upload, tenant keys, per-upload token, size check | Done | |
 | Code-quality gates: size limits, duplicate-block check, Ruff PLR2004/PLR0913 | Done | `scripts/check_code_size.py`, `scripts/check_duplicates.py`, `pyproject.toml`; AI reviewers told to check cross-file DRY and magic values |
+| Checkpointed stage handoff (output key saved before publishing; replay reuses it) | Done | ADR-0013; `StageHandoff.resume`, `StageHandlers._checkpoint` |
 | Job state, retry, cancel semantics | Done | ADR-0006 |
 | Postgres repositories, Alembic | Done | Monotonic, row-locked `save()` |
 | Clerk JWT auth, authorized parties, CORS | Done | ADR-0003; browser flow untested (no web app) |
@@ -39,7 +40,7 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 
 | Gap | Trigger |
 | --- | --- |
-| Outbox for stranded uploads (asset saved, enqueue lost) | Before alpha users |
+| Outbox for stranded uploads and confirm-speakers (state saved, enqueue lost outside a worker) | Before alpha users |
 | True stage lease (duplicate concurrent execution) | Before alpha users |
 | Private container images (GHCR read token, registry blocks) | Before alpha users |
 | User-assigned managed identity (no RBAC-before-job ordering) | Before alpha users |

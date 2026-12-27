@@ -127,5 +127,5 @@ Stage 7 (`packages/adapters/page_planner/`, ADR-0012) selects panels, condenses 
 - **Technical Design:** [`docs/architecture/TECHNICAL_DESIGN.md`](./docs/architecture/TECHNICAL_DESIGN.md)
 - **Infrastructure & Operations ($0 Dev Stack):** [`docs/architecture/INFRASTRUCTURE.md`](./docs/architecture/INFRASTRUCTURE.md)
 - **Architecture diagram (topology, hexagonal layers, pipeline, request flow, delivery):** [`docs/architecture/comixlab-architecture.excalidraw`](./docs/architecture/comixlab-architecture.excalidraw). Open it at <https://excalidraw.com> via menu > Open (or Cmd+O). Update it in the same PR as any change to stages, queues, ports, or topology.
-- **ADRs:** [`0001`](./docs/adr/0001-hexagonal-modular-monolith.md), [`0002`](./docs/adr/0002-postgres-sqlalchemy-alembic-persistence.md)
+- **ADRs:** [`0001`](./docs/adr/0001-hexagonal-modular-monolith.md), [`0002`](./docs/adr/0002-postgres-sqlalchemy-alembic-persistence.md), [`0013` checkpointed stage handoff](./docs/adr/0013-checkpointed-stage-handoff.md) (a stage records its output key before publishing the next stage, so a worker killed mid-handoff replays the same artifact; see also ADR-0011/0012)
 - **Approved Models, Fonts & Binaries:** [`docs/LICENSES.md`](./docs/LICENSES.md)

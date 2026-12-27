@@ -75,7 +75,8 @@ class StageRunner:
         if self._skip_if_settled(job, stage_run, message):
             return
 
-        job.state = JobState.RUNNING
+        if job.state != JobState.SUCCEEDED:  # replays must not reopen a finished job
+            job.state = JobState.RUNNING
         stage_run.status = JobState.RUNNING
         stage_run.attempt += 1
         self._jobs.save(job)
@@ -126,13 +127,12 @@ class StageRunner:
     def fail_job(self, message: StageMessage, *, error_code: str) -> None:
         """Mark the job and stage FAILED without executing (e.g. retries exhausted)."""
         job = self._jobs.get(workspace_id=message.workspace_id, job_id=message.job_id)
-        if job is None or job.state in (
-            JobState.CANCELLED,
-            JobState.SUCCEEDED,
-            JobState.WAITING_FOR_USER,
-        ):
+        if job is None or job.state in (JobState.CANCELLED, JobState.WAITING_FOR_USER):
             return
         stage_run = self._get_or_create_stage(job.stages, message.stage)
+        if job.state == JobState.SUCCEEDED:
+            self._heal_checkpointed_stage(job, stage_run)
+            return
         if stage_run.status == JobState.SUCCEEDED:
             # Work finished but its ack was lost: heal instead of failing a healthy job.
             if message.stage == TERMINAL_STAGE:
@@ -148,6 +148,13 @@ class StageRunner:
         job.state = JobState.FAILED
         self._jobs.save(job)
         log_event(message, "stage_failed", error_code=error_code)
+
+    def _heal_checkpointed_stage(self, job: Job, stage_run: StageRun) -> None:
+        """A later stage finished the job, so this stage's checkpointed output was consumed."""
+        if stage_run.output_key and stage_run.status != JobState.SUCCEEDED:
+            stage_run.status = JobState.SUCCEEDED
+            stage_run.error_code = None
+            self._jobs.save(job)
 
     @staticmethod
     def _get_or_create_stage(stages: list[StageRun], stage: StageName) -> StageRun:

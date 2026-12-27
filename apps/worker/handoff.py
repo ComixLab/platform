@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from packages.core.domain import Job, StageMessage, StageName
+from collections.abc import Callable
+
+from apps.worker.stages.common import payload_str
+from packages.core.domain import Job, StageMessage, StageName, StageRun
 from packages.core.ports import WorkflowPort
 
 
@@ -11,6 +14,13 @@ class StageHandoff:
 
     def __init__(self, workflow: WorkflowPort) -> None:
         self._workflow = workflow
+        # Stages whose output key is a per-attempt artifact: stage -> (carried payload field,
+        # publisher). A replay must re-publish the checkpointed key, never build a new artifact.
+        self._resumers: dict[StageName, tuple[str, Callable[[Job, str, str], None]]] = {
+            StageName.TRANSCRIBE: ("working_copy_key", self.analyze),
+            StageName.ANALYZE: ("transcript_key", self.identify_speakers),
+            StageName.BUILD_STORY: ("analysis_key", self._plan_pages_from_story),
+        }
 
     def _enqueue(self, job: Job, stage: StageName, slug: str, payload: dict[str, str]) -> None:
         self._workflow.enqueue_stage(
@@ -51,7 +61,6 @@ class StageHandoff:
             {"transcript_key": transcript_key, "analysis_key": analysis_key},
         )
 
-
     def plan_pages(self, job: Job, story_key: str, analysis_key: str) -> None:
         self._enqueue(
             job,
@@ -59,3 +68,23 @@ class StageHandoff:
             "plan-pages",
             {"story_key": story_key, "analysis_key": analysis_key},
         )
+
+    def _plan_pages_from_story(self, job: Job, analysis_key: str, story_key: str) -> None:
+        self.plan_pages(job, story_key, analysis_key)
+
+    def resume(self, job: Job, stage_run: StageRun, message: StageMessage) -> bool:
+        """Re-publish the follow-on message from a durable checkpoint (``output_key``).
+
+        Returns False when the stage has no checkpoint or no resumable handoff, so the caller
+        runs the stage normally. Reusing the recorded key keeps a replayed stage from creating a
+        second artifact that disagrees with what downstream stages already consumed.
+        """
+        resumer = self._resumers.get(message.stage)
+        if resumer is None or not stage_run.output_key:
+            return False
+        field, publish = resumer
+        carried = payload_str(message, field)
+        if not carried:
+            return False
+        publish(job, carried, stage_run.output_key)
+        return True
