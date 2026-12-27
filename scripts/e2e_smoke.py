@@ -111,9 +111,11 @@ def _verify_page_plan(api: str, job_id: str) -> bool:
     resp = requests.get(f"{api}/v1/jobs/{job_id}/page-plan", headers=_headers(), timeout=30)
     resp.raise_for_status()
     plan = resp.json()
-    pages = plan.get("pages", [])
-    print(f"  page-plan v{plan.get('schema_version')}: {len(pages)} page(s)")
-    return plan.get("schema_version") == "1.0" and isinstance(pages, list)
+    pages = plan.get("pages")
+    if plan.get("schema_version") != "1.0" or not isinstance(pages, list):
+        return False
+    print(f"  page-plan v{plan['schema_version']}: {len(pages)} page(s)")
+    return True
 
 
 def main() -> int:
