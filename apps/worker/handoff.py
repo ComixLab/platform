@@ -50,3 +50,12 @@ class StageHandoff:
             "identify-speakers",
             {"transcript_key": transcript_key, "analysis_key": analysis_key},
         )
+
+
+    def plan_pages(self, job: Job, story_key: str, analysis_key: str) -> None:
+        self._enqueue(
+            job,
+            StageName.PLAN_PAGES,
+            "plan-pages",
+            {"story_key": story_key, "analysis_key": analysis_key},
+        )
