@@ -15,6 +15,7 @@ from apps.api.openapi import API_DESCRIPTION, API_TITLE, API_VERSION, TAGS_METAD
 from apps.api.routers import (
     health_router,
     jobs_router,
+    page_plan_router,
     projects_router,
     speakers_router,
     story_router,
@@ -113,6 +114,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         jobs_router,
         speakers_router,
         story_router,
+        page_plan_router,
     ):
         application.include_router(router)
     return application
