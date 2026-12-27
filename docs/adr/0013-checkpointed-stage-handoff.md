@@ -23,9 +23,15 @@ checkpoint at all when the final delivery was exhausted after the job had alread
 2. **Replay resumes.** `StageHandoff.resume` re-publishes the follow-on message from the recorded
    key (plus the one payload field carried from the replayed message) instead of running the stage
    again. Stages with deterministic output keys (validate, normalize) need no resume.
-3. **Never reopen a finished job.** A replayed non-terminal stage no longer resets a `SUCCEEDED`
-   job to `RUNNING`, and retry exhaustion for a stage with a recorded `output_key` after the job
-   succeeded marks that stage `SUCCEEDED` instead of discarding it.
+3. **First recorded output wins.** Both repositories keep the first `output_key` (and its
+   `cache_key`) ever recorded for a stage. A stale writer cannot erase it with a failure write, and
+   a concurrent duplicate cannot replace it; `record_output` returns the persisted key and the
+   handler publishes that one.
+4. **Settle checkpointed stages.** A `RUNNING`/`FAILED` stage with an `output_key` whose follow-on
+   stage already has a `StageRun` (or whose job already `SUCCEEDED`) had its handoff delivered: on
+   redelivery or retry exhaustion only that stage is marked `SUCCEEDED`, the job state is left
+   alone and nothing is re-published. On exhaustion with an undelivered handoff the checkpoint is
+   re-published first. A replay never reopens a `SUCCEEDED` job.
 
 Downstream enqueue stays at-least-once; stage-level idempotency (`SUCCEEDED` stages are skipped)
 absorbs the duplicate message.
@@ -35,5 +41,10 @@ absorbs the duplicate message.
 - Positive: a successful job always retains the checkpoint of the artifact its downstream stages
   consumed; replays no longer redo expensive work (ASR, analysis) after a late crash.
 - Negative: one extra job save per handing-off stage.
+- Known limits: (a) resume trusts the checkpoint even if the replayed message carries different
+  inputs (for example confirm-speakers retried with a new speakers key after a crash); an input
+  fingerprint stored with the checkpoint would close this. (b) Two truly concurrent deliveries can
+  still both run the stage; only the stage lease tracked in `docs/STATUS.md` removes that. The
+  recorded key stays consistent either way.
 - Not solved: a message lost *outside* a worker (upload complete or confirm-speakers enqueue
   failing after the state change) still needs the outbox/sweeper tracked in `docs/STATUS.md`.

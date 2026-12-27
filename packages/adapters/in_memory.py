@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from uuid import uuid4
 
+from packages.adapters.in_memory_merge import merge_stage_runs
 from packages.core.domain import (
     CompletedPart,
     Job,
@@ -232,24 +233,7 @@ class InMemoryJobRepository:
                     and job.state in (JobState.QUEUED, JobState.RUNNING, JobState.FAILED)
                 ):
                     job.state = existing.state
-                existing_by_stage = {s.stage: s for s in existing.stages}
-                merged = list(existing.stages)
-                for incoming in job.stages:
-                    prev = existing_by_stage.get(incoming.stage)
-                    if prev is None:
-                        merged.append(incoming)
-                        existing_by_stage[incoming.stage] = incoming
-                    elif prev.status == JobState.SUCCEEDED or (
-                        prev.status == JobState.WAITING_FOR_USER
-                        and incoming.status != JobState.SUCCEEDED
-                    ):
-                        continue
-                    else:
-                        prev.status = incoming.status
-                        prev.attempt = max(prev.attempt, incoming.attempt)
-                        prev.cache_key = incoming.cache_key
-                        prev.output_key = incoming.output_key
-                        prev.error_code = incoming.error_code
+                merged = merge_stage_runs(existing.stages, job.stages)
                 job.stages = merged
             self._jobs[(job.workspace_id, job.id)] = job
             return job
@@ -277,10 +261,14 @@ class InMemoryJobRepository:
             job.state = new_job_state
             return job
 
-
     def revert_stage_to_waiting(
-        self, *, workspace_id: str, job_id: str, stage: StageName,
-        expected_output_key: str, previous_output_key: str,
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        expected_output_key: str,
+        previous_output_key: str,
     ) -> Job | None:
         with self._lock:
             job = self._jobs.get((workspace_id, job_id))

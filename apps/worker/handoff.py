@@ -8,6 +8,12 @@ from apps.worker.stages.common import payload_str
 from packages.core.domain import Job, StageMessage, StageName, StageRun
 from packages.core.ports import WorkflowPort
 
+_FOLLOW_ON: dict[StageName, StageName] = {
+    StageName.TRANSCRIBE: StageName.ANALYZE,
+    StageName.ANALYZE: StageName.IDENTIFY_SPEAKERS,
+    StageName.BUILD_STORY: StageName.PLAN_PAGES,
+}
+
 
 class StageHandoff:
     """Builds and enqueues follow-on StageMessages with stable idempotency keys."""
@@ -68,6 +74,11 @@ class StageHandoff:
             "plan-pages",
             {"story_key": story_key, "analysis_key": analysis_key},
         )
+
+    def delivered(self, job: Job, stage: StageName) -> bool:
+        """True when the follow-on stage already has a StageRun, i.e. its message was consumed."""
+        follow_on = _FOLLOW_ON.get(stage)
+        return follow_on is not None and any(s.stage == follow_on for s in job.stages)
 
     def _plan_pages_from_story(self, job: Job, analysis_key: str, story_key: str) -> None:
         self.plan_pages(job, story_key, analysis_key)

@@ -104,6 +104,7 @@ def sync_stages(row: JobModel, job: Job) -> None:
         model.stage = stage.stage.value
         model.status = stage.status.value
         model.attempt = max(model.attempt or 0, stage.attempt)
-        model.cache_key = stage.cache_key
-        model.output_key = stage.output_key
+        if model.output_key is None:  # first recorded output wins (ADR-0013)
+            model.cache_key = stage.cache_key
+            model.output_key = stage.output_key
         model.error_code = stage.error_code

@@ -435,3 +435,33 @@ def test_transition_waiting_stage_contract_and_waiting_guard(tmp_path: Path) -> 
         )
         is None
     )
+
+
+def test_job_save_keeps_the_first_recorded_stage_output(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_o",
+            workspace_id="ws_alpha",
+            title="O",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+
+    def _job(output_key: str | None, status: JobState) -> Job:
+        return Job(
+            id="job_o",
+            workspace_id="ws_alpha",
+            project_id="prj_o",
+            idempotency_key="k",
+            state=JobState.RUNNING,
+            stages=[StageRun(stage=StageName.BUILD_STORY, status=status, output_key=output_key)],
+        )
+
+    jobs.create(_job(None, JobState.QUEUED))
+    jobs.save(_job("ws/first.v1.json", JobState.RUNNING))
+    jobs.save(_job(None, JobState.FAILED))  # stale writer must not erase the checkpoint
+    jobs.save(_job("ws/second.v1.json", JobState.RUNNING))  # duplicate must not replace it
+    saved = jobs.get(workspace_id="ws_alpha", job_id="job_o")
+    assert saved is not None and saved.stages[0].output_key == "ws/first.v1.json"
