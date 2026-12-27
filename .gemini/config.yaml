@@ -8,7 +8,7 @@ code_review:
     help: false
     summary: false
     code_review: true
-    include_drafts: true
+    include_drafts: false
 ignore_patterns:
   - "**/*.lock"
   - "**/pnpm-lock.yaml"

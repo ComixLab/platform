@@ -5,7 +5,7 @@ reviews:
   review_status: true
   auto_review:
     enabled: true
-    drafts: true
+    drafts: false
   path_instructions:
     - path: "**/*.py"
       instructions: |
