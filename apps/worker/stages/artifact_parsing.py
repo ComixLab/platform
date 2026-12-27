@@ -62,7 +62,7 @@ def parse_transcript(raw: dict[str, Any]) -> TranscriptDocument:
             model_name=str(raw["model_name"]),
             segments=tuple(_parse_segment(seg) for seg in raw["segments"]),
         )
-    except (KeyError, TypeError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise PermanentStageError(f"Malformed transcript document: {exc}") from exc
 
 
@@ -114,7 +114,7 @@ def parse_analysis(raw: dict[str, Any]) -> MediaAnalysisDocument:
             shots=tuple(_parse_shot(s) for s in raw["shots"]),
             frames=tuple(_parse_frame(f) for f in raw["frames"]),
         )
-    except (KeyError, TypeError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise PermanentStageError(f"Malformed analysis document: {exc}") from exc
 
 
@@ -179,5 +179,5 @@ def parse_speakers(raw: dict[str, Any]) -> SpeakerDocument:
             mappings=tuple(_parse_speaker_mapping(m) for m in raw.get("mappings", [])),
             confirmed_at=str(confirmed_at) if confirmed_at is not None else None,
         )
-    except (KeyError, TypeError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise PermanentStageError(f"Malformed speakers document: {exc}") from exc
