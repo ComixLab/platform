@@ -20,8 +20,11 @@ from packages.core.domain import (
     QueueReceipt,
     SourceAsset,
     SpeakerDiarizationResult,
+    SpeakerDocument,
     StageMessage,
     StageName,
+    StoryBuildResult,
+    StorySignals,
     TranscriptDocument,
     TranscriptResult,
 )
@@ -184,3 +187,17 @@ class SpeakerDiarizationPort(Protocol):
         audio_path: Path | None = None,
         character_notes: str | None = None,
     ) -> SpeakerDiarizationResult: ...
+
+
+class StoryBuilderPort(Protocol):
+    """Story builder port assembling a format-neutral StoryDocument v1.0."""
+
+    def build(
+        self,
+        *,
+        source_id: str,
+        transcript: TranscriptDocument,
+        analysis: MediaAnalysisDocument,
+        speakers: SpeakerDocument,
+        signals: StorySignals | None = None,
+    ) -> StoryBuildResult: ...
