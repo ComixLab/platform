@@ -17,6 +17,7 @@ from apps.api.routers import (
     jobs_router,
     projects_router,
     speakers_router,
+    story_router,
     uploads_router,
 )
 from packages.adapters.observability import (
@@ -111,6 +112,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         uploads_router,
         jobs_router,
         speakers_router,
+        story_router,
     ):
         application.include_router(router)
     return application
