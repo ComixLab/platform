@@ -149,15 +149,19 @@ def page_layout(panel_count: int) -> tuple[str, tuple[NormalizedRect, ...]]:
         return _NAMED_LAYOUTS[panel_count]
     cols = 2 if panel_count <= 8 else 3
     rows = math.ceil(panel_count / cols)
-    margin, gap = 0.03, 0.025
-    cell_w = (1.0 - 2 * margin - gap * (cols - 1)) / cols
-    cell_h = (1.0 - 2 * margin - gap * (rows - 1)) / rows
+    margin = 0.03
+    gap_x = min(0.025, 0.25 / max(1, cols))
+    gap_y = min(0.025, 0.25 / max(1, rows))
+    cell_w = max(0.005, (1.0 - 2 * margin - gap_x * (cols - 1)) / cols)
+    cell_h = max(0.005, (1.0 - 2 * margin - gap_y * (rows - 1)) / rows)
     boxes: list[NormalizedRect] = []
     for idx in range(panel_count):
         row, col = divmod(idx, cols)
-        x = _clamp01(margin + col * (cell_w + gap))
-        y = _clamp01(margin + row * (cell_h + gap))
-        boxes.append(NormalizedRect(x, y, _clamp01(cell_w), _clamp01(cell_h)))
+        x = _clamp01(margin + col * (cell_w + gap_x))
+        y = _clamp01(margin + row * (cell_h + gap_y))
+        w = _clamp01(min(cell_w, 1.0 - x))
+        h = _clamp01(min(cell_h, 1.0 - y))
+        boxes.append(NormalizedRect(x, y, max(0.001, w), max(0.001, h)))
     return (f"grid_{cols}x{rows}_{panel_count}", tuple(boxes))
 
 
