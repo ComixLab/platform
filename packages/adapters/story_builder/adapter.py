@@ -24,6 +24,11 @@ from packages.core.domain import (
     StorySource,
     TranscriptDocument,
 )
+from packages.core.domain.story import (
+    DEFAULT_MAX_FRAMES_PER_BEAT,
+    DEFAULT_SCENE_PAUSE_MS,
+    STUB_MAX_FRAMES_PER_BEAT,
+)
 from packages.core.ports import StoryBuilderPort
 
 StoryBuilderBackend = Literal["stub", "single_scene", "heuristic"]
@@ -100,119 +105,96 @@ def _assemble_document(
     )
 
 
-class HeuristicStoryBuilder:
+class _BaseStoryBuilder:
+    """Template: subclasses choose how beats group into scenes; the pipeline is shared."""
+
+    builder_id: str
+
+    def __init__(self, *, max_frames_per_beat: int = DEFAULT_MAX_FRAMES_PER_BEAT) -> None:
+        self._max_frames_per_beat = max_frames_per_beat
+
+    def _group(
+        self, beats: list[StoryBeat], analysis: MediaAnalysisDocument
+    ) -> list[list[StoryBeat]]:
+        raise NotImplementedError
+
+    def build(
+        self,
+        *,
+        source_id: str,
+        transcript: TranscriptDocument,
+        analysis: MediaAnalysisDocument,
+        speakers: SpeakerDocument,
+        signals: StorySignals | None = None,
+    ) -> StoryBuildResult:
+        """Filter turns by signals, build beats, group them into scenes, and assemble."""
+        active_signals = signals or StorySignals()
+        turns = filter_turns_by_signals(_sorted_turns(speakers), active_signals)
+        beats = _build_beats(
+            turns=turns,
+            transcript=transcript,
+            analysis=analysis,
+            speakers=speakers,
+            max_frames_per_beat=self._max_frames_per_beat,
+        )
+        doc = _assemble_document(
+            source_id=source_id,
+            transcript=transcript,
+            analysis=analysis,
+            speakers=speakers,
+            signals=active_signals,
+            groups=self._group(beats, analysis),
+        )
+        return StoryBuildResult(builder_id=self.builder_id, document=doc)
+
+
+class HeuristicStoryBuilder(_BaseStoryBuilder):
     """Groups beats into scenes by pause/shot cuts and ranks frames by face & sharpness."""
 
-    def __init__(self, *, scene_pause_ms: int = 2500, max_frames_per_beat: int = 3) -> None:
-        self._scene_pause_ms = scene_pause_ms
-        self._max_frames_per_beat = max_frames_per_beat
+    builder_id = "heuristic"
 
-    def build(
+    def __init__(
         self,
         *,
-        source_id: str,
-        transcript: TranscriptDocument,
-        analysis: MediaAnalysisDocument,
-        speakers: SpeakerDocument,
-        signals: StorySignals | None = None,
-    ) -> StoryBuildResult:
-        active_signals = signals or StorySignals()
-        turns = filter_turns_by_signals(_sorted_turns(speakers), active_signals)
-        beats = _build_beats(
-            turns=turns,
-            transcript=transcript,
-            analysis=analysis,
-            speakers=speakers,
-            max_frames_per_beat=self._max_frames_per_beat,
-        )
-        groups = group_beats_into_scenes(
+        scene_pause_ms: int = DEFAULT_SCENE_PAUSE_MS,
+        max_frames_per_beat: int = DEFAULT_MAX_FRAMES_PER_BEAT,
+    ) -> None:
+        super().__init__(max_frames_per_beat=max_frames_per_beat)
+        self._scene_pause_ms = scene_pause_ms
+
+    def _group(
+        self, beats: list[StoryBeat], analysis: MediaAnalysisDocument
+    ) -> list[list[StoryBeat]]:
+        return group_beats_into_scenes(
             beats, analysis.shots, pause_threshold_ms=self._scene_pause_ms
         )
-        doc = _assemble_document(
-            source_id=source_id,
-            transcript=transcript,
-            analysis=analysis,
-            speakers=speakers,
-            signals=active_signals,
-            groups=groups,
-        )
-        return StoryBuildResult(builder_id="heuristic", document=doc)
 
 
-class SingleSceneStoryBuilder:
+class SingleSceneStoryBuilder(_BaseStoryBuilder):
     """Baseline strategy placing all non-excluded beats into a single scene."""
 
-    def __init__(self, *, max_frames_per_beat: int = 3) -> None:
-        self._max_frames_per_beat = max_frames_per_beat
+    builder_id = "single_scene"
 
-    def build(
-        self,
-        *,
-        source_id: str,
-        transcript: TranscriptDocument,
-        analysis: MediaAnalysisDocument,
-        speakers: SpeakerDocument,
-        signals: StorySignals | None = None,
-    ) -> StoryBuildResult:
-        active_signals = signals or StorySignals()
-        turns = filter_turns_by_signals(_sorted_turns(speakers), active_signals)
-        beats = _build_beats(
-            turns=turns,
-            transcript=transcript,
-            analysis=analysis,
-            speakers=speakers,
-            max_frames_per_beat=self._max_frames_per_beat,
-        )
-        groups = [beats] if beats else []
-        doc = _assemble_document(
-            source_id=source_id,
-            transcript=transcript,
-            analysis=analysis,
-            speakers=speakers,
-            signals=active_signals,
-            groups=groups,
-        )
-        return StoryBuildResult(builder_id="single_scene", document=doc)
+    def _group(
+        self, beats: list[StoryBeat], analysis: MediaAnalysisDocument
+    ) -> list[list[StoryBeat]]:
+        return [beats] if beats else []
 
 
-class StubStoryBuilder:
+class StubStoryBuilder(SingleSceneStoryBuilder):
     """Deterministic minimal story builder for unit tests and local CI."""
 
-    def build(
-        self,
-        *,
-        source_id: str,
-        transcript: TranscriptDocument,
-        analysis: MediaAnalysisDocument,
-        speakers: SpeakerDocument,
-        signals: StorySignals | None = None,
-    ) -> StoryBuildResult:
-        active_signals = signals or StorySignals()
-        turns = filter_turns_by_signals(_sorted_turns(speakers), active_signals)
-        beats = _build_beats(
-            turns=turns,
-            transcript=transcript,
-            analysis=analysis,
-            speakers=speakers,
-            max_frames_per_beat=1,
-        )
-        groups = [beats] if beats else []
-        doc = _assemble_document(
-            source_id=source_id,
-            transcript=transcript,
-            analysis=analysis,
-            speakers=speakers,
-            signals=active_signals,
-            groups=groups,
-        )
-        return StoryBuildResult(builder_id="stub", document=doc)
+    builder_id = "stub"
+
+    def __init__(self) -> None:
+        super().__init__(max_frames_per_beat=STUB_MAX_FRAMES_PER_BEAT)
 
 
 def build_story_builder(
     backend: StoryBuilderBackend,
     *,
-    scene_pause_ms: int = 2500,
-    max_frames_per_beat: int = 3,
+    scene_pause_ms: int = DEFAULT_SCENE_PAUSE_MS,
+    max_frames_per_beat: int = DEFAULT_MAX_FRAMES_PER_BEAT,
 ) -> StoryBuilderPort:
     """Construct the configured StoryBuilderPort strategy."""
     if backend == "stub":

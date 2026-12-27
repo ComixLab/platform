@@ -338,7 +338,15 @@ def test_analyze_stage_skips_idempotently_and_heals_job_state() -> None:
     ("pool", "expected"),
     [
         ("media", (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)),
-        ("ai", (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS, StageName.BUILD_STORY)),
+        (
+            "ai",
+            (
+                StageName.TRANSCRIBE,
+                StageName.IDENTIFY_SPEAKERS,
+                StageName.BUILD_STORY,
+                StageName.PLAN_PAGES,
+            ),
+        ),
         (
             "all",
             (
@@ -348,6 +356,7 @@ def test_analyze_stage_skips_idempotently_and_heals_job_state() -> None:
                 StageName.ANALYZE,
                 StageName.IDENTIFY_SPEAKERS,
                 StageName.BUILD_STORY,
+                StageName.PLAN_PAGES,
             ),
         ),
     ],

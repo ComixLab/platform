@@ -356,7 +356,9 @@ def test_confirm_speakers_enqueues_stage6_and_get_story_returns_valid_schema() -
     runner.handle(queued[0].message)
     updated_job = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
     assert updated_job is not None
-    assert updated_job.state == JobState.SUCCEEDED
+    assert updated_job.state == JobState.RUNNING
+    plan_msgs = container.workflow.receive_messages(StageName.PLAN_PAGES, max_messages=1)
+    assert len(plan_msgs) == 1
     story_stage = next(s for s in updated_job.stages if s.stage == StageName.BUILD_STORY)
     assert story_stage.output_key is not None
     assert "/stories/" in story_stage.output_key and story_stage.output_key.endswith(".v1.json")

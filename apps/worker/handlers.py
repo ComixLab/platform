@@ -11,6 +11,7 @@ from apps.worker.stages.build_story import run_build_story_stage
 from apps.worker.stages.common import payload_str
 from apps.worker.stages.identify_speakers import run_identify_speakers_stage
 from apps.worker.stages.normalize import run_normalize_stage
+from apps.worker.stages.plan_pages import run_plan_pages_stage
 from apps.worker.stages.transcribe import run_transcribe_stage
 from apps.worker.stages.validate import run_validate_stage
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
@@ -19,6 +20,7 @@ from packages.core.ports import (
     JobRepositoryPort,
     MediaAnalysisPort,
     MediaProcessorPort,
+    PagePlannerPort,
     ProjectRepositoryPort,
     SpeakerDiarizationPort,
     StoragePort,
@@ -36,6 +38,7 @@ class StageSettings:
     story_bucket: str = "cxl-story-documents-dev"
     asr_language: str | None = None
     media_analyze_max_frames: int = 120
+    page_planner_target_pages: int | None = None
     min_duration_ms: int = 1_000
     max_duration_ms: int = 1_800_000
     max_dimension: int = 4096
@@ -57,6 +60,7 @@ class StageHandlers:
         analyzer: MediaAnalysisPort | None = None,
         diarizer: SpeakerDiarizationPort | None = None,
         story_builder: StoryBuilderPort | None = None,
+        page_planner: PagePlannerPort | None = None,
         projects: ProjectRepositoryPort | None = None,
     ) -> None:
         self._jobs = jobs
@@ -68,6 +72,7 @@ class StageHandlers:
         self._analyzer = analyzer
         self._diarizer = diarizer
         self._story_builder = story_builder
+        self._page_planner = page_planner
         self._projects = projects
         self._dispatch = {
             StageName.VALIDATE: self._validate,
@@ -76,6 +81,7 @@ class StageHandlers:
             StageName.ANALYZE: self._analyze,
             StageName.IDENTIFY_SPEAKERS: self._identify_speakers,
             StageName.BUILD_STORY: self._build_story,
+            StageName.PLAN_PAGES: self._plan_pages,
         }
 
     def execute(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -85,11 +91,14 @@ class StageHandlers:
             raise NotImplementedError(f"Unsupported stage: {message.stage.value}")
         handler(job, stage_run, message)
 
-    def _succeed(self, job: Job, stage_run: StageRun, *, running: bool = True) -> None:
+    def _succeed(
+        self, job: Job, stage_run: StageRun, *, job_state: JobState | None = JobState.RUNNING
+    ) -> None:
+        """Mark the stage succeeded; set ``job_state`` (None leaves it) and persist."""
         stage_run.status = JobState.SUCCEEDED
         stage_run.error_code = None
-        if running:
-            job.state = JobState.RUNNING
+        if job_state is not None:
+            job.state = job_state
         self._jobs.save(job)
 
     def _validate(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -108,7 +117,7 @@ class StageHandlers:
         self._handoff.normalize(job, result.object_key)
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.object_key
-        self._succeed(job, stage_run, running=False)
+        self._succeed(job, stage_run, job_state=None)
         log_event(
             message, "stage_succeeded", duration_ms=result.duration_ms, cache_key=result.cache_key
         )
@@ -220,18 +229,19 @@ class StageHandlers:
     def _build_story(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
         if self._story_builder is None:
             raise RuntimeError("StoryBuilderPort is not configured")
+        analysis_key = payload_str(message, "analysis_key")
+        if not analysis_key:
+            raise PermanentStageError("Missing analysis_key in build-story payload")
         result = run_build_story_stage(
             message,
             storage=self._storage,
             story_builder=self._story_builder,
             story_bucket=self._cfg.story_bucket,
         )
+        self._handoff.plan_pages(job, result.story_key, analysis_key)
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.story_key
-        stage_run.status = JobState.SUCCEEDED
-        stage_run.error_code = None
-        job.state = JobState.SUCCEEDED
-        self._jobs.save(job)
+        self._succeed(job, stage_run)
         log_event(
             message,
             "stage_succeeded",
@@ -240,4 +250,27 @@ class StageHandlers:
             beat_count=result.beat_count,
             character_count=result.character_count,
             story_key=result.story_key,
+        )
+
+    def _plan_pages(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._page_planner is None:
+            raise RuntimeError("PagePlannerPort is not configured")
+        result = run_plan_pages_stage(
+            message,
+            storage=self._storage,
+            page_planner=self._page_planner,
+            story_bucket=self._cfg.story_bucket,
+            default_target_pages=self._cfg.page_planner_target_pages,
+        )
+        stage_run.cache_key = result.cache_key
+        stage_run.output_key = result.page_plan_key
+        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
+        log_event(
+            message,
+            "stage_succeeded",
+            planner_id=result.planner_id,
+            page_count=result.page_count,
+            panel_count=result.panel_count,
+            bubble_count=result.bubble_count,
+            page_plan_key=result.page_plan_key,
         )

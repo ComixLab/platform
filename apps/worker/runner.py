@@ -11,6 +11,7 @@ from packages.core.ports import (
     JobRepositoryPort,
     MediaAnalysisPort,
     MediaProcessorPort,
+    PagePlannerPort,
     ProjectRepositoryPort,
     SpeakerDiarizationPort,
     StoragePort,
@@ -20,8 +21,8 @@ from packages.core.ports import (
 )
 
 # Last implemented pipeline stage; Stage 5 pauses in WAITING_FOR_USER until confirmed.
-# Move this when stages 6+ land (see docs/adr).
-TERMINAL_STAGE = StageName.BUILD_STORY
+# Move this when stages 8+ land (see docs/adr).
+TERMINAL_STAGE = StageName.PLAN_PAGES
 
 
 class StageRunner:
@@ -38,6 +39,7 @@ class StageRunner:
         analyzer: MediaAnalysisPort | None = None,
         diarizer: SpeakerDiarizationPort | None = None,
         story_builder: StoryBuilderPort | None = None,
+        page_planner: PagePlannerPort | None = None,
         projects: ProjectRepositoryPort | None = None,
         settings: StageSettings | None = None,
     ) -> None:
@@ -51,6 +53,7 @@ class StageRunner:
             analyzer=analyzer,
             diarizer=diarizer,
             story_builder=story_builder,
+            page_planner=page_planner,
             projects=projects,
             settings=settings or StageSettings(),
         )

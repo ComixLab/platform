@@ -7,7 +7,7 @@ Licensed under the [Apache License 2.0](./LICENSE).
 ## Engineering Constitution & Standards
 Every human contributor and AI coding agent **must** read [`AGENTS.md`](./AGENTS.md) before modifying code:
 - **Hexagonal Architecture:** `packages/core` and `packages/modules/*` have zero vendor SDK imports (enforced by `import-linter`).
-- **SOLID, DRY & Clean Code:** Focused modules (`<= 300` lines), concise functions (`<= 40` lines, Ruff McCabe `C901 <= 10`), enforced by `scripts/check_code_size.py` in `make check` and CI, plus *why*-focused docstrings/comments.
+- **SOLID, DRY & Clean Code:** Focused modules (`<= 300` lines), concise functions (`<= 40` lines, Ruff McCabe `C901 <= 10`), enforced by `scripts/check_code_size.py`, `scripts/check_duplicates.py` (copy-paste blocks) and Ruff `PLR2004`/`PLR0913` (magic values, parameter count) in `make check` and CI, plus *why*-focused docstrings/comments.
 - **Contract-First Schemas:** Edit `packages/schemas/*` first and run `make codegen` (CI blocks schema drift).
 - **Zero-Drift Docs:** Every PR that changes architecture, commands, APIs, config, or folder structure must update all affected `README.md` and `docs/` files in the same PR.
 
@@ -93,12 +93,12 @@ Interactive docs are served by the API itself: `/docs` (Swagger UI), `/redoc`, `
 - `COMIXLAB_API_DOCS_ENABLED` forces docs on/off; unset means on everywhere except `COMIXLAB_ENV=prod`.
 - The committed spec is `packages/schemas/generated/openapi.v1.json` (exported from the app by `make codegen`; CI fails on drift). See ADR-0007.
 
-## Worker Pools & Stages 1–6 Pipeline
+## Worker Pools & Stages 1–7 Pipeline
 
-The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), Stage 3 (transcribe), Stage 4 (analyze), Stage 5 (identify-speakers), and Stage 6 (build-story) routed by `COMIXLAB_WORKER_POOL`:
+The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), Stage 3 (transcribe), Stage 4 (analyze), Stage 5 (identify-speakers), Stage 6 (build-story), and Stage 7 (plan-pages) routed by `COMIXLAB_WORKER_POOL`:
 
 - `COMIXLAB_WORKER_POOL=media`: Runs Stages 1, 2, and 4 (`VALIDATE`, `NORMALIZE`, `ANALYZE`) using `apps/worker/Dockerfile` (FFmpeg + `media` dependency group with OpenCV and pinned YuNet ONNX).
-- `COMIXLAB_WORKER_POOL=ai`: Runs Stages 3, 5, and 6 (`TRANSCRIBE`, `IDENTIFY_SPEAKERS`, `BUILD_STORY`) using `apps/worker/Dockerfile.ai`, `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`), `packages/adapters/speaker_diarization/`, and `packages/adapters/story_builder/`.
+- `COMIXLAB_WORKER_POOL=ai`: Runs Stages 3, 5, 6, and 7 (`TRANSCRIBE`, `IDENTIFY_SPEAKERS`, `BUILD_STORY`, `PLAN_PAGES`) using `apps/worker/Dockerfile.ai`, `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`), `packages/adapters/speaker_diarization/`, `packages/adapters/story_builder/`, and `packages/adapters/page_planner/`.
 - `COMIXLAB_WORKER_POOL=all`: Runs all configured stages in a single worker process (useful for local development and tests).
 
 Retry semantics: workers receive one queue message at a time. A transient failure leaves the job `running` and re-delivers the message after `COMIXLAB_WORKER_RETRY_DELAY_SECONDS` (default 60); the job becomes `failed` on a permanent error (unsupported or corrupt media) or when `COMIXLAB_WORKER_MAX_DEQUEUE_COUNT` is reached. Cancelled jobs are never revived.
@@ -112,7 +112,9 @@ Stage 4 (`packages/adapters/opencv_analysis/`) analyzes `video_normalized.mp4` f
 
 Stage 5 (`packages/adapters/speaker_diarization/`, ADR-0009) groups transcript segments behind the swappable `SpeakerDiarizationPort` (`COMIXLAB_DIARIZER_BACKEND=pause_heuristic|single_speaker|stub`, default `pause_heuristic`) and pauses the job in `waiting_for_user`. Review detected speakers via `GET /v1/jobs/{job_id}/speakers` and confirm character mappings via `POST /v1/jobs/{job_id}/confirm-speakers` (every detected speaker needs a mapping; `character_id: null` skips one; a video with no speakers confirms with `{}`) to resume the pipeline.
 
-Stage 6 (`packages/adapters/story_builder/`, ADR-0011) fuses transcript, analysis, confirmed characters/mappings, and optional `must_include` / `must_exclude` signals behind the swappable `StoryBuilderPort` (`COMIXLAB_STORY_BUILDER_BACKEND=heuristic|single_scene|stub`, default `heuristic`). It writes an immutable `StoryDocumentV1` (`packages/schemas/story_document.v1.schema.json`) to `stories/<job_id>/story.<token>.v1.json` in `cxl-story-documents-<env>`, marks the job `succeeded`, and serves it via `GET /v1/jobs/{job_id}/story`.
+Stage 6 (`packages/adapters/story_builder/`, ADR-0011) fuses transcript, analysis, confirmed characters/mappings, and optional `must_include` / `must_exclude` signals behind the swappable `StoryBuilderPort` (`COMIXLAB_STORY_BUILDER_BACKEND=heuristic|single_scene|stub`, default `heuristic`). It writes an immutable `StoryDocumentV1` (`packages/schemas/story_document.v1.schema.json`) to `stories/<job_id>/story.<token>.v1.json` in `cxl-story-documents-<env>`, enqueues Stage 7 (`comixlab.ai.plan-pages`), and serves it via `GET /v1/jobs/{job_id}/story`.
+
+Stage 7 (`packages/adapters/page_planner/`, ADR-0012) selects panels, condenses bubble dialogue (preserving `original_text` verbatim), computes face-preserving smart-crop boxes and face-avoiding bubble anchors, and plans comic page layouts behind the swappable `PagePlannerPort` (`COMIXLAB_PAGE_PLANNER_BACKEND=heuristic|single_page|stub`, default `heuristic`). It writes an immutable `PagePlanDocumentV1` (`packages/schemas/page_plan.v1.json`) to `page-plans/<job_id>/page_plan.<token>.v1.json` in `cxl-story-documents-<env>`, marks the job `succeeded`, and serves it via `GET /v1/jobs/{job_id}/page-plan`.
 
 
 ## Automated Gemini Review

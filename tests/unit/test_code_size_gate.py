@@ -54,5 +54,5 @@ def test_discovers_tracked_files_with_spaces_and_non_ascii_names(
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)
-    found = {p.name for p in gate._tracked_python_files()}
+    found = {p.name for p in gate.tracked_python_files()}
     assert found == set(names)

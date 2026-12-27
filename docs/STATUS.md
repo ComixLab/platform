@@ -15,8 +15,8 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | 3 `comixlab.ai.transcribe` | Done | ADR-0005; faster-whisper `small`. English WER 0.071, Hindi WER 0.524 (FLEURS, CPU) |
 | 4 `comixlab.media.analyze` | Done | ADR-0008; OpenCV + pluggable `FaceDetectorStrategy` (`yunet` default, `haar`/`none` for eval); OCR deferred (`has_text_overlay=null`); E2E in dev (2026-12-27) |
 | 5 `comixlab.ai.identify-speakers` | Done | ADR-0009; `SpeakerDiarizationPort` (`pause_heuristic` default, `single_speaker` baseline), `waiting_for_user`, `GET /v1/jobs/{id}/speakers`, `POST /v1/jobs/{id}/confirm-speakers`; E2E in dev through confirm (2026-12-27) |
-| 6 `comixlab.ai.build-story` | Built | ADR-0011; `StoryBuilderPort` (`heuristic` default, `single_scene`/`stub`), `StoryDocumentV1` (`stories/<job_id>/story.<token>.v1.json`), `GET /v1/jobs/{id}/story`, optional `signals` on confirm; companion infra queue `comixlab-ai-build-story` required for dev E2E |
-| 7 `plan-pages` | Open | |
+| 6 `comixlab.ai.build-story` | Built | ADR-0011; `StoryBuilderPort` (`heuristic` default, `single_scene`/`stub`), `StoryDocumentV1` (`stories/<job_id>/story.<token>.v1.json`), `GET /v1/jobs/{id}/story`, hands off to Stage 7; dev E2E pending image deploy |
+| 7 `comixlab.ai.plan-pages` | Built | ADR-0012; `PagePlannerPort` (`heuristic` default, `single_page`/`stub`), `PagePlanDocumentV1` (`page-plans/<job_id>/page_plan.<token>.v1.json`), `GET /v1/jobs/{id}/page-plan`; companion infra queue `comixlab-ai-plan-pages` required for dev E2E |
 | 8 `stylize` / `compose` / `export` | Open | No renderer, editor, or web app yet |
 
 ## Platform capabilities
@@ -24,6 +24,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | Area | Status | Notes |
 | --- | --- | --- |
 | Multipart upload, tenant keys, per-upload token, size check | Done | |
+| Code-quality gates: size limits, duplicate-block check, Ruff PLR2004/PLR0913 | Done | `scripts/check_code_size.py`, `scripts/check_duplicates.py`, `pyproject.toml`; AI reviewers told to check cross-file DRY and magic values |
 | Job state, retry, cancel semantics | Done | ADR-0006 |
 | Postgres repositories, Alembic | Done | Monotonic, row-locked `save()` |
 | Clerk JWT auth, authorized parties, CORS | Done | ADR-0003; browser flow untested (no web app) |
@@ -52,4 +53,5 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 | Prune losing Stage 4 face detector (`yunet` vs `haar` strategy) after eval | After Stage 4 eval |
 | Prune losing Stage 5 diarizer (`pause_heuristic` vs `single_speaker`) or upgrade to audio diarizer | R1-Beta / after alpha eval |
 | Prune losing Stage 6 story builder (`heuristic` vs `single_scene`) or add LLM strategy after eval | R1-Beta / after alpha eval |
+| Prune losing Stage 7 page planner (`heuristic` vs `single_page`) or add LLM strategy after eval | R1-Beta / after alpha eval |
 | Postgres cost verification (Students free-offer claim unverified) | Now (owner) |

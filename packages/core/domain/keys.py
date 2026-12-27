@@ -5,6 +5,9 @@ from __future__ import annotations
 import re
 
 MAX_FILENAME_LENGTH = 255
+_FIRST_PRINTABLE_ORD = 32
+_DELETE_ORD = 127
+UPLOAD_TOKEN_LENGTH = 12
 
 
 MAX_OBJECT_KEY_LENGTH = 1024
@@ -13,11 +16,15 @@ MAX_OBJECT_KEY_LENGTH = 1024
 WORKSPACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
+def _is_control_char(ch: str) -> bool:
+    return ord(ch) < _FIRST_PRINTABLE_ORD or ord(ch) == _DELETE_ORD
+
+
 def _is_safe_leaf(name: str) -> bool:
     """A single non-reserved file name: no separators, control characters, or excess length."""
     if not name or name in {".", ".."} or len(name) > MAX_FILENAME_LENGTH:
         return False
-    return not any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in name)
+    return not any(ch in "/\\" or _is_control_char(ch) for ch in name)
 
 
 def _leaf_under(prefix: str, object_key: str) -> str | None:
@@ -40,7 +47,7 @@ def build_tenant_object_key(
         raise ValueError("filename must not be empty")
     if len(safe_name) > MAX_FILENAME_LENGTH:
         raise ValueError("filename is too long")
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in safe_name):
+    if any(_is_control_char(ch) for ch in safe_name):
         raise ValueError("filename contains control characters")
     token = f"{upload_token}/" if upload_token else ""
     return f"{workspace_id}/{project_id}/source/{token}{safe_name}"
@@ -59,7 +66,7 @@ def is_tenant_source_key(workspace_id: str, project_id: str, object_key: str) ->
     # remainder must be one non-reserved name with no separators or control characters.
     token, sep, rest = name.partition("/")
     if sep:  # optional single per-upload token segment: <12 hex>/<name>
-        if len(token) != 12 or any(c not in "0123456789abcdef" for c in token):
+        if len(token) != UPLOAD_TOKEN_LENGTH or any(c not in "0123456789abcdef" for c in token):
             return False
         name = rest
     return _is_safe_leaf(name)

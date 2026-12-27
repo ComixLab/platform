@@ -30,6 +30,10 @@ from packages.core.domain import (
 from packages.core.ports import SpeakerDiarizationPort
 
 DiarizerKind = Literal["stub", "single_speaker", "pause_heuristic"]
+MAX_SPEAKER_NAME_CHARS = 40
+# A shot change lets a shorter pause start a new turn (milliseconds).
+SHOT_CHANGE_MIN_GAP_MS = 300
+
 
 def _is_name_start(ch: str) -> bool:
     return unicodedata.category(ch).startswith("L")
@@ -49,7 +53,7 @@ def _parse_suggested_names(character_notes: str | None) -> list[str]:
     for raw_line in re.split(r"[\n,;]+", character_notes):
         cleaned = re.sub(r"^\s*[-*]\s*", "", raw_line.strip())
         head = re.split(r"[:(]", cleaned, maxsplit=1)[0].strip()
-        if not head or len(head) > 40 or not _is_name_start(head[0]):
+        if not head or len(head) > MAX_SPEAKER_NAME_CHARS or not _is_name_start(head[0]):
             continue
         if not all(_is_name_char(ch) for ch in head):
             continue
@@ -212,7 +216,8 @@ class PauseTurnDiarizer:
                 shot_changed = (
                     prev_shot is not None and shot_id is not None and shot_id != prev_shot
                 )
-                if gap_ms >= self._pause_threshold_ms or (shot_changed and gap_ms >= 300):
+                shot_gap = shot_changed and gap_ms >= SHOT_CHANGE_MIN_GAP_MS
+                if gap_ms >= self._pause_threshold_ms or shot_gap:
                     current_idx = (current_idx + 1) % self._max_speakers
             confidence = 0.75 if self._max_speakers > 1 else 1.0
             turns.append(
