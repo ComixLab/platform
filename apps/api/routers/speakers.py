@@ -63,10 +63,20 @@ def confirm_speakers(
     workspace_id: WorkspaceDep,
     container: ContainerDep,
 ) -> JobResponse:
-    """Confirm speaker-to-character mappings and advance the job out of waiting_for_user."""
+    """Confirm speaker-to-character mappings and enqueue Stage 6 story building."""
     job = review.require_job(container, workspace_id, job_id)
     review.require_awaiting_confirmation(job)
     raw = review.load_speakers_artifact(container, job)
+    transcript_key, analysis_key = review.extract_upstream_keys(job, raw)
     review.validate_confirmation(payload, {str(s["speaker_id"]) for s in raw.get("speakers", [])})
     confirmed_key = review.publish_confirmed(container, job, raw, payload)
-    return to_job_response(review.claim_confirmation(container, job, confirmed_key))
+    claimed = review.claim_confirmation(container, job, confirmed_key)
+    review.enqueue_build_story(
+        container,
+        claimed,
+        transcript_key=transcript_key,
+        analysis_key=analysis_key,
+        speakers_key=confirmed_key,
+        signals=payload.signals,
+    )
+    return to_job_response(claimed)
