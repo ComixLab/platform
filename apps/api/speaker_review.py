@@ -175,8 +175,14 @@ def claim_confirmation(container: Container, job: Job, confirmed_key: str) -> Jo
 
 
 def enqueue_build_story(
-    container: Container, job: Job, *, transcript_key: str, analysis_key: str,
-    speakers_key: str, previous_speakers_key: str, signals: StorySignalsDTO | None,
+    container: Container,
+    job: Job,
+    *,
+    transcript_key: str,
+    analysis_key: str,
+    speakers_key: str,
+    previous_speakers_key: str,
+    signals: StorySignalsDTO | None,
 ) -> None:
     """Enqueue Stage 6 or revert the job back to WAITING_FOR_USER so the user can retry."""
     payload: dict[str, Any] = {
@@ -187,17 +193,53 @@ def enqueue_build_story(
     if signals is not None:
         payload["signals"] = signals.model_dump(exclude_none=True)
     msg = StageMessage(
-        job_id=job.id, workspace_id=job.workspace_id, project_id=job.project_id,
-        stage=StageName.BUILD_STORY, idempotency_key=f"{job.id}:build-story", payload=payload,
+        job_id=job.id,
+        workspace_id=job.workspace_id,
+        project_id=job.project_id,
+        stage=StageName.BUILD_STORY,
+        idempotency_key=f"{job.id}:build-story",
+        payload=payload,
     )
     try:
         container.workflow.enqueue_stage(msg)
     except Exception as exc:
         logger.error("build_story_enqueue_failed", job_id=job.id, error_type=type(exc).__name__)
-        container.jobs.revert_stage_to_waiting(
-            workspace_id=job.workspace_id, job_id=job.id, stage=StageName.IDENTIFY_SPEAKERS,
-            expected_output_key=speakers_key, previous_output_key=previous_speakers_key,
-        )
+        _revert_after_failed_enqueue(container, job, speakers_key, previous_speakers_key)
         raise HTTPException(
-            status_code=503, detail="Failed to enqueue story building stage. Please try again.",
-        ) from exc 
+            status_code=503,
+            detail="Failed to enqueue story building stage. Please try again.",
+        ) from exc
+
+
+_REVERT_ATTEMPTS = 3
+
+
+def _revert_after_failed_enqueue(
+    container: Container, job: Job, speakers_key: str, previous_speakers_key: str
+) -> None:
+    """Reopen confirmation after a failed enqueue; never mask the caller's 503.
+
+    Retried because a failed revert strands the job RUNNING with no queued message. A ``None``
+    result means concurrent progress (job moved on), so it is logged and not retried.
+    """
+    for attempt in range(1, _REVERT_ATTEMPTS + 1):
+        try:
+            reverted = container.jobs.revert_stage_to_waiting(
+                workspace_id=job.workspace_id,
+                job_id=job.id,
+                stage=StageName.IDENTIFY_SPEAKERS,
+                expected_output_key=speakers_key,
+                previous_output_key=previous_speakers_key,
+            )
+        except Exception as exc:
+            logger.error(
+                "build_story_revert_failed",
+                job_id=job.id,
+                attempt=attempt,
+                error_type=type(exc).__name__,
+            )
+            continue
+        if reverted is None:
+            logger.warning("build_story_revert_skipped", job_id=job.id)
+        return
+    logger.critical("build_story_revert_exhausted_job_stuck", job_id=job.id)

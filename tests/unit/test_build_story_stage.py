@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from apps.api.config import Settings
@@ -539,3 +540,46 @@ def test_shot_cut_at_adjacent_beat_boundary_splits_scene() -> None:
     no_cut = (ShotBoundary("s1", 0, 4000, ()),)
     assert len(group_beats_into_scenes(beats, with_cut, pause_threshold_ms=2500)) == 2
     assert len(group_beats_into_scenes(beats, no_cut, pause_threshold_ms=2500)) == 1
+
+
+def test_zero_length_beat_at_shot_start_splits_scene() -> None:
+    from packages.adapters.story_builder.scoring import group_beats_into_scenes
+    from packages.core.domain import StoryBeat
+
+    beats = [
+        StoryBeat("b1", 2000, 2000, "c1", "hi", "en", 0.9, ()),
+        StoryBeat("b2", 3000, 4000, "c1", "there", "en", 0.9, ()),
+    ]
+    cut = (ShotBoundary("s1", 2000, 4000, ()),)
+    assert len(group_beats_into_scenes(beats, cut, pause_threshold_ms=2500)) == 2
+
+
+def test_failed_revert_after_failed_enqueue_still_returns_503_and_retries(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from apps.api import speaker_review as review
+
+    calls = {"n": 0}
+
+    class _Jobs:
+        def revert_stage_to_waiting(self, **_: object) -> None:
+            calls["n"] += 1
+            raise RuntimeError("db down")
+
+    class _Workflow:
+        def enqueue_stage(self, _: object) -> None:
+            raise RuntimeError("queue down")
+
+    class _Container:
+        jobs = _Jobs()
+        workflow = _Workflow()
+
+    job = Job(
+        id=JOB_ID, workspace_id=WS_ID, project_id="prj_1", idempotency_key="k",
+        state=JobState.RUNNING, stages=[],
+    )
+    with pytest.raises(HTTPException) as err:
+        review.enqueue_build_story(
+            _Container(), job, transcript_key="t", analysis_key="a",  # type: ignore[arg-type]
+            speakers_key="s", previous_speakers_key="p", signals=None,
+        )
+    assert err.value.status_code == 503
+    assert calls["n"] == 3

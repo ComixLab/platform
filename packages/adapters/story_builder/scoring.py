@@ -77,15 +77,12 @@ def select_candidate_frames(
 
 
 def _has_shot_cut_between(
-    prev_start_ms: int,
     prev_end_ms: int,
     next_start_ms: int,
     shots: tuple[ShotBoundary, ...],
 ) -> bool:
-    return any(
-        prev_start_ms < shot.start_ms <= next_start_ms and prev_end_ms <= shot.start_ms 
-        for shot in shots)
-    
+    """True if a shot starts within [prev_end_ms, next_start_ms], bounds included."""
+    return any(prev_end_ms <= shot.start_ms <= next_start_ms for shot in shots)
 
 
 def group_beats_into_scenes(
@@ -101,7 +98,7 @@ def group_beats_into_scenes(
     for beat in beats[1:]:
         prev = groups[-1][-1]
         gap = beat.start_ms - prev.end_ms
-        cut = _has_shot_cut_between(prev.start_ms, prev.end_ms, beat.start_ms, shots)
+        cut = _has_shot_cut_between(prev.end_ms, beat.start_ms, shots)
         if gap >= pause_threshold_ms or cut:
             groups.append([beat])
         else:
