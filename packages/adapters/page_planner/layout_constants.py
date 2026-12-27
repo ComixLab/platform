@@ -9,8 +9,8 @@ PAGE_MARGIN = 0.03
 PANEL_GAP = 0.03
 # Gutters shrink so that all gaps in one direction never use more than this share of the page.
 MAX_GAP_BUDGET = 0.25
-# Smallest panel edge emitted, so extreme panel counts never produce zero/negative boxes.
-MIN_CELL_EDGE = 0.005
+# Smallest panel edge emitted. Gutters are budgeted (MAX_GAP_BUDGET), so cells never need a
+# larger floor that would push rows past the page bottom.
 MIN_BOX_EDGE = 0.001
 # Pages up to this many panels use two columns; larger pages use three.
 TWO_COLUMN_MAX_PANELS = 8

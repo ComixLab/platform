@@ -14,7 +14,6 @@ from packages.adapters.page_planner.layout_constants import (
     FACE_OVERLAP_WEIGHT,
     MAX_GAP_BUDGET,
     MIN_BOX_EDGE,
-    MIN_CELL_EDGE,
     NAMED_LAYOUT_ROWS,
     PAGE_MARGIN,
     PANEL_GAP,
@@ -110,10 +109,10 @@ def _grid_boxes(row_sizes: tuple[int, ...]) -> tuple[NormalizedRect, ...]:
     rows, max_cols = len(row_sizes), max(row_sizes)
     gap_x = min(PANEL_GAP, MAX_GAP_BUDGET / max_cols)
     gap_y = min(PANEL_GAP, MAX_GAP_BUDGET / rows)
-    cell_h = max(MIN_CELL_EDGE, (1.0 - 2 * PAGE_MARGIN - gap_y * (rows - 1)) / rows)
+    cell_h = (1.0 - 2 * PAGE_MARGIN - gap_y * (rows - 1)) / rows
     boxes: list[NormalizedRect] = []
     for row, cols in enumerate(row_sizes):
-        cell_w = max(MIN_CELL_EDGE, (1.0 - 2 * PAGE_MARGIN - gap_x * (cols - 1)) / cols)
+        cell_w = (1.0 - 2 * PAGE_MARGIN - gap_x * (cols - 1)) / cols
         y = _clamp01(PAGE_MARGIN + row * (cell_h + gap_y))
         for col in range(cols):
             x = _clamp01(PAGE_MARGIN + col * (cell_w + gap_x))

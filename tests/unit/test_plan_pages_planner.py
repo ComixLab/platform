@@ -113,6 +113,10 @@ def test_layout_helpers_crop_box_and_large_panel_counts() -> None:
     assert layout_id == "grid_2x4_7" and len(boxes) == 7
     assert page_layout(0) == ("empty_0", ())
 
+    _, huge = page_layout(450)
+    assert len(huge) == 450
+    assert all(b.h > 0.0 and b.y + b.h <= 1.0001 and b.x + b.w <= 1.0001 for b in huge)
+
     _, many = page_layout(120)
     assert len(many) == 120
     assert all(
