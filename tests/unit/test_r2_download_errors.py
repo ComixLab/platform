@@ -75,6 +75,6 @@ def test_complete_bad_parts_map_to_value_error(code: str) -> None:
         _complete(_completing(_ClientError(code)))
 
 
-def test_complete_other_errors_propagate() -> None:
-    with pytest.raises(_ClientError):
+def test_complete_other_errors_map_to_persistence_error() -> None:
+    with pytest.raises(PersistenceError):
         _complete(_completing(_ClientError("InternalError")))

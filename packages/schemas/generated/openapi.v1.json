@@ -1241,9 +1241,6 @@
           "404": {
             "description": "Project or upload not found."
           },
-          "409": {
-            "description": "Upload already completed with a different object."
-          },
           "413": {
             "description": "Stored object exceeds the upload limit."
           },

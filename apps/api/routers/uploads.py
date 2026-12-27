@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from uuid import uuid4
 
 import structlog
@@ -58,21 +59,14 @@ def _finalize_multipart(
     return verified_size
 
 
-def _replayed_completion(
-    container: Container, workspace_id: str, project_id: str, upload_id: str, object_key: str
-) -> CompleteUploadResponse | None:
-    """Return the original result when this upload was already completed (client retry)."""
-    existing = container.jobs.get_by_idempotency_key(
-        workspace_id=workspace_id, project_id=project_id, idempotency_key=f"upload:{upload_id}"
-    )
-    if existing is None:
-        return None
-    asset = container.projects.get_latest_asset(workspace_id=workspace_id, project_id=project_id)
-    if asset is None or asset.object_key != object_key:
-        raise HTTPException(status_code=409, detail="Upload already completed")
-    return CompleteUploadResponse(
-        asset_id=asset.id, object_key=asset.object_key, job_id=existing.id
-    )
+def _completion_ids(upload_id: str, object_key: str) -> tuple[str, str]:
+    """Derive the asset id and job idempotency key for one (upload, object) pair.
+
+    Deterministic so a client retry of `complete` maps to the same asset and job; binding
+    the object key means a retry naming a different object never matches the original.
+    """
+    digest = hashlib.sha256(f"{upload_id}\n{object_key}".encode()).hexdigest()
+    return f"src_{digest[:16]}", f"upload:{upload_id}:{digest[:16]}"
 
 
 @uploads_router.post(
@@ -129,7 +123,6 @@ def init_upload(
     responses={
         400: {"description": "Parts or object key rejected."},
         404: {"description": "Project or upload not found."},
-        409: {"description": "Upload already completed with a different object."},
         413: {"description": "Stored object exceeds the upload limit."},
     },
 )
@@ -146,14 +139,17 @@ def complete_upload(
     """
     require_project(container, workspace_id=workspace_id, project_id=project_id)
     require_owned_object_key(workspace_id, project_id, payload.object_key)
-    replay = _replayed_completion(
-        container, workspace_id, project_id, upload_id, payload.object_key
+    asset_id, idempotency_key = _completion_ids(upload_id, payload.object_key)
+    existing = container.jobs.get_by_idempotency_key(
+        workspace_id=workspace_id, project_id=project_id, idempotency_key=idempotency_key
     )
-    if replay is not None:
-        return replay
+    if existing is not None:
+        return CompleteUploadResponse(
+            asset_id=asset_id, object_key=payload.object_key, job_id=existing.id
+        )
     verified_size = _finalize_multipart(container, upload_id, payload)
     asset = SourceAsset(
-        id=f"src_{uuid4().hex[:16]}",
+        id=asset_id,
         workspace_id=workspace_id,
         project_id=project_id,
         object_key=payload.object_key,
@@ -165,7 +161,7 @@ def complete_upload(
         container,
         workspace_id=workspace_id,
         project_id=project_id,
-        idempotency_key=f"upload:{upload_id}",
+        idempotency_key=idempotency_key,
         payload={"asset_id": asset.id, "object_key": asset.object_key},
     )
     return CompleteUploadResponse(asset_id=asset.id, object_key=asset.object_key, job_id=job.id)

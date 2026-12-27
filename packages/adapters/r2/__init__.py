@@ -116,7 +116,7 @@ class CloudflareR2StorageAdapter:
                 raise KeyError(f"Unknown upload_id: {upload_id}") from exc
             if code in _BAD_PART_CODES:
                 raise ValueError(f"Multipart parts rejected: {code}") from exc
-            raise
+            raise PersistenceError(f"R2 multipart completion failed for {object_key}") from exc
         head = self._s3.head_object(Bucket=bucket, Key=object_key)
         return int(head["ContentLength"])
 

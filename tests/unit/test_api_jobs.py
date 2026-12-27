@@ -101,12 +101,15 @@ def test_repeating_complete_upload_returns_the_original_job() -> None:
     assert again.json() == first.json()
 
 
-def test_repeating_complete_upload_with_other_object_is_conflict() -> None:
+def test_replay_still_works_after_a_newer_upload_completes() -> None:
     client, _, project_id = _setup()
-    url, complete = _init_and_complete_body(client, project_id)
-    assert client.post(url, json=complete, headers=WS).status_code == 202
-    other = {**complete, "object_key": complete["object_key"].replace("clip.mp4", "other.mp4")}  # type: ignore[union-attr]
-    assert client.post(url, json=other, headers=WS).status_code == 409
+    url1, complete1 = _init_and_complete_body(client, project_id)
+    first = client.post(url1, json=complete1, headers=WS)
+    url2, complete2 = _init_and_complete_body(client, project_id)
+    assert client.post(url2, json=complete2, headers=WS).status_code == 202
+    again = client.post(url1, json=complete1, headers=WS)
+    assert again.status_code == 202
+    assert again.json() == first.json()
 
 
 def test_complete_unknown_upload_is_not_found() -> None:
