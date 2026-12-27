@@ -4,6 +4,7 @@ from apps.api.routers.health import health_router
 from apps.api.routers.jobs import jobs_router
 from apps.api.routers.projects import projects_router
 from apps.api.routers.speakers import speakers_router
+from apps.api.routers.story import story_router
 from apps.api.routers.uploads import uploads_router
 
 __all__ = [
@@ -11,5 +12,6 @@ __all__ = [
     "jobs_router",
     "projects_router",
     "speakers_router",
+    "story_router",
     "uploads_router",
 ]
