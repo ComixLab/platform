@@ -1,0 +1,127 @@
+{
+  "$id": "page-plan.v1.json",
+  "title": "PagePlanDocumentV1",
+  "description": "Stage 7 comic page plan produced from StoryDocument v1.0 and MediaAnalysisDocument v1.0.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "job_id",
+    "workspace_id",
+    "project_id",
+    "story_key",
+    "analysis_key",
+    "planner_id",
+    "reading_direction",
+    "target_pages",
+    "pages"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "job_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "project_id": { "type": "string", "minLength": 1 },
+    "story_key": { "type": "string", "minLength": 1 },
+    "analysis_key": { "type": "string", "minLength": 1 },
+    "planner_id": { "type": "string", "minLength": 1 },
+    "reading_direction": { "type": "string", "enum": ["ltr", "rtl"] },
+    "target_pages": { "type": ["integer", "null"], "minimum": 1 },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["page_number", "layout_id", "panels"],
+        "properties": {
+          "page_number": { "type": "integer", "minimum": 1 },
+          "layout_id": { "type": "string", "minLength": 1 },
+          "panels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "scene_id",
+                "beat_ids",
+                "frame_id",
+                "frame_object_key",
+                "alternate_frame_ids",
+                "reading_order",
+                "box",
+                "crop_box",
+                "bubbles"
+              ],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "scene_id": { "type": "string", "minLength": 1 },
+                "beat_ids": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "frame_id": { "type": ["string", "null"] },
+                "frame_object_key": { "type": ["string", "null"] },
+                "alternate_frame_ids": { "type": "array", "items": { "type": "string" } },
+                "reading_order": { "type": "integer", "minimum": 1 },
+                "box": { "$ref": "#/$defs/normalized_rect" },
+                "crop_box": { "$ref": "#/$defs/normalized_rect" },
+                "bubbles": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "beat_id",
+                      "speaker",
+                      "kind",
+                      "text",
+                      "original_text",
+                      "language",
+                      "anchor",
+                      "box"
+                    ],
+                    "properties": {
+                      "id": { "type": "string", "minLength": 1 },
+                      "beat_id": { "type": "string", "minLength": 1 },
+                      "speaker": { "type": ["string", "null"] },
+                      "kind": {
+                        "type": "string",
+                        "enum": ["speech", "thought", "shout", "whisper", "caption", "sfx"]
+                      },
+                      "text": { "type": "string" },
+                      "original_text": { "type": "string" },
+                      "language": { "type": "string" },
+                      "anchor": {
+                        "type": "string",
+                        "enum": [
+                          "top_left",
+                          "top_right",
+                          "bottom_left",
+                          "bottom_right",
+                          "top_center",
+                          "bottom_center"
+                        ]
+                      },
+                      "box": { "$ref": "#/$defs/normalized_rect" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "normalized_rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 },
+        "w": { "type": "number", "minimum": 0, "maximum": 1 },
+        "h": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  }
+}
