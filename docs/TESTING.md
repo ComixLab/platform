@@ -22,7 +22,18 @@ E2E_API=https://api-dev.comixlab.dpdns.org E2E_PROJECT=prj_... \
 E2E_TOKEN_CMD='<program + args printing a fresh Clerk JWT>' uv run scripts/e2e_smoke.py
 ```
 
-Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call (without a shell: a program and arguments, no pipes). The script PUTs to the presigned part URLs from `uploads/init`, so no storage credentials are needed. Last verified: 2026-12-26 (all three stages succeeded on attempt 1, both jobs started unattended).
+Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call (without a shell: a program and arguments, no pipes). The script PUTs to the presigned part URLs from `uploads/init`, so no storage credentials are needed. Last verified: 2026-12-27, all five stages (see below). The script ends non-zero unless Stage 5 ran and was confirmed.
+
+### By hand through Swagger (no script)
+
+1. In the Clerk dev instance, create a JWT template (Configure > JWT templates > Blank) named `dev-long` with a 3600 s lifetime and empty claims. Its tokens still carry `azp`, so the API's authorized-party check passes. Dev instance only.
+2. On the Clerk-hosted account page console run `copy(await Clerk.session.getToken({template:'dev-long'}))`. The token is valid for an hour.
+3. Sign in to Cloudflare Access, open `https://api-dev.comixlab.dpdns.org/docs`, click Authorize, paste the token.
+4. `POST /v1/projects`, then `POST .../uploads/init`. Copy `parts[0].upload_url` and upload the clip: `curl -i -X PUT --data-binary @tests/fixtures/smoke_en.mp4 "<upload_url>"` (R2 CORS only allows the web origin, so the browser cannot PUT). Keep the `ETag` header.
+5. `POST .../uploads/{upload_id}/complete` with the `object_key` and `{"part_number":1,"etag":"<ETag>"}`. Call it once: a repeat returns 500 (see `docs/STATUS.md`).
+6. Poll `GET /v1/jobs/{job_id}` until `waiting_for_user`, read `GET /v1/jobs/{job_id}/speakers`, then `POST /v1/jobs/{job_id}/confirm-speakers`. The job ends `succeeded`.
+
+Verified 2026-12-27: all five stages succeeded in dev, started unattended by KEDA (validate, normalize, transcribe, analyze, identify-speakers), and confirm ended the job `succeeded`.
 
 ## Evals (model quality, not CI)
 

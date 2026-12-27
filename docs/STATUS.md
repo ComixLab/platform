@@ -2,7 +2,7 @@
 
 Single source of truth for what is built, verified, and left. Update it in the same PR that changes a row (see `AGENTS.md` section 4). Scope and phasing live in `docs/prd/PRD.md` section 5; decisions live in `docs/adr/`.
 
-Last updated: 2026-12-26. How things are tested: `docs/TESTING.md`.
+Last updated: 2026-12-27. How things are tested: `docs/TESTING.md`.
 
 Legend: **Done** = merged and verified in dev. **Built** = merged, not verified end to end. **Open** = not started. Open work links to a GitHub issue.
 
@@ -13,8 +13,8 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | 1 `comixlab.media.validate` | Done | ADR-0004; E2E in dev (2026-12-26) |
 | 2 `comixlab.media.normalize` | Done | ADR-0004; portrait-safe scale, `veryfast`. 10/30-minute timing unverified (issue) |
 | 3 `comixlab.ai.transcribe` | Done | ADR-0005; faster-whisper `small`. English WER 0.071, Hindi WER 0.524 (FLEURS, CPU) |
-| 4 `comixlab.media.analyze` | Built | ADR-0008; OpenCV + pluggable `FaceDetectorStrategy` (`yunet` default, `haar`/`none` for eval); OCR deferred (`has_text_overlay=null`) |
-| 5 `comixlab.ai.identify-speakers` | Built | ADR-0009; `SpeakerDiarizationPort` (`pause_heuristic` default, `single_speaker` baseline), `waiting_for_user`, `GET /v1/jobs/{id}/speakers`, `POST /v1/jobs/{id}/confirm-speakers` |
+| 4 `comixlab.media.analyze` | Done | ADR-0008; OpenCV + pluggable `FaceDetectorStrategy` (`yunet` default, `haar`/`none` for eval); OCR deferred (`has_text_overlay=null`); E2E in dev (2026-12-27) |
+| 5 `comixlab.ai.identify-speakers` | Done | ADR-0009; `SpeakerDiarizationPort` (`pause_heuristic` default, `single_speaker` baseline), `waiting_for_user`, `GET /v1/jobs/{id}/speakers`, `POST /v1/jobs/{id}/confirm-speakers`; E2E in dev through confirm (2026-12-27) |
 | 6 `build-story` | Open | Needs queues and an `EditProposal` flow (AGENTS.md law 4) |
 | 7 `plan-pages` | Open | |
 | 8 `stylize` / `compose` / `export` | Open | No renderer, editor, or web app yet |
@@ -38,6 +38,7 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 
 | Gap | Trigger |
 | --- | --- |
+| Repeating `POST .../uploads/{id}/complete` returns 500 (`NoSuchUpload` from R2 is unmapped); should be 409 or idempotent | Before web app |
 | Outbox for stranded uploads (asset saved, enqueue lost) | Before alpha users |
 | True stage lease (duplicate concurrent execution) | Before alpha users |
 | Private container images (GHCR read token, registry blocks) | Before alpha users |
