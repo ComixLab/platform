@@ -9,6 +9,16 @@ from typing import Any
 from packages.core.domain import CompletedPart, MultipartUploadInit, PresignedPart
 from packages.core.errors import PersistenceError, StorageObjectNotFoundError
 
+_BAD_PART_CODES = frozenset({"InvalidPart", "InvalidPartOrder", "EntityTooSmall", "MalformedXML"})
+
+
+def _error_code(exc: Exception) -> str:
+    """Return the S3 error code carried by a botocore ClientError, or an empty string."""
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):
+        return str(response.get("Error", {}).get("Code", ""))
+    return ""
+
 
 class CloudflareR2StorageAdapter:
     """StoragePort adapter for Cloudflare R2 or local MinIO via boto3."""
@@ -91,14 +101,22 @@ class CloudflareR2StorageAdapter:
         parts: list[CompletedPart],
     ) -> int:
         sorted_parts = sorted(parts, key=lambda part: part.part_number)
-        self._s3.complete_multipart_upload(
-            Bucket=bucket,
-            Key=object_key,
-            UploadId=upload_id,
-            MultipartUpload={
-                "Parts": [{"PartNumber": p.part_number, "ETag": p.etag} for p in sorted_parts]
-            },
-        )
+        try:
+            self._s3.complete_multipart_upload(
+                Bucket=bucket,
+                Key=object_key,
+                UploadId=upload_id,
+                MultipartUpload={
+                    "Parts": [{"PartNumber": p.part_number, "ETag": p.etag} for p in sorted_parts]
+                },
+            )
+        except Exception as exc:
+            code = _error_code(exc)
+            if code == "NoSuchUpload":
+                raise KeyError(f"Unknown upload_id: {upload_id}") from exc
+            if code in _BAD_PART_CODES:
+                raise ValueError(f"Multipart parts rejected: {code}") from exc
+            raise
         head = self._s3.head_object(Bucket=bucket, Key=object_key)
         return int(head["ContentLength"])
 
@@ -119,13 +137,10 @@ class CloudflareR2StorageAdapter:
         try:
             self._s3.download_file(bucket, object_key, str(dest_path))
         except Exception as exc:
-            response = getattr(exc, "response", None)
-            if isinstance(response, dict):
-                code = str(response.get("Error", {}).get("Code", ""))
-                if code in {"404", "NoSuchKey", "NotFound"}:
-                    raise StorageObjectNotFoundError(
-                        f"Object not found: {bucket}/{object_key}"
-                    ) from exc
+            if _error_code(exc) in {"404", "NoSuchKey", "NotFound"}:
+                raise StorageObjectNotFoundError(
+                    f"Object not found: {bucket}/{object_key}"
+                ) from exc
             raise PersistenceError(f"R2 download failed for {object_key}") from exc
         return dest_path.stat().st_size
 

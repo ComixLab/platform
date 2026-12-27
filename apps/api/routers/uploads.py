@@ -58,6 +58,23 @@ def _finalize_multipart(
     return verified_size
 
 
+def _replayed_completion(
+    container: Container, workspace_id: str, project_id: str, upload_id: str, object_key: str
+) -> CompleteUploadResponse | None:
+    """Return the original result when this upload was already completed (client retry)."""
+    existing = container.jobs.get_by_idempotency_key(
+        workspace_id=workspace_id, project_id=project_id, idempotency_key=f"upload:{upload_id}"
+    )
+    if existing is None:
+        return None
+    asset = container.projects.get_latest_asset(workspace_id=workspace_id, project_id=project_id)
+    if asset is None or asset.object_key != object_key:
+        raise HTTPException(status_code=409, detail="Upload already completed")
+    return CompleteUploadResponse(
+        asset_id=asset.id, object_key=asset.object_key, job_id=existing.id
+    )
+
+
 @uploads_router.post(
     "/{project_id}/uploads/init",
     response_model=InitUploadResponse,
@@ -112,6 +129,7 @@ def init_upload(
     responses={
         400: {"description": "Parts or object key rejected."},
         404: {"description": "Project or upload not found."},
+        409: {"description": "Upload already completed with a different object."},
         413: {"description": "Stored object exceeds the upload limit."},
     },
 )
@@ -122,9 +140,17 @@ def complete_upload(
     workspace_id: WorkspaceDep,
     container: ContainerDep,
 ) -> CompleteUploadResponse:
-    """Finalize multipart upload, record SourceAsset, and enqueue validation stage."""
+    """Finalize multipart upload, record SourceAsset, and enqueue validation stage.
+
+    Idempotent: repeating a completed upload returns the original asset and job.
+    """
     require_project(container, workspace_id=workspace_id, project_id=project_id)
     require_owned_object_key(workspace_id, project_id, payload.object_key)
+    replay = _replayed_completion(
+        container, workspace_id, project_id, upload_id, payload.object_key
+    )
+    if replay is not None:
+        return replay
     verified_size = _finalize_multipart(container, upload_id, payload)
     asset = SourceAsset(
         id=f"src_{uuid4().hex[:16]}",

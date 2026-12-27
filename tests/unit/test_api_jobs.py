@@ -74,15 +74,43 @@ def test_upload_key_with_token_passes_tenant_check_and_traversal_does_not() -> N
     assert not is_tenant_source_key("ws_a", "prj_1", "ws_a/prj_1/source/aaaaaaaaaaaa/../y.mp4")
 
 
-def test_complete_upload_succeeds_for_issued_key_and_rejects_oversize() -> None:
-    client, container, project_id = _setup()
+def _init_and_complete_body(client: TestClient, project_id: str) -> tuple[str, dict[str, object]]:
     body = {"filename": "clip.mp4", "content_type": "video/mp4", "size_bytes": 6 * 1024 * 1024}
     init = client.post(f"/v1/projects/{project_id}/uploads/init", json=body, headers=WS).json()
     complete = {"object_key": init["object_key"], "parts": [{"part_number": 1, "etag": '"e"'}]}
-    url = f"/v1/projects/{project_id}/uploads/{init['upload_id']}/complete"
+    return f"/v1/projects/{project_id}/uploads/{init['upload_id']}/complete", complete
+
+
+def test_complete_upload_succeeds_for_issued_key_and_rejects_oversize() -> None:
+    client, container, project_id = _setup()
+    url, complete = _init_and_complete_body(client, project_id)
     assert client.post(url, json=complete, headers=WS).status_code == 202
 
     storage = container.storage  # type: ignore[attr-defined]
     storage.complete_multipart_upload = lambda **_: 10**12
-    resp = client.post(url, json=complete, headers=WS)
-    assert resp.status_code == 413
+    url2, complete2 = _init_and_complete_body(client, project_id)
+    assert client.post(url2, json=complete2, headers=WS).status_code == 413
+
+
+def test_repeating_complete_upload_returns_the_original_job() -> None:
+    client, _, project_id = _setup()
+    url, complete = _init_and_complete_body(client, project_id)
+    first = client.post(url, json=complete, headers=WS)
+    again = client.post(url, json=complete, headers=WS)
+    assert first.status_code == again.status_code == 202
+    assert again.json() == first.json()
+
+
+def test_repeating_complete_upload_with_other_object_is_conflict() -> None:
+    client, _, project_id = _setup()
+    url, complete = _init_and_complete_body(client, project_id)
+    assert client.post(url, json=complete, headers=WS).status_code == 202
+    other = {**complete, "object_key": complete["object_key"].replace("clip.mp4", "other.mp4")}  # type: ignore[union-attr]
+    assert client.post(url, json=other, headers=WS).status_code == 409
+
+
+def test_complete_unknown_upload_is_not_found() -> None:
+    client, _, project_id = _setup()
+    url, complete = _init_and_complete_body(client, project_id)
+    bad_url = url.rsplit("/", 2)[0] + "/nope/complete"
+    assert client.post(bad_url, json=complete, headers=WS).status_code == 404
