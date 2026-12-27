@@ -12,6 +12,7 @@ from packages.core.ports import (
     MediaAnalysisPort,
     MediaProcessorPort,
     PagePlannerPort,
+    PanelStylizerPort,
     ProjectRepositoryPort,
     SpeakerDiarizationPort,
     StoragePort,
@@ -21,9 +22,8 @@ from packages.core.ports import (
 )
 
 # Last implemented pipeline stage; Stage 5 pauses in WAITING_FOR_USER until confirmed.
-# Move this when stages 8+ land (see docs/adr).
-TERMINAL_STAGE = StageName.PLAN_PAGES
-
+# Move this when stages 9+ land (see docs/adr).
+TERMINAL_STAGE = StageName.STYLIZE
 
 class StageRunner:
     """Executes queued pipeline stages with checkpointing and idempotency."""
@@ -40,6 +40,7 @@ class StageRunner:
         diarizer: SpeakerDiarizationPort | None = None,
         story_builder: StoryBuilderPort | None = None,
         page_planner: PagePlannerPort | None = None,
+        stylizer: PanelStylizerPort | None = None,
         projects: ProjectRepositoryPort | None = None,
         settings: StageSettings | None = None,
     ) -> None:
@@ -55,6 +56,7 @@ class StageRunner:
             diarizer=diarizer,
             story_builder=story_builder,
             page_planner=page_planner,
+            stylizer=stylizer,
             projects=projects,
             settings=settings or StageSettings(),
         )
