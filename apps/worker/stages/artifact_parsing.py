@@ -17,6 +17,12 @@ from packages.core.domain import (
     SpeakerDocument,
     SpeakerMapping,
     SpeakerTurn,
+    StoryBeat,
+    StoryDocument,
+    StoryScene,
+    StorySignals,
+    StorySource,
+    StoryTimeRange,
     TranscriptDocument,
     TranscriptSegment,
     TranscriptWord,
@@ -181,3 +187,59 @@ def parse_speakers(raw: dict[str, Any]) -> SpeakerDocument:
         )
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise PermanentStageError(f"Malformed speakers document: {exc}") from exc
+
+
+def _parse_story_time_range(raw_range: dict[str, Any]) -> StoryTimeRange:
+    note_raw = raw_range.get("note")
+    return StoryTimeRange(
+        start_ms=int(raw_range["start_ms"]),
+        end_ms=int(raw_range["end_ms"]),
+        note=str(note_raw) if note_raw is not None else None,
+    )
+
+
+def _parse_story_beat(raw_beat: dict[str, Any]) -> StoryBeat:
+    speaker_raw = raw_beat.get("speaker")
+    return StoryBeat(
+        id=str(raw_beat["id"]),
+        start_ms=int(raw_beat["start_ms"]),
+        end_ms=int(raw_beat["end_ms"]),
+        speaker=str(speaker_raw) if speaker_raw is not None else None,
+        original_text=str(raw_beat["original_text"]),
+        language=str(raw_beat["language"]),
+        confidence=float(raw_beat["confidence"]),
+        candidate_frames=tuple(str(fid) for fid in raw_beat.get("candidate_frames", [])),
+    )
+
+
+def _parse_story_scene(raw_scene: dict[str, Any]) -> StoryScene:
+    return StoryScene(
+        id=str(raw_scene["id"]),
+        summary=str(raw_scene["summary"]),
+        importance=float(raw_scene["importance"]),
+        reason=str(raw_scene["reason"]),
+        beats=tuple(_parse_story_beat(b) for b in raw_scene["beats"]),
+    )
+
+
+def parse_story(raw: dict[str, Any]) -> StoryDocument:
+    """Deserialize story.<token>.v1.json into a StoryDocument domain record."""
+    try:
+        if raw["schema_version"] != "1.0":
+            raise ValueError(f"Unsupported story schema_version: {raw['schema_version']!r}")
+        src = raw["source"]
+        if src.get("type") != "video":
+            raise ValueError(f"Unsupported story source type: {src.get('type')!r}")
+        sig = raw["signals"]
+        return StoryDocument(
+            schema_version="1.0",
+            source=StorySource(id=str(src["id"]), duration_ms=int(src["duration_ms"])),
+            characters=tuple(_parse_confirmed_character(c) for c in raw["characters"]),
+            signals=StorySignals(
+                must_include=tuple(_parse_story_time_range(r) for r in sig["must_include"]),
+                must_exclude=tuple(_parse_story_time_range(r) for r in sig["must_exclude"]),
+            ),
+            scenes=tuple(_parse_story_scene(s) for s in raw["scenes"]),
+        )
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise PermanentStageError(f"Malformed story document: {exc}") from exc
