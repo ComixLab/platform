@@ -452,6 +452,7 @@
           "analysis_key",
           "planner_id",
           "reading_direction",
+          "target_pages",
           "pages"
         ],
         "title": "PagePlanResponse",
@@ -576,6 +577,7 @@
           },
           "beat_ids": {
             "items": {
+              "minLength": 1,
               "type": "string"
             },
             "title": "Beat Ids",
