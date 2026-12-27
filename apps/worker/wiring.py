@@ -20,6 +20,7 @@ from packages.core.ports import (
     JobRepositoryPort,
     MediaAnalysisPort,
     PagePlannerPort,
+    PanelStylizerPort,
     ProjectRepositoryPort,
     QueueConsumerPort,
     SpeakerDiarizationPort,
@@ -33,7 +34,7 @@ from packages.core.ports import (
 def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...]:
     """Return ordered stage queues drained by the given worker pool."""
     if pool == "media":
-        return (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)
+        return (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE, StageName.STYLIZE)
     if pool == "ai":
         return (
             StageName.TRANSCRIBE,
@@ -49,6 +50,7 @@ def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...
         StageName.IDENTIFY_SPEAKERS,
         StageName.BUILD_STORY,
         StageName.PLAN_PAGES,
+        StageName.STYLIZE,
     )
 
 
@@ -161,11 +163,22 @@ def _build_page_planner(cfg: WorkerSettings) -> PagePlannerPort:
     )
 
 
+def _build_stylizer(cfg: WorkerSettings) -> PanelStylizerPort:
+    """Construct Stage 8 panel stylizer adapter from worker settings."""
+    from packages.adapters.panel_stylizer.adapter import build_panel_stylizer
+
+    return build_panel_stylizer(
+        cfg.stylizer_backend,
+        timeout_seconds=cfg.stylizer_timeout_s,
+    )
+
+
 def _stage_settings(cfg: WorkerSettings) -> StageSettings:
     return StageSettings(
         source_bucket=cfg.media_source_bucket,
         working_bucket=cfg.media_working_bucket,
         story_bucket=cfg.media_story_bucket,
+        panel_bucket=cfg.media_panel_bucket,
         asr_language=cfg.asr_language or None,
         min_duration_ms=cfg.media_min_duration_ms,
         max_duration_ms=cfg.media_max_duration_ms,
@@ -173,6 +186,8 @@ def _stage_settings(cfg: WorkerSettings) -> StageSettings:
         target_fps=cfg.media_target_fps,
         media_analyze_max_frames=cfg.media_analyze_max_frames,
         page_planner_target_pages=cfg.page_planner_target_pages or None,
+        stylizer_style=cfg.stylizer_style,
+        stylizer_max_dimension=cfg.stylizer_max_dimension,
     )
 
 
@@ -195,6 +210,7 @@ def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
         diarizer=_build_diarizer(cfg) if StageName.IDENTIFY_SPEAKERS in stages else None,
         story_builder=_build_story_builder(cfg) if StageName.BUILD_STORY in stages else None,
         page_planner=_build_page_planner(cfg) if StageName.PLAN_PAGES in stages else None,
+        stylizer=_build_stylizer(cfg) if StageName.STYLIZE in stages else None,
         settings=_stage_settings(cfg),
     )
     return runner, consumer
