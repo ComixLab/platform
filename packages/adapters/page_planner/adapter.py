@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 from packages.adapters.page_planner.assembly import (
+    BeatEntry,
     assemble_pages,
     flatten_beats,
     partition_pages,
@@ -14,44 +15,35 @@ from packages.core.domain import (
     MediaAnalysisDocument,
     PagePlanDocument,
     PagePlanResult,
-    PlannedPage,
     StoryDocument,
+)
+from packages.core.domain.page_plan import (
+    DEFAULT_MAX_BUBBLE_CHARS,
+    DEFAULT_MAX_PANELS_PER_PAGE,
+    MIN_BUBBLE_CHARS,
 )
 from packages.core.ports import PagePlannerPort
 
 PagePlannerBackend = Literal["stub", "single_page", "heuristic"]
+STUB_MAX_PANELS = 4
 
 
-def _make_result(
-    *,
-    planner_id: str,
-    job_id: str,
-    workspace_id: str,
-    project_id: str,
-    story_key: str,
-    analysis_key: str,
-    target_pages: int | None,
-    pages: tuple[PlannedPage, ...],
-) -> PagePlanResult:
-    doc = PagePlanDocument(
-        job_id=job_id,
-        workspace_id=workspace_id,
-        project_id=project_id,
-        story_key=story_key,
-        analysis_key=analysis_key,
-        planner_id=planner_id,
-        target_pages=target_pages,
-        pages=pages,
-    )
-    return PagePlanResult(planner_id=planner_id, document=doc)
+class _BasePagePlanner:
+    """Template: subclasses choose beat groups; this class builds and wraps the document."""
 
+    planner_id: str
 
-class HeuristicPagePlanner:
-    """Balances panels across pages, honors target_pages & must_include, and avoids faces."""
-
-    def __init__(self, *, max_panels_per_page: int = 6, max_bubble_chars: int = 120) -> None:
+    def __init__(
+        self,
+        *,
+        max_panels_per_page: int = DEFAULT_MAX_PANELS_PER_PAGE,
+        max_bubble_chars: int = DEFAULT_MAX_BUBBLE_CHARS,
+    ) -> None:
         self._max_panels_per_page = max(1, max_panels_per_page)
-        self._max_bubble_chars = max(20, max_bubble_chars)
+        self._max_bubble_chars = max(MIN_BUBBLE_CHARS, max_bubble_chars)
+
+    def _group_beats(self, story: StoryDocument, target_pages: int | None) -> list[list[BeatEntry]]:
+        raise NotImplementedError
 
     def plan(
         self,
@@ -65,102 +57,72 @@ class HeuristicPagePlanner:
         analysis: MediaAnalysisDocument,
         target_pages: int | None = None,
     ) -> PagePlanResult:
+        """Group beats with this strategy, lay out panels/bubbles, and return the document."""
+        groups = self._group_beats(story, target_pages)
+        pages = assemble_pages(groups, analysis, max_bubble_chars=self._max_bubble_chars)
+        document = PagePlanDocument(
+            job_id=job_id,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            story_key=story_key,
+            analysis_key=analysis_key,
+            planner_id=self.planner_id,
+            target_pages=target_pages,
+            pages=pages,
+        )
+        return PagePlanResult(planner_id=self.planner_id, document=document)
+
+
+class HeuristicPagePlanner(_BasePagePlanner):
+    """Balances panels across pages, honors target_pages & must_include, and avoids faces."""
+
+    planner_id = "heuristic"
+
+    def _group_beats(self, story: StoryDocument, target_pages: int | None) -> list[list[BeatEntry]]:
         entries = select_beats(
             flatten_beats(story),
             target_pages=target_pages,
             max_panels_per_page=self._max_panels_per_page,
         )
-        groups = partition_pages(
+        return partition_pages(
             entries, target_pages=target_pages, max_panels_per_page=self._max_panels_per_page
         )
-        pages = assemble_pages(groups, analysis, max_bubble_chars=self._max_bubble_chars)
-        return _make_result(
-            planner_id="heuristic",
-            job_id=job_id,
-            workspace_id=workspace_id,
-            project_id=project_id,
-            story_key=story_key,
-            analysis_key=analysis_key,
-            target_pages=target_pages,
-            pages=pages,
-        )
 
 
-class SinglePagePlanner:
+class SinglePagePlanner(_BasePagePlanner):
     """Baseline strategy placing all selected panels onto one page for eval comparison."""
 
-    def __init__(self, *, max_bubble_chars: int = 120) -> None:
-        self._max_bubble_chars = max(20, max_bubble_chars)
+    planner_id = "single_page"
 
-    def plan(
-        self,
-        *,
-        job_id: str,
-        workspace_id: str,
-        project_id: str,
-        story_key: str,
-        analysis_key: str,
-        story: StoryDocument,
-        analysis: MediaAnalysisDocument,
-        target_pages: int | None = None,
-    ) -> PagePlanResult:
+    def _group_beats(self, story: StoryDocument, target_pages: int | None) -> list[list[BeatEntry]]:
         entries = flatten_beats(story)
-        pages = assemble_pages(
-            [entries] if entries else [], analysis, max_bubble_chars=self._max_bubble_chars
-        )
-        return _make_result(
-            planner_id="single_page",
-            job_id=job_id,
-            workspace_id=workspace_id,
-            project_id=project_id,
-            story_key=story_key,
-            analysis_key=analysis_key,
-            target_pages=target_pages,
-            pages=pages,
-        )
+        return [entries] if entries else []
 
 
-class StubPagePlanner:
+class StubPagePlanner(_BasePagePlanner):
     """Minimal deterministic page planner for unit tests and local CI."""
 
-    def plan(
-        self,
-        *,
-        job_id: str,
-        workspace_id: str,
-        project_id: str,
-        story_key: str,
-        analysis_key: str,
-        story: StoryDocument,
-        analysis: MediaAnalysisDocument,
-        target_pages: int | None = None,
-    ) -> PagePlanResult:
-        entries = flatten_beats(story)[:4]
-        pages = assemble_pages([entries] if entries else [], analysis, max_bubble_chars=120)
-        return _make_result(
-            planner_id="stub",
-            job_id=job_id,
-            workspace_id=workspace_id,
-            project_id=project_id,
-            story_key=story_key,
-            analysis_key=analysis_key,
-            target_pages=target_pages,
-            pages=pages,
-        )
+    planner_id = "stub"
+
+    def _group_beats(self, story: StoryDocument, target_pages: int | None) -> list[list[BeatEntry]]:
+        entries = flatten_beats(story)[:STUB_MAX_PANELS]
+        return [entries] if entries else []
+
+
+_PLANNERS: dict[str, type[_BasePagePlanner]] = {
+    "stub": StubPagePlanner,
+    "single_page": SinglePagePlanner,
+    "heuristic": HeuristicPagePlanner,
+}
 
 
 def build_page_planner(
     backend: PagePlannerBackend,
     *,
-    max_panels_per_page: int = 6,
-    max_bubble_chars: int = 120,
+    max_panels_per_page: int = DEFAULT_MAX_PANELS_PER_PAGE,
+    max_bubble_chars: int = DEFAULT_MAX_BUBBLE_CHARS,
 ) -> PagePlannerPort:
     """Construct the configured PagePlannerPort strategy."""
-    if backend == "stub":
-        return StubPagePlanner()
-    if backend == "single_page":
-        return SinglePagePlanner(max_bubble_chars=max_bubble_chars)
-    return HeuristicPagePlanner(
-        max_panels_per_page=max_panels_per_page,
-        max_bubble_chars=max_bubble_chars,
+    return _PLANNERS[backend](
+        max_panels_per_page=max_panels_per_page, max_bubble_chars=max_bubble_chars
     )

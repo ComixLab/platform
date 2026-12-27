@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import tempfile
 from dataclasses import dataclass
@@ -11,7 +10,12 @@ from typing import Any
 from uuid import uuid4
 
 from apps.worker.stages.artifact_parsing import parse_analysis, parse_speakers, parse_transcript
-from apps.worker.stages.common import payload_str, upload_json_document
+from apps.worker.stages.common import (
+    download_json_object,
+    require_artifact_key,
+    sha256_files,
+    upload_json_document,
+)
 from packages.core.domain import (
     MediaAnalysisDocument,
     SpeakerDocument,
@@ -19,10 +23,9 @@ from packages.core.domain import (
     StorySignals,
     StoryTimeRange,
     TranscriptDocument,
-    is_tenant_job_artifact_key,
     story_document_to_dict,
 )
-from packages.core.errors import PermanentStageError, StorageObjectNotFoundError
+from packages.core.errors import PermanentStageError
 from packages.core.ports import StoragePort, StoryBuilderPort
 
 
@@ -36,29 +39,6 @@ class BuildStoryResult:
     scene_count: int
     beat_count: int
     character_count: int
-
-
-def _require_artifact_key(message: StageMessage, field: str, category: str) -> str:
-    key = payload_str(message, field)
-    if not key or not is_tenant_job_artifact_key(
-        message.workspace_id, message.project_id, message.job_id, category, key
-    ):
-        raise PermanentStageError(f"Invalid or missing {field}: {key!r}")
-    return key
-
-
-def _download_json(storage: StoragePort, *, bucket: str, key: str, dest: Path) -> dict[str, Any]:
-    try:
-        storage.download_file(bucket=bucket, object_key=key, dest_path=dest)
-    except (StorageObjectNotFoundError, FileNotFoundError) as exc:
-        raise PermanentStageError(f"Missing upstream artifact: {key}") from exc
-    try:
-        parsed = json.loads(dest.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PermanentStageError(f"Corrupt JSON artifact {key}: {exc}") from exc
-    if not isinstance(parsed, dict):
-        raise PermanentStageError(f"Expected JSON object in artifact {key}")
-    return parsed
 
 
 def _parse_time_ranges(items: Any, field: str) -> tuple[StoryTimeRange, ...]:
@@ -92,12 +72,7 @@ def _parse_signals(raw: Any) -> StorySignals:
 
 
 def _compute_cache_key(paths: tuple[Path, ...], signals_raw: Any) -> str:
-    digest = hashlib.sha256()
-    for path in paths:
-        digest.update(path.read_bytes())
-    digest.update(json.dumps(signals_raw or {}, sort_keys=True).encode("utf-8"))
-    digest.update(b"story:v1")
-    return digest.hexdigest()
+    return sha256_files(paths, json.dumps(signals_raw or {}, sort_keys=True), "story:v1")
 
 
 def _load_inputs(
@@ -108,14 +83,14 @@ def _load_inputs(
     work_dir: Path,
 ) -> tuple[TranscriptDocument, MediaAnalysisDocument, SpeakerDocument, tuple[Path, ...]]:
     keys = (
-        _require_artifact_key(message, "transcript_key", "transcripts"),
-        _require_artifact_key(message, "analysis_key", "analysis"),
-        _require_artifact_key(message, "speakers_key", "speakers"),
+        require_artifact_key(message, "transcript_key", "transcripts"),
+        require_artifact_key(message, "analysis_key", "analysis"),
+        require_artifact_key(message, "speakers_key", "speakers"),
     )
     paths = (work_dir / "transcript.json", work_dir / "analysis.json", work_dir / "speakers.json")
-    t_raw = _download_json(storage, bucket=story_bucket, key=keys[0], dest=paths[0])
-    a_raw = _download_json(storage, bucket=story_bucket, key=keys[1], dest=paths[1])
-    s_raw = _download_json(storage, bucket=story_bucket, key=keys[2], dest=paths[2])
+    t_raw = download_json_object(storage, bucket=story_bucket, key=keys[0], dest=paths[0])
+    a_raw = download_json_object(storage, bucket=story_bucket, key=keys[1], dest=paths[1])
+    s_raw = download_json_object(storage, bucket=story_bucket, key=keys[2], dest=paths[2])
     speakers = parse_speakers(s_raw)
     if speakers.status != "confirmed":
         raise PermanentStageError(
@@ -143,8 +118,11 @@ def run_build_story_stage(
         )
         cache_key = _compute_cache_key(paths, signals_raw)
         built = story_builder.build(
-            source_id=job, transcript=transcript, analysis=analysis,
-            speakers=speakers, signals=signals,
+            source_id=job,
+            transcript=transcript,
+            analysis=analysis,
+            speakers=speakers,
+            signals=signals,
         )
         upload_json_document(
             storage,

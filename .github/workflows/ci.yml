@@ -25,6 +25,8 @@ jobs:
         run: uv run --with ruff ruff check .
       - name: Enforce file/function size limits (AGENTS.md section 2)
         run: python3 scripts/check_code_size.py
+      - name: Reject copy-pasted code blocks (AGENTS.md section 2, DRY)
+        run: python3 scripts/check_duplicates.py
 
   typecheck:
     name: typecheck

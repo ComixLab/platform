@@ -91,11 +91,14 @@ class StageHandlers:
             raise NotImplementedError(f"Unsupported stage: {message.stage.value}")
         handler(job, stage_run, message)
 
-    def _succeed(self, job: Job, stage_run: StageRun, *, running: bool = True) -> None:
+    def _succeed(
+        self, job: Job, stage_run: StageRun, *, job_state: JobState | None = JobState.RUNNING
+    ) -> None:
+        """Mark the stage succeeded; set ``job_state`` (None leaves it) and persist."""
         stage_run.status = JobState.SUCCEEDED
         stage_run.error_code = None
-        if running:
-            job.state = JobState.RUNNING
+        if job_state is not None:
+            job.state = job_state
         self._jobs.save(job)
 
     def _validate(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -114,7 +117,7 @@ class StageHandlers:
         self._handoff.normalize(job, result.object_key)
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.object_key
-        self._succeed(job, stage_run, running=False)
+        self._succeed(job, stage_run, job_state=None)
         log_event(
             message, "stage_succeeded", duration_ms=result.duration_ms, cache_key=result.cache_key
         )
@@ -261,10 +264,7 @@ class StageHandlers:
         )
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.page_plan_key
-        stage_run.status = JobState.SUCCEEDED
-        stage_run.error_code = None
-        job.state = JobState.SUCCEEDED
-        self._jobs.save(job)
+        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
         log_event(
             message,
             "stage_succeeded",

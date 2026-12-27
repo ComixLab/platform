@@ -29,6 +29,7 @@ Every AI coding agent and human contributor MUST read and follow this file befor
 3. **File & Function Length Limits:**
    - Functions are **<= 40 lines** and cyclomatic complexity **<= 10** (Ruff `C901`).
    - Production files are **<= 300 lines**. Both size limits are hard limits enforced by `scripts/check_code_size.py` in `make check` and CI (tests, generated code and Alembic revisions are exempt). Split by responsibility *before* a file or function crosses the limit; never pad, minify or move lines to dodge the check.
+   - **No copy-paste, no magic values:** `scripts/check_duplicates.py` fails `make check` and CI on copied code blocks (extract a shared helper, e.g. `apps/worker/stages/common.py`), and Ruff `PLR2004`/`PLR0913` fail on unnamed numeric policy values and functions with more than 10 parameters. Name limits and defaults once (constant, typed Settings field or domain default) and reuse them.
    - **Open/closed:** adding a stage, endpoint, backend or detector should add a module or register a handler, not edit many existing files. Prefer dispatch tables/Strategy over if-chains on stage or type.
 4. **Docstrings & Comments:**
    - Public modules, Ports, classes, and non-trivial functions must have concise docstrings stating contracts and invariants.

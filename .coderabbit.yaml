@@ -5,11 +5,11 @@ reviews:
   review_status: true
   auto_review:
     enabled: true
-    drafts: false
+    drafts: true
   path_instructions:
     - path: "**/*.py"
       instructions: |
-        Enforce AGENTS.md section 2 strictly, even though CI also checks it. Flag as Major any new or modified function over 40 lines and any production file over 300 lines (tests, generated code and Alembic revisions are exempt); require a split by responsibility. Flag SRP violations (a module or function mixing transport, business rules, persistence, enqueueing and logging), duplicated logic that should share a helper (DRY), and features that need edits to many existing files or if-chains on stage/type instead of a registry or Strategy (open/closed). Prefer concrete extraction suggestions over generic advice.
+        Enforce AGENTS.md section 2 strictly, even though CI also checks it. Flag as Major any new or modified function over 40 lines and any production file over 300 lines (tests, generated code and Alembic revisions are exempt); require a split by responsibility. Flag SRP violations (a module or function mixing transport, business rules, persistence, enqueueing and logging), duplicated logic that should share a helper (DRY), and features that need edits to many existing files or if-chains on stage/type instead of a registry or Strategy (open/closed). Cross-file DRY: for every new private helper (leading underscore) or new stage/adapter class, search the rest of the repository (apps/, packages/) for an existing function with the same body or purpose, including files this PR does not touch, and flag it Major with the shared home (e.g. apps/worker/stages/common.py). Flag numeric/string literals that encode policy (limits, thresholds, weights, sizes, defaults repeated in more than one place) and require a named constant, a typed Settings field or a single shared default; flag the same default repeated across config, adapter and wiring. Flag classes whose methods only differ by a constant or one step (use a template/base class or a dispatch table). CI runs scripts/check_duplicates.py and ruff PLR2004/PLR0913; do not wait for CI to find these.
     - path: "packages/core/**"
       instructions: "Enforce strict hexagonal isolation: no framework or cloud SDK imports (FastAPI, SQLAlchemy, boto3, Azure SDK). Check SOLID principles, immutability, and strict type hints."
     - path: "packages/adapters/**"

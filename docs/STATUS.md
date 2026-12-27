@@ -24,6 +24,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | Area | Status | Notes |
 | --- | --- | --- |
 | Multipart upload, tenant keys, per-upload token, size check | Done | |
+| Code-quality gates: size limits, duplicate-block check, Ruff PLR2004/PLR0913 | Done | `scripts/check_code_size.py`, `scripts/check_duplicates.py`, `pyproject.toml`; AI reviewers told to check cross-file DRY and magic values |
 | Job state, retry, cancel semantics | Done | ADR-0006 |
 | Postgres repositories, Alembic | Done | Monotonic, row-locked `save()` |
 | Clerk JWT auth, authorized parties, CORS | Done | ADR-0003; browser flow untested (no web app) |

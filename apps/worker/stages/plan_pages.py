@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,16 +9,20 @@ from typing import Any
 from uuid import uuid4
 
 from apps.worker.stages.artifact_parsing import parse_analysis, parse_story
-from apps.worker.stages.common import payload_str, upload_json_document
+from apps.worker.stages.common import (
+    download_json_object,
+    require_artifact_key,
+    sha256_files,
+    upload_json_document,
+)
 from packages.core.domain import (
     MediaAnalysisDocument,
     PagePlanResult,
     StageMessage,
     StoryDocument,
-    is_tenant_job_artifact_key,
     page_plan_to_dict,
 )
-from packages.core.errors import PermanentStageError, StorageObjectNotFoundError
+from packages.core.errors import PermanentStageError
 from packages.core.ports import PagePlannerPort, StoragePort
 
 
@@ -36,29 +38,6 @@ class PlanPagesResult:
     bubble_count: int
 
 
-def _require_artifact_key(message: StageMessage, field: str, category: str) -> str:
-    key = payload_str(message, field)
-    if not key or not is_tenant_job_artifact_key(
-        message.workspace_id, message.project_id, message.job_id, category, key
-    ):
-        raise PermanentStageError(f"Invalid or missing {field}: {key!r}")
-    return key
-
-
-def _download_json(storage: StoragePort, *, bucket: str, key: str, dest: Path) -> dict[str, Any]:
-    try:
-        storage.download_file(bucket=bucket, object_key=key, dest_path=dest)
-    except (StorageObjectNotFoundError, FileNotFoundError) as exc:
-        raise PermanentStageError(f"Missing upstream artifact: {key}") from exc
-    try:
-        parsed = json.loads(dest.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PermanentStageError(f"Corrupt JSON artifact {key}: {exc}") from exc
-    if not isinstance(parsed, dict):
-        raise PermanentStageError(f"Expected JSON object in artifact {key}")
-    return parsed
-
-
 def _parse_target_pages(raw: Any, default_target_pages: int | None) -> int | None:
     val = default_target_pages if raw is None else raw
     if val is None:
@@ -69,12 +48,7 @@ def _parse_target_pages(raw: Any, default_target_pages: int | None) -> int | Non
 
 
 def _compute_cache_key(paths: tuple[Path, ...], target_pages: int | None) -> str:
-    digest = hashlib.sha256()
-    for path in paths:
-        digest.update(path.read_bytes())
-    digest.update(f"target_pages={target_pages}".encode())
-    digest.update(b"page_plan:v1")
-    return digest.hexdigest()
+    return sha256_files(paths, f"target_pages={target_pages}", "page_plan:v1")
 
 
 def _load_inputs(
@@ -84,11 +58,11 @@ def _load_inputs(
     story_bucket: str,
     work_dir: Path,
 ) -> tuple[str, str, StoryDocument, MediaAnalysisDocument, tuple[Path, ...]]:
-    story_key = _require_artifact_key(message, "story_key", "stories")
-    analysis_key = _require_artifact_key(message, "analysis_key", "analysis")
+    story_key = require_artifact_key(message, "story_key", "stories")
+    analysis_key = require_artifact_key(message, "analysis_key", "analysis")
     paths = (work_dir / "story.json", work_dir / "analysis.json")
-    s_raw = _download_json(storage, bucket=story_bucket, key=story_key, dest=paths[0])
-    a_raw = _download_json(storage, bucket=story_bucket, key=analysis_key, dest=paths[1])
+    s_raw = download_json_object(storage, bucket=story_bucket, key=story_key, dest=paths[0])
+    a_raw = download_json_object(storage, bucket=story_bucket, key=analysis_key, dest=paths[1])
     return story_key, analysis_key, parse_story(s_raw), parse_analysis(a_raw), paths
 
 

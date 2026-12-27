@@ -2,8 +2,29 @@
 
 from __future__ import annotations
 
-import math
-
+from packages.adapters.page_planner.layout_constants import (
+    ANCHOR_SLOTS,
+    BUBBLE_OVERLAP_WEIGHT,
+    CONDENSE_STRIP_CHARS,
+    CROP_MIN_SPAN,
+    CROP_PAD_X,
+    CROP_PAD_Y,
+    ELLIPSIS,
+    EMPTY_LAYOUT_ID,
+    FACE_OVERLAP_WEIGHT,
+    MAX_GAP_BUDGET,
+    MIN_BOX_EDGE,
+    MIN_CELL_EDGE,
+    NAMED_LAYOUT_ROWS,
+    PAGE_MARGIN,
+    PANEL_GAP,
+    SHOUT_MIN_LETTERS,
+    SHOUT_SUFFIX,
+    THREE_COLUMNS,
+    TWO_COLUMN_MAX_PANELS,
+    TWO_COLUMNS,
+    WHISPER_PREFIX,
+)
 from packages.core.domain import (
     BubbleAnchor,
     BubbleKind,
@@ -11,64 +32,7 @@ from packages.core.domain import (
     FaceBox,
     NormalizedRect,
 )
-
-_ANCHOR_SLOTS: tuple[tuple[BubbleAnchor, NormalizedRect], ...] = (
-    ("top_left", NormalizedRect(0.04, 0.04, 0.44, 0.22)),
-    ("top_right", NormalizedRect(0.52, 0.04, 0.44, 0.22)),
-    ("bottom_left", NormalizedRect(0.04, 0.74, 0.44, 0.22)),
-    ("bottom_right", NormalizedRect(0.52, 0.74, 0.44, 0.22)),
-    ("top_center", NormalizedRect(0.12, 0.04, 0.76, 0.20)),
-    ("bottom_center", NormalizedRect(0.12, 0.76, 0.76, 0.20)),
-)
-
-_NAMED_LAYOUTS: dict[int, tuple[str, tuple[NormalizedRect, ...]]] = {
-    1: ("splash_1", (NormalizedRect(0.03, 0.03, 0.94, 0.94),)),
-    2: (
-        "two_stack_2",
-        (
-            NormalizedRect(0.03, 0.03, 0.94, 0.455),
-            NormalizedRect(0.03, 0.515, 0.94, 0.455),
-        ),
-    ),
-    3: (
-        "three_tier_3",
-        (
-            NormalizedRect(0.03, 0.03, 0.94, 0.455),
-            NormalizedRect(0.03, 0.515, 0.455, 0.455),
-            NormalizedRect(0.515, 0.515, 0.455, 0.455),
-        ),
-    ),
-    4: (
-        "grid_2x2_4",
-        (
-            NormalizedRect(0.03, 0.03, 0.455, 0.455),
-            NormalizedRect(0.515, 0.03, 0.455, 0.455),
-            NormalizedRect(0.03, 0.515, 0.455, 0.455),
-            NormalizedRect(0.515, 0.515, 0.455, 0.455),
-        ),
-    ),
-    5: (
-        "asym_5",
-        (
-            NormalizedRect(0.03, 0.03, 0.455, 0.455),
-            NormalizedRect(0.515, 0.03, 0.455, 0.455),
-            NormalizedRect(0.03, 0.515, 0.293, 0.455),
-            NormalizedRect(0.353, 0.515, 0.294, 0.455),
-            NormalizedRect(0.677, 0.515, 0.293, 0.455),
-        ),
-    ),
-    6: (
-        "grid_2x3_6",
-        (
-            NormalizedRect(0.03, 0.03, 0.455, 0.293),
-            NormalizedRect(0.515, 0.03, 0.455, 0.293),
-            NormalizedRect(0.03, 0.353, 0.455, 0.294),
-            NormalizedRect(0.515, 0.353, 0.455, 0.294),
-            NormalizedRect(0.03, 0.677, 0.455, 0.293),
-            NormalizedRect(0.515, 0.677, 0.455, 0.293),
-        ),
-    ),
-}
+from packages.core.domain.page_plan import DEFAULT_MAX_BUBBLE_CHARS
 
 
 def _clamp01(value: float) -> float:
@@ -106,11 +70,11 @@ def compute_crop_box(frame: CandidateFrame | None) -> NormalizedRect:
     faces = normalize_face_boxes(frame)
     if not faces:
         return NormalizedRect(0.0, 0.0, 1.0, 1.0)
-    min_x = min(f.x for f in faces) - 0.18
-    min_y = min(f.y for f in faces) - 0.22
-    max_x = max(f.x + f.w for f in faces) + 0.18
-    max_y = max(f.y + f.h for f in faces) + 0.22
-    return _expand_to_min_span(min_x, min_y, max_x, max_y, min_span=0.55)
+    min_x = min(f.x for f in faces) - CROP_PAD_X
+    min_y = min(f.y for f in faces) - CROP_PAD_Y
+    max_x = max(f.x + f.w for f in faces) + CROP_PAD_X
+    max_y = max(f.y + f.h for f in faces) + CROP_PAD_Y
+    return _expand_to_min_span(min_x, min_y, max_x, max_y, min_span=CROP_MIN_SPAN)
 
 
 def _expand_to_min_span(
@@ -129,11 +93,11 @@ def place_bubble(
     occupied: list[NormalizedRect],
 ) -> tuple[BubbleAnchor, NormalizedRect]:
     """Choose the bubble anchor minimizing overlap with faces and prior bubbles."""
-    best_anchor, best_rect = _ANCHOR_SLOTS[0]
+    best_anchor, best_rect = ANCHOR_SLOTS[0]
     best_cost = float("inf")
-    for anchor, rect in _ANCHOR_SLOTS:
-        face_cost = sum(_rect_overlap(rect, f) for f in faces) * 10.0
-        bubble_cost = sum(_rect_overlap(rect, o) for o in occupied) * 5.0
+    for anchor, rect in ANCHOR_SLOTS:
+        face_cost = sum(_rect_overlap(rect, f) for f in faces) * FACE_OVERLAP_WEIGHT
+        bubble_cost = sum(_rect_overlap(rect, o) for o in occupied) * BUBBLE_OVERLAP_WEIGHT
         cost = face_cost + bubble_cost
         if cost < best_cost:
             best_cost = cost
@@ -141,28 +105,35 @@ def place_bubble(
     return best_anchor, best_rect
 
 
+def _grid_boxes(row_sizes: tuple[int, ...]) -> tuple[NormalizedRect, ...]:
+    """Lay out panels in rows of ``row_sizes`` columns; every box stays positive and in-page."""
+    rows, max_cols = len(row_sizes), max(row_sizes)
+    gap_x = min(PANEL_GAP, MAX_GAP_BUDGET / max_cols)
+    gap_y = min(PANEL_GAP, MAX_GAP_BUDGET / rows)
+    cell_h = max(MIN_CELL_EDGE, (1.0 - 2 * PAGE_MARGIN - gap_y * (rows - 1)) / rows)
+    boxes: list[NormalizedRect] = []
+    for row, cols in enumerate(row_sizes):
+        cell_w = max(MIN_CELL_EDGE, (1.0 - 2 * PAGE_MARGIN - gap_x * (cols - 1)) / cols)
+        y = _clamp01(PAGE_MARGIN + row * (cell_h + gap_y))
+        for col in range(cols):
+            x = _clamp01(PAGE_MARGIN + col * (cell_w + gap_x))
+            w = max(MIN_BOX_EDGE, _clamp01(min(cell_w, 1.0 - x)))
+            h = max(MIN_BOX_EDGE, _clamp01(min(cell_h, 1.0 - y)))
+            boxes.append(NormalizedRect(x, y, w, h))
+    return tuple(boxes)
+
+
 def page_layout(panel_count: int) -> tuple[str, tuple[NormalizedRect, ...]]:
     """Return a layout template ID and normalized panel boxes for ``panel_count``."""
     if panel_count <= 0:
-        return ("empty_0", ())
-    if panel_count in _NAMED_LAYOUTS:
-        return _NAMED_LAYOUTS[panel_count]
-    cols = 2 if panel_count <= 8 else 3
-    rows = math.ceil(panel_count / cols)
-    margin = 0.03
-    gap_x = min(0.025, 0.25 / max(1, cols))
-    gap_y = min(0.025, 0.25 / max(1, rows))
-    cell_w = max(0.005, (1.0 - 2 * margin - gap_x * (cols - 1)) / cols)
-    cell_h = max(0.005, (1.0 - 2 * margin - gap_y * (rows - 1)) / rows)
-    boxes: list[NormalizedRect] = []
-    for idx in range(panel_count):
-        row, col = divmod(idx, cols)
-        x = _clamp01(margin + col * (cell_w + gap_x))
-        y = _clamp01(margin + row * (cell_h + gap_y))
-        w = _clamp01(min(cell_w, 1.0 - x))
-        h = _clamp01(min(cell_h, 1.0 - y))
-        boxes.append(NormalizedRect(x, y, max(0.001, w), max(0.001, h)))
-    return (f"grid_{cols}x{rows}_{panel_count}", tuple(boxes))
+        return (EMPTY_LAYOUT_ID, ())
+    if panel_count in NAMED_LAYOUT_ROWS:
+        layout_id, row_sizes = NAMED_LAYOUT_ROWS[panel_count]
+        return (layout_id, _grid_boxes(row_sizes))
+    cols = TWO_COLUMNS if panel_count <= TWO_COLUMN_MAX_PANELS else THREE_COLUMNS
+    full_rows, remainder = divmod(panel_count, cols)
+    row_sizes = (cols,) * full_rows + ((remainder,) if remainder else ())
+    return (f"grid_{cols}x{len(row_sizes)}_{panel_count}", _grid_boxes(row_sizes))
 
 
 def classify_bubble_kind(speaker: str | None, text: str) -> BubbleKind:
@@ -172,15 +143,16 @@ def classify_bubble_kind(speaker: str | None, text: str) -> BubbleKind:
     stripped = text.strip()
     if not stripped:
         return "speech"
-    if (stripped.startswith("(") and stripped.endswith(")")) or stripped.startswith("..."):
+    if (stripped.startswith("(") and stripped.endswith(")")) or stripped.startswith(WHISPER_PREFIX):
         return "whisper"
     letters = [ch for ch in stripped if ch.isalpha()]
-    if stripped.endswith("!") or (len(letters) >= 3 and all(ch.isupper() for ch in letters)):
+    all_caps = len(letters) >= SHOUT_MIN_LETTERS and all(ch.isupper() for ch in letters)
+    if stripped.endswith(SHOUT_SUFFIX) or all_caps:
         return "shout"
     return "speech"
 
 
-def condense_dialogue(text: str, *, max_chars: int = 120) -> str:
+def condense_dialogue(text: str, *, max_chars: int = DEFAULT_MAX_BUBBLE_CHARS) -> str:
     """Condense dialogue to fit a comic bubble while preserving word boundaries."""
     cleaned = " ".join(text.split())
     if len(cleaned) <= max_chars:
@@ -189,5 +161,5 @@ def condense_dialogue(text: str, *, max_chars: int = 120) -> str:
     cut = cleaned[:budget]
     if " " in cut:
         cut = cut.rsplit(" ", 1)[0]
-    cut = cut.rstrip(" ,;:-")
-    return f"{cut or cleaned[:budget]}…"
+    cut = cut.rstrip(CONDENSE_STRIP_CHARS)
+    return f"{cut or cleaned[:budget]}{ELLIPSIS}"

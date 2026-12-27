@@ -7,6 +7,11 @@ from typing import Any, Literal
 
 from packages.core.domain.speakers import ConfirmedCharacter
 
+# Story-building policy defaults: single source for adapter defaults and worker settings.
+DEFAULT_SCENE_PAUSE_MS = 2500
+DEFAULT_MAX_FRAMES_PER_BEAT = 3
+STUB_MAX_FRAMES_PER_BEAT = 1
+
 
 @dataclass(frozen=True)
 class StorySource:

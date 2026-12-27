@@ -5,6 +5,15 @@ from typing import Literal
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from packages.core.domain.page_plan import (
+    DEFAULT_MAX_BUBBLE_CHARS,
+    DEFAULT_MAX_PANELS_PER_PAGE,
+    MAX_BUBBLE_CHARS_LIMIT,
+    MAX_PANELS_PER_PAGE_LIMIT,
+    MIN_BUBBLE_CHARS,
+)
+from packages.core.domain.story import DEFAULT_MAX_FRAMES_PER_BEAT, DEFAULT_SCENE_PAUSE_MS
+
 
 class WorkerSettings(BaseSettings):
     """Runtime settings for the ComixLab media worker."""
@@ -47,12 +56,17 @@ class WorkerSettings(BaseSettings):
     diarizer_pause_threshold_ms: int = Field(default=1200, ge=0)
     diarizer_max_speakers: int = Field(default=2, ge=1)
     story_builder_backend: Literal["stub", "single_scene", "heuristic"] = "heuristic"
-    story_scene_pause_ms: int = Field(default=2500, ge=0)
-    story_max_frames_per_beat: int = Field(default=3, ge=0)
+    story_scene_pause_ms: int = Field(default=DEFAULT_SCENE_PAUSE_MS, ge=0)
+    story_max_frames_per_beat: int = Field(default=DEFAULT_MAX_FRAMES_PER_BEAT, ge=0)
     page_planner_backend: Literal["stub", "single_page", "heuristic"] = "heuristic"
+    # 0 means "no target": env vars cannot carry None, so wiring maps 0 to None.
     page_planner_target_pages: int = Field(default=0, ge=0)
-    page_planner_max_panels_per_page: int = Field(default=6, ge=1, le=9)
-    page_planner_max_bubble_chars: int = Field(default=120, ge=20, le=500)
+    page_planner_max_panels_per_page: int = Field(
+        default=DEFAULT_MAX_PANELS_PER_PAGE, ge=1, le=MAX_PANELS_PER_PAGE_LIMIT
+    )
+    page_planner_max_bubble_chars: int = Field(
+        default=DEFAULT_MAX_BUBBLE_CHARS, ge=MIN_BUBBLE_CHARS, le=MAX_BUBBLE_CHARS_LIMIT
+    )
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100

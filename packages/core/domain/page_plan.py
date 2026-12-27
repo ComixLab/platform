@@ -16,6 +16,13 @@ BubbleAnchor = Literal[
 ]
 ReadingDirection = Literal["ltr", "rtl"]
 
+# Planning policy limits: single source for adapter defaults and worker-settings bounds.
+DEFAULT_MAX_PANELS_PER_PAGE = 6
+MAX_PANELS_PER_PAGE_LIMIT = 9
+DEFAULT_MAX_BUBBLE_CHARS = 120
+MIN_BUBBLE_CHARS = 20
+MAX_BUBBLE_CHARS_LIMIT = 500
+
 
 @dataclass(frozen=True)
 class NormalizedRect:

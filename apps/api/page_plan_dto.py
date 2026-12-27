@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from packages.core.domain import BubbleAnchor, BubbleKind, ReadingDirection
+
 
 class NormalizedRectDTO(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -22,18 +24,11 @@ class PlannedBubbleDTO(BaseModel):
     id: str = Field(min_length=1)
     beat_id: str = Field(min_length=1)
     speaker: str | None
-    kind: Literal["speech", "thought", "shout", "whisper", "caption", "sfx"]
+    kind: BubbleKind
     text: str
     original_text: str
     language: str
-    anchor: Literal[
-        "top_left",
-        "top_right",
-        "bottom_left",
-        "bottom_right",
-        "top_center",
-        "bottom_center",
-    ]
+    anchor: BubbleAnchor
     box: NormalizedRectDTO
 
 
@@ -70,6 +65,6 @@ class PagePlanResponse(BaseModel):
     story_key: str = Field(min_length=1)
     analysis_key: str = Field(min_length=1)
     planner_id: str = Field(min_length=1)
-    reading_direction: Literal["ltr", "rtl"]
+    reading_direction: ReadingDirection
     target_pages: int | None = Field(ge=1)
     pages: list[PlannedPageDTO]

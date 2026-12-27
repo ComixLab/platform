@@ -46,10 +46,28 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "N", "C90", "SIM", "RET", "PERF", "RUF"]
+select = [
+  "E", "F", "I", "B", "UP", "N", "C90", "SIM", "RET", "PERF", "RUF",
+  "PLR2004",  # magic values: name constants or settings (AGENTS.md section 2, DRY)
+  "PLR0913",  # too many parameters: group into a typed object
+  "PLR0911", "PLR0912", "PLR0915",  # returns / branches / statements per function
+  "T201",  # print: use structured logging
+  "ERA001",  # commented-out code
+]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 10
+
+[tool.ruff.lint.per-file-ignores]
+# Composition roots wire every port by design; tests are exempt like in check_code_size.py.
+"apps/worker/handlers.py" = ["PLR0913"]
+"apps/worker/runner.py" = ["PLR0913"]
+"scripts/**" = ["T201"]
+"evals/**" = ["T201"]
+"tests/**" = ["PLR2004", "PLR0913", "PLR0911", "PLR0912", "PLR0915", "T201", "ERA001"]
 
 [tool.mypy]
 python_version = "3.12"

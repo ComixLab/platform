@@ -11,12 +11,11 @@ from typing import Any
 from uuid import uuid4
 
 from apps.worker.stages.artifact_parsing import parse_analysis, parse_transcript
-from apps.worker.stages.common import payload_str, upload_json_document
+from apps.worker.stages.common import require_artifact_key, upload_json_document
 from packages.core.domain import (
     SpeakerDiarizationResult,
     SpeakerDocument,
     StageMessage,
-    is_tenant_job_artifact_key,
 )
 from packages.core.errors import PermanentStageError
 from packages.core.ports import SpeakerDiarizationPort, StoragePort
@@ -46,15 +45,6 @@ def _compute_cache_key(
     hasher.update(b"\x00")
     hasher.update(diarizer_id.encode("utf-8"))
     return hasher.hexdigest()
-
-
-def _require_artifact_key(message: StageMessage, field: str, category: str) -> str:
-    key = payload_str(message, field)
-    if not is_tenant_job_artifact_key(
-        message.workspace_id, message.project_id, message.job_id, category, key
-    ):
-        raise PermanentStageError(f"Invalid or unauthorized {field}")
-    return key
 
 
 def _download_json(
@@ -122,8 +112,8 @@ def run_identify_speakers_stage(
     character_notes: str | None = None,
 ) -> IdentifySpeakersStageResult:
     """Group transcript segments into speaker clusters and persist speakers.v1.json."""
-    transcript_key = _require_artifact_key(message, "transcript_key", "transcripts")
-    analysis_key = _require_artifact_key(message, "analysis_key", "analysis")
+    transcript_key = require_artifact_key(message, "transcript_key", "transcripts")
+    analysis_key = require_artifact_key(message, "analysis_key", "analysis")
     speakers_key = _new_speakers_key(message)
 
     with tempfile.TemporaryDirectory(prefix="cxl_speakers_") as tmp_dir:

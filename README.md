@@ -7,7 +7,7 @@ Licensed under the [Apache License 2.0](./LICENSE).
 ## Engineering Constitution & Standards
 Every human contributor and AI coding agent **must** read [`AGENTS.md`](./AGENTS.md) before modifying code:
 - **Hexagonal Architecture:** `packages/core` and `packages/modules/*` have zero vendor SDK imports (enforced by `import-linter`).
-- **SOLID, DRY & Clean Code:** Focused modules (`<= 300` lines), concise functions (`<= 40` lines, Ruff McCabe `C901 <= 10`), enforced by `scripts/check_code_size.py` in `make check` and CI, plus *why*-focused docstrings/comments.
+- **SOLID, DRY & Clean Code:** Focused modules (`<= 300` lines), concise functions (`<= 40` lines, Ruff McCabe `C901 <= 10`), enforced by `scripts/check_code_size.py`, `scripts/check_duplicates.py` (copy-paste blocks) and Ruff `PLR2004`/`PLR0913` (magic values, parameter count) in `make check` and CI, plus *why*-focused docstrings/comments.
 - **Contract-First Schemas:** Edit `packages/schemas/*` first and run `make codegen` (CI blocks schema drift).
 - **Zero-Drift Docs:** Every PR that changes architecture, commands, APIs, config, or folder structure must update all affected `README.md` and `docs/` files in the same PR.
 

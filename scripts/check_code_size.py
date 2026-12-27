@@ -18,7 +18,7 @@ ROOTS = ("apps", "packages", "scripts")
 EXEMPT_PARTS = ("/generated/", "/migrations/versions/", "/tests/")
 
 
-def _tracked_python_files() -> list[Path]:
+def tracked_python_files() -> list[Path]:
     out = subprocess.run(
         [
             "git",
@@ -59,7 +59,7 @@ def violations(path: Path) -> list[str]:
 
 
 def main() -> int:
-    problems = [msg for path in _tracked_python_files() for msg in violations(path)]
+    problems = [msg for path in tracked_python_files() for msg in violations(path)]
     for msg in problems:
         print(msg)
     if problems:

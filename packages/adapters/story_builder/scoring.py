@@ -14,6 +14,10 @@ from packages.core.domain import (
     TranscriptSegment,
 )
 
+MULTI_SPEAKER_MIN = 2
+SUMMARY_MAX_CHARS = 80
+SUMMARY_ELLIPSIS = "..."
+
 
 def clamp_unit(value: float) -> float:
     """Clamp a score into [0.0, 1.0] rounded to 4 decimal places."""
@@ -126,7 +130,7 @@ def score_scene(
     )
     score = 0.45
     reasons: list[str] = []
-    if len(speakers) >= 2:
+    if len(speakers) >= MULTI_SPEAKER_MIN:
         score += 0.25
         reasons.append("multi-speaker dialogue")
     elif speakers:
@@ -146,7 +150,8 @@ def summarize_scene(beats: list[StoryBeat], char_names: dict[str, str]) -> str:
     if not beats:
         return ""
     lead = beats[0].original_text.strip()
-    snippet = f"{lead[:77].rstrip()}..." if len(lead) > 80 else lead
+    cut = SUMMARY_MAX_CHARS - len(SUMMARY_ELLIPSIS)
+    snippet = f"{lead[:cut].rstrip()}{SUMMARY_ELLIPSIS}" if len(lead) > SUMMARY_MAX_CHARS else lead
     names = [char_names[b.speaker] for b in beats if b.speaker and b.speaker in char_names]
     unique_names = list(dict.fromkeys(names))
     if not unique_names:
