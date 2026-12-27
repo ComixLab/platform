@@ -92,11 +92,19 @@ def _confirm_speakers(api: str, job_id: str) -> int:
     return len(mappings)
 
 
-def _speakers_stage_succeeded(job: dict[str, Any]) -> bool:
+def _stage_succeeded(job: dict[str, Any], suffix: str) -> bool:
     return any(
-        s["stage"].endswith("identify-speakers") and s["status"] == "succeeded"
-        for s in job["stages"]
+        s["stage"].endswith(suffix) and s["status"] == "succeeded" for s in job["stages"]
     )
+
+
+def _verify_story(api: str, job_id: str) -> bool:
+    resp = requests.get(f"{api}/v1/jobs/{job_id}/story", headers=_headers(), timeout=30)
+    resp.raise_for_status()
+    story = resp.json()
+    scenes = story.get("scenes", [])
+    print(f"  story v{story.get('schema_version')}: {len(scenes)} scene(s)")
+    return story.get("schema_version") == "1.0" and isinstance(scenes, list)
 
 
 def main() -> int:
@@ -112,9 +120,14 @@ def main() -> int:
         if job["state"] == "waiting_for_user" and not confirmed:
             print(f"  confirmed {_confirm_speakers(api, job_id)} speaker(s)")
             confirmed = True
-        elif job["state"] == "succeeded":
-            # A green run must prove Stage 5 ran and was confirmed, not just that a job finished.
-            return 0 if confirmed and _speakers_stage_succeeded(job) else 1
+       elif job["state"] == "succeeded":
+            ok = (
+                confirmed
+                and _stage_succeeded(job, "identify-speakers")
+                and _stage_succeeded(job, "build-story")
+                and _verify_story(api, job_id)
+            )
+            return 0 if ok else 1
         elif job["state"] in {"failed", "cancelled"}:
             return 1
         else:
