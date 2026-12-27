@@ -30,7 +30,7 @@ Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call (w
 2. On the Clerk-hosted account page console run `copy(await Clerk.session.getToken({template:'dev-long'}))`. The token is valid for an hour.
 3. Sign in to Cloudflare Access, open `https://api-dev.comixlab.dpdns.org/docs`, click Authorize, paste the token.
 4. `POST /v1/projects`, then `POST .../uploads/init`. Copy `parts[0].upload_url` and upload the clip: `curl -i -X PUT --data-binary @tests/fixtures/smoke_en.mp4 "<upload_url>"` (R2 CORS only allows the web origin, so the browser cannot PUT). Keep the `ETag` header.
-5. `POST .../uploads/{upload_id}/complete` with the `object_key` and `{"part_number":1,"etag":"<ETag>"}`. Call it once: a repeat returns 500 (see `docs/STATUS.md`).
+5. `POST .../uploads/{upload_id}/complete` with the `object_key` and `{"part_number":1,"etag":"<ETag>"}`. A repeat returns the original job (idempotent).
 6. Poll `GET /v1/jobs/{job_id}` until `waiting_for_user`, read `GET /v1/jobs/{job_id}/speakers`, then `POST /v1/jobs/{job_id}/confirm-speakers`. The job ends `succeeded`.
 
 Verified 2026-12-27: all five stages succeeded in dev, started unattended by KEDA (validate, normalize, transcribe, analyze, identify-speakers), and confirm ended the job `succeeded`.

@@ -38,7 +38,6 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 
 | Gap | Trigger |
 | --- | --- |
-| Repeating `POST .../uploads/{id}/complete` returns 500 (`NoSuchUpload` from R2 is unmapped); should be 409 or idempotent | Before web app |
 | Outbox for stranded uploads (asset saved, enqueue lost) | Before alpha users |
 | True stage lease (duplicate concurrent execution) | Before alpha users |
 | Private container images (GHCR read token, registry blocks) | Before alpha users |
