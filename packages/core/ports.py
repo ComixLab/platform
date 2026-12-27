@@ -20,8 +20,11 @@ from packages.core.domain import (
     QueueReceipt,
     SourceAsset,
     SpeakerDiarizationResult,
+    SpeakerDocument,
     StageMessage,
     StageName,
+    StoryBuildResult,
+    StorySignals,
     TranscriptDocument,
     TranscriptResult,
 )
@@ -116,6 +119,19 @@ class JobRepositoryPort(Protocol):
         """Atomically transition a WAITING_FOR_USER stage under a lock, or return None."""
         ...
 
+    def revert_stage_to_waiting(
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        expected_output_key: str,
+        previous_output_key: str,
+    ) -> Job | None:
+        """Revert a claimed stage back to WAITING_FOR_USER when enqueue fails."""
+        ...
+
+
 
 class QueueConsumerPort(Protocol):
     """Queue consumer port for receiving and acknowledging pipeline stage messages."""
@@ -184,3 +200,17 @@ class SpeakerDiarizationPort(Protocol):
         audio_path: Path | None = None,
         character_notes: str | None = None,
     ) -> SpeakerDiarizationResult: ...
+
+
+class StoryBuilderPort(Protocol):
+    """Story builder port assembling a format-neutral StoryDocument v1.0."""
+
+    def build(
+        self,
+        *,
+        source_id: str,
+        transcript: TranscriptDocument,
+        analysis: MediaAnalysisDocument,
+        speakers: SpeakerDocument,
+        signals: StorySignals | None = None,
+    ) -> StoryBuildResult: ...

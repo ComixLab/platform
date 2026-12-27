@@ -13,9 +13,11 @@ from fastapi import HTTPException
 
 from apps.api.dependencies import Container
 from apps.api.dto import ConfirmSpeakersRequest
+from apps.api.story_dto import StorySignalsDTO
 from packages.core.domain import (
     Job,
     JobState,
+    StageMessage,
     StageName,
     StageRun,
     is_tenant_job_artifact_key,
@@ -110,6 +112,22 @@ def validate_confirmation(payload: ConfirmSpeakersRequest, detected_speaker_ids:
         raise _bad_request(f"Missing mapping for speaker_id: {', '.join(unmapped)}")
 
 
+def extract_upstream_keys(job: Job, raw: dict[str, Any]) -> tuple[str, str]:
+    """Validate and return (transcript_key, analysis_key) embedded in the Stage 5 artifact."""
+    transcript_key = str(raw.get("transcript_key", "")).strip()
+    analysis_key = str(raw.get("analysis_key", "")).strip()
+    valid_t = is_tenant_job_artifact_key(
+        job.workspace_id, job.project_id, job.id, "transcripts", transcript_key
+    )
+    valid_a = is_tenant_job_artifact_key(
+        job.workspace_id, job.project_id, job.id, "analysis", analysis_key
+    )
+    if not valid_t or not valid_a:
+        logger.error("speakers_artifact_invalid_upstream_keys", job_id=job.id)
+        raise HTTPException(status_code=500, detail="Speakers artifact has invalid upstream keys")
+    return transcript_key, analysis_key
+
+
 def publish_confirmed(
     container: Container, job: Job, raw: dict[str, Any], payload: ConfirmSpeakersRequest
 ) -> str:
@@ -142,15 +160,86 @@ def publish_confirmed(
 
 
 def claim_confirmation(container: Container, job: Job, confirmed_key: str) -> Job:
-    """Atomically move the waiting stage to SUCCEEDED; 409 if another request won."""
+    """Atomically move the waiting stage to SUCCEEDED and job to RUNNING; 409 if lost race."""
     claimed = container.jobs.transition_waiting_stage(
         workspace_id=job.workspace_id,
         job_id=job.id,
         stage=StageName.IDENTIFY_SPEAKERS,
         new_stage_status=JobState.SUCCEEDED,
-        new_job_state=JobState.SUCCEEDED,
+        new_job_state=JobState.RUNNING,
         new_output_key=confirmed_key,
     )
     if claimed is None:
         raise HTTPException(status_code=409, detail="Job is not awaiting speaker confirmation")
     return claimed
+
+
+def enqueue_build_story(
+    container: Container,
+    job: Job,
+    *,
+    transcript_key: str,
+    analysis_key: str,
+    speakers_key: str,
+    previous_speakers_key: str,
+    signals: StorySignalsDTO | None,
+) -> None:
+    """Enqueue Stage 6 or revert the job back to WAITING_FOR_USER so the user can retry."""
+    payload: dict[str, Any] = {
+        "transcript_key": transcript_key,
+        "analysis_key": analysis_key,
+        "speakers_key": speakers_key,
+    }
+    if signals is not None:
+        payload["signals"] = signals.model_dump(exclude_none=True)
+    msg = StageMessage(
+        job_id=job.id,
+        workspace_id=job.workspace_id,
+        project_id=job.project_id,
+        stage=StageName.BUILD_STORY,
+        idempotency_key=f"{job.id}:build-story",
+        payload=payload,
+    )
+    try:
+        container.workflow.enqueue_stage(msg)
+    except Exception as exc:
+        logger.error("build_story_enqueue_failed", job_id=job.id, error_type=type(exc).__name__)
+        _revert_after_failed_enqueue(container, job, speakers_key, previous_speakers_key)
+        raise HTTPException(
+            status_code=503,
+            detail="Failed to enqueue story building stage. Please try again.",
+        ) from exc
+
+
+_REVERT_ATTEMPTS = 3
+
+
+def _revert_after_failed_enqueue(
+    container: Container, job: Job, speakers_key: str, previous_speakers_key: str
+) -> None:
+    """Reopen confirmation after a failed enqueue; never mask the caller's 503.
+
+    Retried because a failed revert strands the job RUNNING with no queued message. A ``None``
+    result means concurrent progress (job moved on), so it is logged and not retried.
+    """
+    for attempt in range(1, _REVERT_ATTEMPTS + 1):
+        try:
+            reverted = container.jobs.revert_stage_to_waiting(
+                workspace_id=job.workspace_id,
+                job_id=job.id,
+                stage=StageName.IDENTIFY_SPEAKERS,
+                expected_output_key=speakers_key,
+                previous_output_key=previous_speakers_key,
+            )
+        except Exception as exc:
+            logger.error(
+                "build_story_revert_failed",
+                job_id=job.id,
+                attempt=attempt,
+                error_type=type(exc).__name__,
+            )
+            continue
+        if reverted is None:
+            logger.warning("build_story_revert_skipped", job_id=job.id)
+        return
+    logger.critical("build_story_revert_exhausted_job_stuck", job_id=job.id)

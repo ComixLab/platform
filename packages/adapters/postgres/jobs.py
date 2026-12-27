@@ -119,3 +119,32 @@ class PostgresJobRepository:
             result = to_job(row)
             session.commit()
             return result
+
+
+    @translate_db_errors
+    def revert_stage_to_waiting(
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        expected_output_key: str,
+        previous_output_key: str,
+    ) -> Job | None:
+        with self._session_factory() as session:
+            row = session.scalar(_job_query(workspace_id, id=job_id).with_for_update())
+            if row is None or row.state != JobState.RUNNING.value:
+                return None
+            stage_row = next((s for s in row.stages if s.stage == stage.value), None)
+            if (
+                stage_row is None
+                or stage_row.status != JobState.SUCCEEDED.value
+                or stage_row.output_key != expected_output_key
+            ):
+                return None
+            stage_row.status = JobState.WAITING_FOR_USER.value
+            stage_row.output_key = previous_output_key
+            row.state = JobState.WAITING_FOR_USER.value
+            result = to_job(row)
+            session.commit()
+            return result

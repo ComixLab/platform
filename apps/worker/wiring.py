@@ -23,6 +23,7 @@ from packages.core.ports import (
     QueueConsumerPort,
     SpeakerDiarizationPort,
     StoragePort,
+    StoryBuilderPort,
     TranscriptionPort,
     WorkflowPort,
 )
@@ -33,13 +34,14 @@ def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...
     if pool == "media":
         return (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)
     if pool == "ai":
-        return (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS)
+        return (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS, StageName.BUILD_STORY)
     return (
         StageName.VALIDATE,
         StageName.NORMALIZE,
         StageName.TRANSCRIBE,
         StageName.ANALYZE,
         StageName.IDENTIFY_SPEAKERS,
+        StageName.BUILD_STORY,
     )
 
 
@@ -130,6 +132,17 @@ def _build_diarizer(cfg: WorkerSettings) -> SpeakerDiarizationPort:
     )
 
 
+def _build_story_builder(cfg: WorkerSettings) -> StoryBuilderPort:
+    """Construct Stage 6 story builder adapter from worker settings."""
+    from packages.adapters.story_builder.adapter import build_story_builder
+
+    return build_story_builder(
+        cfg.story_builder_backend,
+        scene_pause_ms=cfg.story_scene_pause_ms,
+        max_frames_per_beat=cfg.story_max_frames_per_beat,
+    )
+
+
 def _stage_settings(cfg: WorkerSettings) -> StageSettings:
     return StageSettings(
         source_bucket=cfg.media_source_bucket,
@@ -161,6 +174,7 @@ def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
         transcriber=_build_transcriber(cfg) if StageName.TRANSCRIBE in stages else None,
         analyzer=_build_analyzer(cfg) if StageName.ANALYZE in stages else None,
         diarizer=_build_diarizer(cfg) if StageName.IDENTIFY_SPEAKERS in stages else None,
+        story_builder=_build_story_builder(cfg) if StageName.BUILD_STORY in stages else None,
         settings=_stage_settings(cfg),
     )
     return runner, consumer

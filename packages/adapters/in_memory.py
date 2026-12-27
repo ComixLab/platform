@@ -276,3 +276,23 @@ class InMemoryJobRepository:
                 stage_run.output_key = new_output_key
             job.state = new_job_state
             return job
+
+
+    def revert_stage_to_waiting(
+        self, *, workspace_id: str, job_id: str, stage: StageName,
+        expected_output_key: str, previous_output_key: str,
+    ) -> Job | None:
+        with self._lock:
+            job = self._jobs.get((workspace_id, job_id))
+            if job is None or job.state != JobState.RUNNING:
+                return None
+            stage_run = next((s for s in job.stages if s.stage == stage), None)
+            if (
+                stage_run is None
+                or stage_run.status != JobState.SUCCEEDED
+                or stage_run.output_key != expected_output_key
+            ):
+                return None
+            stage_run.status, stage_run.output_key = JobState.WAITING_FOR_USER, previous_output_key
+            job.state = JobState.WAITING_FOR_USER
+            return job

@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from apps.api.story_dto import StorySignalsDTO
 from packages.core.domain import Job, JobState, Project
 
 
@@ -131,6 +132,7 @@ class ConfirmSpeakersRequest(BaseModel):
 
     characters: list[ConfirmCharacterDTO] = Field(default_factory=list)
     mappings: list[SpeakerMappingDTO] = Field(default_factory=list)
+    signals: StorySignalsDTO | None = None
 
 
 def to_project_response(project: Project) -> ProjectResponse:
