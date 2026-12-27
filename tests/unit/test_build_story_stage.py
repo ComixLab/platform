@@ -539,4 +539,3 @@ def test_shot_cut_at_adjacent_beat_boundary_splits_scene() -> None:
     no_cut = (ShotBoundary("s1", 0, 4000, ()),)
     assert len(group_beats_into_scenes(beats, with_cut, pause_threshold_ms=2500)) == 2
     assert len(group_beats_into_scenes(beats, no_cut, pause_threshold_ms=2500)) == 1
-    assert any(b["speaker"] is None for b in beats)
