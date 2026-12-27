@@ -378,3 +378,165 @@ def test_ai_and_all_pools_include_build_story() -> None:
     with pytest.raises(AssertionError):
         _assert_matches_story_schema({"schema_version": "1.0", "extra": True})
     assert isinstance(InMemoryJobRepository(), InMemoryJobRepository)
+
+
+def test_confirm_speakers_reverts_to_waiting_on_enqueue_failure_and_allows_retry() -> None:
+    container = build_container(Settings(env="test", auth_provider="dev_header"))
+    assert isinstance(container.storage, InMemoryStorageAdapter)
+    assert isinstance(container.workflow, InMemoryWorkflowAdapter)
+    _, _, s_key = _seed_storage(container.storage, speakers_status="awaiting_confirmation")
+    container.jobs.create(
+        Job(
+            id=JOB_ID,
+            workspace_id=WS_ID,
+            project_id=PRJ_ID,
+            idempotency_key="idem-retry",
+            state=JobState.WAITING_FOR_USER,
+            stages=[
+                StageRun(
+                    stage=StageName.IDENTIFY_SPEAKERS,
+                    status=JobState.WAITING_FOR_USER,
+                    output_key=s_key,
+                )
+            ],
+        )
+    )
+    orig_enqueue = container.workflow.enqueue_stage
+    calls = {"n": 0}
+
+    def _flaky_enqueue(msg: StageMessage) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("queue down")
+        orig_enqueue(msg)
+
+    container.workflow.enqueue_stage = _flaky_enqueue  # type: ignore[method-assign]
+    client = TestClient(create_app(container))
+    headers = {"X-Workspace-Id": WS_ID}
+    body = {
+        "characters": [
+            {"id": "char_a", "name": "Aarav", "aliases": []},
+            {"id": "char_m", "name": "Meera", "aliases": []},
+        ],
+        "mappings": [
+            {"speaker_id": "spk_1", "character_id": "char_a"},
+            {"speaker_id": "spk_2", "character_id": None},
+        ],
+        "signals": {"must_include": [{"start_ms": 0, "end_ms": 2000}], "must_exclude": []},
+    }
+    first = client.post(f"/v1/jobs/{JOB_ID}/confirm-speakers", headers=headers, json=body)
+    assert first.status_code == 503
+    reverted = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
+    assert reverted is not None and reverted.state == JobState.WAITING_FOR_USER
+    assert reverted.stages[0].status == JobState.WAITING_FOR_USER
+    assert reverted.stages[0].output_key == s_key
+
+    second = client.post(f"/v1/jobs/{JOB_ID}/confirm-speakers", headers=headers, json=body)
+    assert second.status_code == 200
+    assert second.json()["state"] == "running"
+
+    queued = container.workflow.receive_messages(StageName.BUILD_STORY, max_messages=1)
+    runner = StageRunner(
+        jobs=container.jobs,
+        workflow=container.workflow,
+        storage=container.storage,
+        media=FFmpegMediaAdapter(),
+        story_builder=HeuristicStoryBuilder(),
+    )
+    # Simulate a transient error_code before a successful retry -> must be cleared.
+    job_now = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
+    assert job_now is not None
+    job_now.stages.append(
+        StageRun(stage=StageName.BUILD_STORY, status=JobState.FAILED, error_code="TransientError")
+    )
+    container.jobs.save(job_now)
+    runner.handle(queued[0].message)
+    done = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
+    assert done is not None
+    story_run = next(s for s in done.stages if s.stage == StageName.BUILD_STORY)
+    assert story_run.error_code is None
+
+    # GET /story omits unset signal "note" while keeping narrator "speaker": null.
+    story_json = client.get(f"/v1/jobs/{JOB_ID}/story", headers=headers).json()
+    _assert_matches_story_schema(story_json)
+    assert "note" not in story_json["signals"]["must_include"][0]
+    beats = [b for s in story_json["scenes"] for b in s["beats"]]
+    assert any(b["speaker"] is None for b in beats)
+
+
+def test_get_story_returns_500_for_invalid_key_or_missing_blob() -> None:
+    container = build_container(Settings(env="test", auth_provider="dev_header"))
+    headers = {"X-Workspace-Id": WS_ID}
+    container.jobs.create(
+        Job(
+            id="job_bad_key",
+            workspace_id=WS_ID,
+            project_id=PRJ_ID,
+            idempotency_key="idem-bad-key",
+            state=JobState.SUCCEEDED,
+            stages=[
+                StageRun(
+                    stage=StageName.BUILD_STORY,
+                    status=JobState.SUCCEEDED,
+                    output_key="other_ws/prj/stories/job_bad_key/story.v1.json",
+                )
+            ],
+        )
+    )
+    container.jobs.create(
+        Job(
+            id="job_missing_blob",
+            workspace_id=WS_ID,
+            project_id=PRJ_ID,
+            idempotency_key="idem-missing",
+            state=JobState.SUCCEEDED,
+            stages=[
+                StageRun(
+                    stage=StageName.BUILD_STORY,
+                    status=JobState.SUCCEEDED,
+                    output_key=f"{WS_ID}/{PRJ_ID}/stories/job_missing_blob/story.123456789abc.v1.json",
+                )
+            ],
+        )
+    )
+    client = TestClient(create_app(container))
+    assert client.get("/v1/jobs/job_bad_key/story", headers=headers).status_code == 500
+    assert client.get("/v1/jobs/job_missing_blob/story", headers=headers).status_code == 500
+
+
+def test_parse_speakers_null_entries_raise_permanent_error() -> None:
+    from apps.worker.stages.artifact_parsing import parse_speakers
+
+    base = {
+        "schema_version": "1.0",
+        "job_id": JOB_ID,
+        "workspace_id": WS_ID,
+        "project_id": PRJ_ID,
+        "transcript_key": "t",
+        "analysis_key": "a",
+        "cache_key": "c",
+        "diarizer_id": "stub",
+        "status": "confirmed",
+        "speakers": [],
+        "turns": [],
+        "mappings": [],
+    }
+    with pytest.raises(PermanentStageError):
+        parse_speakers({**base, "speakers": [None]})
+    with pytest.raises(PermanentStageError):
+        parse_speakers({**base, "mappings": [None]})
+
+
+def test_shot_cut_at_adjacent_beat_boundary_splits_scene() -> None:
+    from packages.adapters.story_builder.scoring import group_beats_into_scenes
+    from packages.core.domain import StoryBeat
+
+    beats = [
+        StoryBeat("b1", 0, 2000, "c1", "hi", "en", 0.9, ()),
+        StoryBeat("b2", 2000, 4000, "c1", "there", "en", 0.9, ()),
+    ]
+    with_cut = (ShotBoundary("s1", 0, 2000, ()), ShotBoundary("s2", 2000, 4000, ()))
+    no_cut = (ShotBoundary("s1", 0, 4000, ()),)
+    assert len(group_beats_into_scenes(beats, with_cut, pause_threshold_ms=2500)) == 2
+    assert len(group_beats_into_scenes(beats, no_cut, pause_threshold_ms=2500)) == 1
+    assert any(b["speaker"] is None for b in beats)
