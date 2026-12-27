@@ -47,6 +47,7 @@ platform/
     ├── prd/PRD.md
     ├── architecture/TECHNICAL_DESIGN.md
     ├── architecture/INFRASTRUCTURE.md
+    ├── architecture/comixlab-architecture.excalidraw
     ├── adr/0001-hexagonal-modular-monolith.md
     ├── adr/0002-postgres-sqlalchemy-alembic-persistence.md
     └── LICENSES.md
@@ -121,5 +122,6 @@ Stage 5 (`packages/adapters/speaker_diarization/`, ADR-0009) groups transcript s
 - **Product Requirements:** [`docs/prd/PRD.md`](./docs/prd/PRD.md)
 - **Technical Design:** [`docs/architecture/TECHNICAL_DESIGN.md`](./docs/architecture/TECHNICAL_DESIGN.md)
 - **Infrastructure & Operations ($0 Dev Stack):** [`docs/architecture/INFRASTRUCTURE.md`](./docs/architecture/INFRASTRUCTURE.md)
+- **Architecture diagram (topology, hexagonal layers, pipeline, request flow, delivery):** [`docs/architecture/comixlab-architecture.excalidraw`](./docs/architecture/comixlab-architecture.excalidraw). Open it at <https://excalidraw.com> via menu > Open (or Cmd+O). Update it in the same PR as any change to stages, queues, ports, or topology.
 - **ADRs:** [`0001`](./docs/adr/0001-hexagonal-modular-monolith.md), [`0002`](./docs/adr/0002-postgres-sqlalchemy-alembic-persistence.md)
 - **Approved Models, Fonts & Binaries:** [`docs/LICENSES.md`](./docs/LICENSES.md)
