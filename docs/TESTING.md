@@ -31,7 +31,7 @@ Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call (w
 3. Sign in to Cloudflare Access, open `https://api-dev.comixlab.dpdns.org/docs`, click Authorize, paste the token.
 4. `POST /v1/projects`, then `POST .../uploads/init`. Copy `parts[0].upload_url` and upload the clip: `curl -i -X PUT --data-binary @tests/fixtures/smoke_en.mp4 "<upload_url>"` (R2 CORS only allows the web origin, so the browser cannot PUT). Keep the `ETag` header.
 5. `POST .../uploads/{upload_id}/complete` with the `object_key` and `{"part_number":1,"etag":"<ETag>"}`. A repeat returns the original job (idempotent).
-6. Poll `GET /v1/jobs/{job_id}` until `waiting_for_user`, read `GET /v1/jobs/{job_id}/speakers`, then `POST /v1/jobs/{job_id}/confirm-speakers`. The job ends `succeeded`.
+6. Poll `GET /v1/jobs/{job_id}` until `waiting_for_user`, read `GET /v1/jobs/{job_id}/speakers`, then `POST /v1/jobs/{job_id}/confirm-speakers` (optionally with `signals`). That moves the job to `running`, Stage 6 builds `StoryDocumentV1`, the job ends `succeeded`, and `GET /v1/jobs/{job_id}/story` returns the story.
 
 Verified 2026-12-27: all five stages succeeded in dev, started unattended by KEDA (validate, normalize, transcribe, analyze, identify-speakers), and confirm ended the job `succeeded`.
 
@@ -49,6 +49,7 @@ Update this table in the same PR that changes a row. "Dev" means the deployed st
 | Stage 4 (analyze) | Yes, dev, first run 2026-12-27 | Swagger E2E, job `job_c7582fb80ef24cbe` | Face detector choice (`yunet` vs `haar`) on real footage; longer clips |
 | Stage 5 (identify-speakers) | Yes, dev, reached `waiting_for_user` with a speaker and sample frame | Same job | Multi-speaker audio (the smoke clip has one speaker); a real audio diarizer |
 | Confirm speakers | Yes, dev, job ended `succeeded` | Same job | Repeating the confirm call (expect 409); wrong speaker or character mappings; corrupt artifact (expect 500 "Speakers artifact is corrupt") |
+| Stage 6 (build-story + `GET /story`) | Unit tests (`tests/unit/test_build_story_stage.py`) | CI | Dev E2E after infra queue `comixlab-ai-build-story` is applied and `api`/`worker-ai` redeployed; real Hinglish/multi-speaker clip |
 | Upload init and complete | Yes, dev | Same job | Repeat `complete` (idempotent after PR #40; redeploy, then retest); multi-part uploads above 10 MB; abort upload |
 | KEDA unattended start (media and AI queues) | Yes, dev | All E2E runs | Cold start after a long idle; two jobs at once |
 | Retry, backoff, max-dequeue | Fakes only (`tests/unit`) | CI | Real Azure queues: force a stage failure, confirm backoff and `MaxDequeueExceeded` fail the job |
