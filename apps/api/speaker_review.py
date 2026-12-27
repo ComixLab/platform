@@ -13,9 +13,11 @@ from fastapi import HTTPException
 
 from apps.api.dependencies import Container
 from apps.api.dto import ConfirmSpeakersRequest
+from apps.api.story_dto import StorySignalsDTO
 from packages.core.domain import (
     Job,
     JobState,
+    StageMessage,
     StageName,
     StageRun,
     is_tenant_job_artifact_key,
@@ -110,6 +112,22 @@ def validate_confirmation(payload: ConfirmSpeakersRequest, detected_speaker_ids:
         raise _bad_request(f"Missing mapping for speaker_id: {', '.join(unmapped)}")
 
 
+def extract_upstream_keys(job: Job, raw: dict[str, Any]) -> tuple[str, str]:
+    """Validate and return (transcript_key, analysis_key) embedded in the Stage 5 artifact."""
+    transcript_key = str(raw.get("transcript_key", "")).strip()
+    analysis_key = str(raw.get("analysis_key", "")).strip()
+    valid_t = is_tenant_job_artifact_key(
+        job.workspace_id, job.project_id, job.id, "transcripts", transcript_key
+    )
+    valid_a = is_tenant_job_artifact_key(
+        job.workspace_id, job.project_id, job.id, "analysis", analysis_key
+    )
+    if not valid_t or not valid_a:
+        logger.error("speakers_artifact_invalid_upstream_keys", job_id=job.id)
+        raise HTTPException(status_code=500, detail="Speakers artifact has invalid upstream keys")
+    return transcript_key, analysis_key
+
+
 def publish_confirmed(
     container: Container, job: Job, raw: dict[str, Any], payload: ConfirmSpeakersRequest
 ) -> str:
@@ -142,15 +160,44 @@ def publish_confirmed(
 
 
 def claim_confirmation(container: Container, job: Job, confirmed_key: str) -> Job:
-    """Atomically move the waiting stage to SUCCEEDED; 409 if another request won."""
+    """Atomically move the waiting stage to SUCCEEDED and job to RUNNING; 409 if lost race."""
     claimed = container.jobs.transition_waiting_stage(
         workspace_id=job.workspace_id,
         job_id=job.id,
         stage=StageName.IDENTIFY_SPEAKERS,
         new_stage_status=JobState.SUCCEEDED,
-        new_job_state=JobState.SUCCEEDED,
+        new_job_state=JobState.RUNNING,
         new_output_key=confirmed_key,
     )
     if claimed is None:
         raise HTTPException(status_code=409, detail="Job is not awaiting speaker confirmation")
     return claimed
+
+
+def enqueue_build_story(
+    container: Container,
+    job: Job,
+    *,
+    transcript_key: str,
+    analysis_key: str,
+    speakers_key: str,
+    signals: StorySignalsDTO | None,
+) -> None:
+    """Enqueue Stage 6 (`comixlab.ai.build-story`) with confirmed speakers and optional signals."""
+    payload: dict[str, Any] = {
+        "transcript_key": transcript_key,
+        "analysis_key": analysis_key,
+        "speakers_key": speakers_key,
+    }
+    if signals is not None:
+        payload["signals"] = signals.model_dump(exclude_none=True)
+    container.workflow.enqueue_stage(
+        StageMessage(
+            job_id=job.id,
+            workspace_id=job.workspace_id,
+            project_id=job.project_id,
+            stage=StageName.BUILD_STORY,
+            idempotency_key=f"{job.id}:build-story",
+            payload=payload,
+        )
+    )
