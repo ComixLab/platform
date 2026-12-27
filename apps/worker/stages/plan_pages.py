@@ -60,11 +60,12 @@ def _download_json(storage: StoragePort, *, bucket: str, key: str, dest: Path) -
 
 
 def _parse_target_pages(raw: Any, default_target_pages: int | None) -> int | None:
-    if raw is None:
-        return default_target_pages
-    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
-        raise PermanentStageError(f"Invalid target_pages: {raw!r}")
-    return raw
+    val = default_target_pages if raw is None else raw
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, int) or val < 1:
+        raise PermanentStageError(f"Invalid target_pages: {val!r}")
+    return val
 
 
 def _compute_cache_key(paths: tuple[Path, ...], target_pages: int | None) -> str:
