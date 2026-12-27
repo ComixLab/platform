@@ -515,7 +515,7 @@ def test_api_get_and_confirm_speakers_end_to_end(tmp_path: Path) -> None:
     )
     assert confirm_res.status_code == 200
     confirmed_job = confirm_res.json()
-    assert confirmed_job["state"] == "succeeded"
+    assert confirmed_job["state"] == "running"
 
     # Re-confirming an already confirmed job returns 409 Conflict.
     again = client.post(
@@ -645,13 +645,15 @@ def test_confirm_speakers_with_zero_detected_speakers_accepts_empty_body() -> No
         "characters": [],
         "mappings": [],
         "confirmed_at": None,
+        "transcript_key": TRANSCRIPT_KEY,
+        "analysis_key": ANALYSIS_KEY,
     }
     client, _ = _waiting_container(json.dumps(doc).encode("utf-8"))
     res = client.post(
         "/v1/jobs/job_1/confirm-speakers", headers={"X-Workspace-Id": "ws_1"}, json={}
     )
     assert res.status_code == 200
-    assert res.json()["state"] == "succeeded"
+    assert res.json()["state"] == "running"
 
 
 @pytest.mark.parametrize("payload", [b"", b"{not json", b"\xff\xfe"])
