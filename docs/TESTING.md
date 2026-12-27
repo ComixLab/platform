@@ -39,6 +39,26 @@ Verified 2026-12-27: all five stages succeeded in dev, started unattended by KED
 
 See `evals/README.md`. ASR baselines are recorded there.
 
+## Verification matrix (as of 2026-12-27)
+
+Update this table in the same PR that changes a row. "Dev" means the deployed stack, not CI.
+
+| Area | Verified | Where | Still to test |
+| --- | --- | --- | --- |
+| Stages 1-3 (validate, normalize, transcribe) | Yes, dev, all succeeded unattended | Smoke clip, 2026-12-26 and 12-27 | 10- and 30-minute clips (normalize 900 s limit on 1 vCPU, ASR 2400 s replica timeout); PRD IN2 needs 30 min |
+| Stage 4 (analyze) | Yes, dev, first run 2026-12-27 | Swagger E2E, job `job_c7582fb80ef24cbe` | Face detector choice (`yunet` vs `haar`) on real footage; longer clips |
+| Stage 5 (identify-speakers) | Yes, dev, reached `waiting_for_user` with a speaker and sample frame | Same job | Multi-speaker audio (the smoke clip has one speaker); a real audio diarizer |
+| Confirm speakers | Yes, dev, job ended `succeeded` | Same job | Repeating the confirm call (expect 409); wrong speaker or character mappings; corrupt artifact (expect 500 "Speakers artifact is corrupt") |
+| Upload init and complete | Yes, dev | Same job | Repeat `complete` (idempotent after PR #40; redeploy, then retest); multi-part uploads above 10 MB; abort upload |
+| KEDA unattended start (media and AI queues) | Yes, dev | All E2E runs | Cold start after a long idle; two jobs at once |
+| Retry, backoff, max-dequeue | Fakes only (`tests/unit`) | CI | Real Azure queues: force a stage failure, confirm backoff and `MaxDequeueExceeded` fail the job |
+| Auth | Clerk JWT in dev (60 s and `dev-long` tokens) | Swagger E2E | Browser flow from the web app (not built); `azp` rejection with a wrong party; expired token |
+| Tenant isolation | Unit and hardening tests | CI | Two real workspaces in dev: user A cannot read user B's job or objects |
+| RBAC grants | Verified by role listing | 2026-12-26 | Optional CI check that the expected role assignments exist |
+| Postgres | Integration tests in CI, row-locked saves | CI | Load; firewall and non-admin app login (gap) |
+| Size and complexity gates | `make check` and CI `lint` | CI | Gate is required on platform `main`; infra has no branch protection on the free plan |
+| Evals | English WER 0.071, Hindi WER 0.524 (FLEURS, CPU) | `evals/asr` | Hinglish loader, larger Hindi model |
+
 ## Known gaps
 
-The retry/backoff path has only been tested with fakes, not against real Azure queues, and 10/30-minute clips have not been run. Both are tracked in `docs/STATUS.md`.
+Anything in the "Still to test" column above. Open items are tracked in `docs/STATUS.md`.
