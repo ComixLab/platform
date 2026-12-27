@@ -15,6 +15,7 @@ from packages.core.domain import (
     MediaNormalizeOutput,
     MediaProbe,
     MultipartUploadInit,
+    PagePlanResult,
     Project,
     QueuedStageMessage,
     QueueReceipt,
@@ -24,6 +25,7 @@ from packages.core.domain import (
     StageMessage,
     StageName,
     StoryBuildResult,
+    StoryDocument,
     StorySignals,
     TranscriptDocument,
     TranscriptResult,
@@ -214,3 +216,20 @@ class StoryBuilderPort(Protocol):
         speakers: SpeakerDocument,
         signals: StorySignals | None = None,
     ) -> StoryBuildResult: ...
+
+
+class PagePlannerPort(Protocol):
+    """Page planner port selecting panels, condensing bubbles, and planning comic layouts."""
+
+    def plan(
+        self,
+        *,
+        job_id: str,
+        workspace_id: str,
+        project_id: str,
+        story_key: str,
+        analysis_key: str,
+        story: StoryDocument,
+        analysis: MediaAnalysisDocument,
+        target_pages: int | None = None,
+    ) -> PagePlanResult: ...
