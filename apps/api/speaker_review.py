@@ -175,15 +175,10 @@ def claim_confirmation(container: Container, job: Job, confirmed_key: str) -> Jo
 
 
 def enqueue_build_story(
-    container: Container,
-    job: Job,
-    *,
-    transcript_key: str,
-    analysis_key: str,
-    speakers_key: str,
-    signals: StorySignalsDTO | None,
+    container: Container, job: Job, *, transcript_key: str, analysis_key: str,
+    speakers_key: str, previous_speakers_key: str, signals: StorySignalsDTO | None,
 ) -> None:
-    """Enqueue Stage 6 (`comixlab.ai.build-story`) with confirmed speakers and optional signals."""
+    """Enqueue Stage 6 or revert the job back to WAITING_FOR_USER so the user can retry."""
     payload: dict[str, Any] = {
         "transcript_key": transcript_key,
         "analysis_key": analysis_key,
@@ -191,13 +186,18 @@ def enqueue_build_story(
     }
     if signals is not None:
         payload["signals"] = signals.model_dump(exclude_none=True)
-    container.workflow.enqueue_stage(
-        StageMessage(
-            job_id=job.id,
-            workspace_id=job.workspace_id,
-            project_id=job.project_id,
-            stage=StageName.BUILD_STORY,
-            idempotency_key=f"{job.id}:build-story",
-            payload=payload,
-        )
+    msg = StageMessage(
+        job_id=job.id, workspace_id=job.workspace_id, project_id=job.project_id,
+        stage=StageName.BUILD_STORY, idempotency_key=f"{job.id}:build-story", payload=payload,
     )
+    try:
+        container.workflow.enqueue_stage(msg)
+    except Exception as exc:
+        logger.error("build_story_enqueue_failed", job_id=job.id, error_type=type(exc).__name__)
+        container.jobs.revert_stage_to_waiting(
+            workspace_id=job.workspace_id, job_id=job.id, stage=StageName.IDENTIFY_SPEAKERS,
+            expected_output_key=speakers_key, previous_output_key=previous_speakers_key,
+        )
+        raise HTTPException(
+            status_code=503, detail="Failed to enqueue story building stage. Please try again.",
+        ) from exc 
