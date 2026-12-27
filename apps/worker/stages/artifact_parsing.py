@@ -1,4 +1,4 @@
-"""Deserialize upstream stage artifacts (transcript.v1.json, analysis.v1.json) into domain records.
+"""Deserialize upstream stage artifacts (transcript, analysis, speakers) into domain records.
 
 Malformed documents are a permanent input fault: retrying the same bytes cannot succeed.
 """
@@ -9,9 +9,14 @@ from typing import Any
 
 from packages.core.domain import (
     CandidateFrame,
+    ConfirmedCharacter,
     FaceBox,
     MediaAnalysisDocument,
     ShotBoundary,
+    SpeakerCluster,
+    SpeakerDocument,
+    SpeakerMapping,
+    SpeakerTurn,
     TranscriptDocument,
     TranscriptSegment,
     TranscriptWord,
@@ -111,3 +116,68 @@ def parse_analysis(raw: dict[str, Any]) -> MediaAnalysisDocument:
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise PermanentStageError(f"Malformed analysis document: {exc}") from exc
+
+
+def _parse_speaker_cluster(raw_cluster: dict[str, Any]) -> SpeakerCluster:
+    sample_frame = raw_cluster.get("sample_frame_id")
+    return SpeakerCluster(
+        speaker_id=str(raw_cluster["speaker_id"]),
+        suggested_name=str(raw_cluster["suggested_name"]),
+        segment_count=int(raw_cluster["segment_count"]),
+        total_duration_ms=int(raw_cluster["total_duration_ms"]),
+        sample_text=str(raw_cluster["sample_text"]),
+        sample_start_ms=int(raw_cluster["sample_start_ms"]),
+        sample_end_ms=int(raw_cluster["sample_end_ms"]),
+        sample_frame_id=str(sample_frame) if sample_frame is not None else None,
+    )
+
+
+def _parse_speaker_turn(raw_turn: dict[str, Any]) -> SpeakerTurn:
+    return SpeakerTurn(
+        segment_id=int(raw_turn["segment_id"]),
+        start_ms=int(raw_turn["start_ms"]),
+        end_ms=int(raw_turn["end_ms"]),
+        speaker_id=str(raw_turn["speaker_id"]),
+        text=str(raw_turn["text"]),
+        confidence=float(raw_turn["confidence"]),
+    )
+
+
+def _parse_confirmed_character(raw_char: dict[str, Any]) -> ConfirmedCharacter:
+    return ConfirmedCharacter(
+        id=str(raw_char["id"]),
+        name=str(raw_char["name"]),
+        aliases=tuple(str(alias) for alias in raw_char.get("aliases", [])),
+    )
+
+
+def _parse_speaker_mapping(raw_map: dict[str, Any]) -> SpeakerMapping:
+    char_id = raw_map.get("character_id")
+    return SpeakerMapping(
+        speaker_id=str(raw_map["speaker_id"]),
+        character_id=str(char_id) if char_id is not None else None,
+    )
+
+
+def parse_speakers(raw: dict[str, Any]) -> SpeakerDocument:
+    """Deserialize speakers.confirmed.*.v1.json into a SpeakerDocument domain record."""
+    try:
+        confirmed_at = raw.get("confirmed_at")
+        return SpeakerDocument(
+            schema_version=str(raw["schema_version"]),
+            job_id=str(raw["job_id"]),
+            workspace_id=str(raw["workspace_id"]),
+            project_id=str(raw["project_id"]),
+            transcript_key=str(raw["transcript_key"]),
+            analysis_key=str(raw["analysis_key"]),
+            cache_key=str(raw["cache_key"]),
+            diarizer_id=str(raw["diarizer_id"]),
+            status=str(raw["status"]),
+            speakers=tuple(_parse_speaker_cluster(c) for c in raw["speakers"]),
+            turns=tuple(_parse_speaker_turn(t) for t in raw["turns"]),
+            characters=tuple(_parse_confirmed_character(c) for c in raw.get("characters", [])),
+            mappings=tuple(_parse_speaker_mapping(m) for m in raw.get("mappings", [])),
+            confirmed_at=str(confirmed_at) if confirmed_at is not None else None,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise PermanentStageError(f"Malformed speakers document: {exc}") from exc
