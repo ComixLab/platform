@@ -7,6 +7,7 @@ import dataclasses
 from apps.worker.events import log_event
 from apps.worker.handoff import StageHandoff
 from apps.worker.stages.analyze import run_analyze_stage
+from apps.worker.stages.build_story import run_build_story_stage
 from apps.worker.stages.common import payload_str
 from apps.worker.stages.identify_speakers import run_identify_speakers_stage
 from apps.worker.stages.normalize import run_normalize_stage
@@ -21,6 +22,7 @@ from packages.core.ports import (
     ProjectRepositoryPort,
     SpeakerDiarizationPort,
     StoragePort,
+    StoryBuilderPort,
     TranscriptionPort,
 )
 
@@ -54,6 +56,7 @@ class StageHandlers:
         transcriber: TranscriptionPort | None = None,
         analyzer: MediaAnalysisPort | None = None,
         diarizer: SpeakerDiarizationPort | None = None,
+        story_builder: StoryBuilderPort | None = None,
         projects: ProjectRepositoryPort | None = None,
     ) -> None:
         self._jobs = jobs
@@ -64,6 +67,7 @@ class StageHandlers:
         self._transcriber = transcriber
         self._analyzer = analyzer
         self._diarizer = diarizer
+        self._story_builder = story_builder
         self._projects = projects
         self._dispatch = {
             StageName.VALIDATE: self._validate,
@@ -71,6 +75,7 @@ class StageHandlers:
             StageName.TRANSCRIBE: self._transcribe,
             StageName.ANALYZE: self._analyze,
             StageName.IDENTIFY_SPEAKERS: self._identify_speakers,
+            StageName.BUILD_STORY: self._build_story,
         }
 
     def execute(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -208,4 +213,28 @@ class StageHandlers:
             speaker_count=result.speaker_count,
             turn_count=result.turn_count,
             speakers_key=result.speakers_key,
+        )
+
+    def _build_story(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._story_builder is None:
+            raise RuntimeError("StoryBuilderPort is not configured")
+        result = run_build_story_stage(
+            message,
+            storage=self._storage,
+            story_builder=self._story_builder,
+            story_bucket=self._cfg.story_bucket,
+        )
+        stage_run.cache_key = result.cache_key
+        stage_run.output_key = result.story_key
+        stage_run.status = JobState.SUCCEEDED
+        job.state = JobState.SUCCEEDED
+        self._jobs.save(job)
+        log_event(
+            message,
+            "stage_succeeded",
+            builder_id=result.builder_id,
+            scene_count=result.scene_count,
+            beat_count=result.beat_count,
+            character_count=result.character_count,
+            story_key=result.story_key,
         )
