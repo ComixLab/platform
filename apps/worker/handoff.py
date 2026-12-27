@@ -99,3 +99,11 @@ class StageHandoff:
             return False
         publish(job, carried, stage_run.output_key)
         return True
+
+    def stylize(self, job: Job, page_plan_key: str) -> None:
+        self._enqueue(
+            job,
+            StageName.STYLIZE,
+            "stylize",
+            {"page_plan_key": page_plan_key},
+        )
