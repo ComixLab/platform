@@ -44,9 +44,10 @@ class StageRunner:
         settings: StageSettings | None = None,
     ) -> None:
         self._jobs = jobs
+        self._handoff = StageHandoff(workflow)
         self._handlers = StageHandlers(
             jobs=jobs,
-            handoff=StageHandoff(workflow),
+            handoff=self._handoff,
             storage=storage,
             media=media,
             transcriber=transcriber,
@@ -74,8 +75,11 @@ class StageRunner:
         stage_run = self._get_or_create_stage(job.stages, message.stage)
         if self._skip_if_settled(job, stage_run, message):
             return
+        if self._settle_checkpointed(job, stage_run, message, republish=False):
+            return
 
-        job.state = JobState.RUNNING
+        if job.state != JobState.SUCCEEDED:  # replays must not reopen a finished job
+            job.state = JobState.RUNNING
         stage_run.status = JobState.RUNNING
         stage_run.attempt += 1
         self._jobs.save(job)
@@ -126,13 +130,13 @@ class StageRunner:
     def fail_job(self, message: StageMessage, *, error_code: str) -> None:
         """Mark the job and stage FAILED without executing (e.g. retries exhausted)."""
         job = self._jobs.get(workspace_id=message.workspace_id, job_id=message.job_id)
-        if job is None or job.state in (
-            JobState.CANCELLED,
-            JobState.SUCCEEDED,
-            JobState.WAITING_FOR_USER,
-        ):
+        if job is None or job.state == JobState.CANCELLED:
             return
         stage_run = self._get_or_create_stage(job.stages, message.stage)
+        if self._settle_checkpointed(job, stage_run, message, republish=True):
+            return
+        if job.state in (JobState.WAITING_FOR_USER, JobState.SUCCEEDED):
+            return
         if stage_run.status == JobState.SUCCEEDED:
             # Work finished but its ack was lost: heal instead of failing a healthy job.
             if message.stage == TERMINAL_STAGE:
@@ -148,6 +152,26 @@ class StageRunner:
         job.state = JobState.FAILED
         self._jobs.save(job)
         log_event(message, "stage_failed", error_code=error_code)
+
+    def _settle_checkpointed(
+        self, job: Job, stage_run: StageRun, message: StageMessage, *, republish: bool
+    ) -> bool:
+        """Close a stage that checkpointed its output but never recorded success.
+
+        If the follow-on stage already ran (or the job finished) the handoff was delivered, so
+        only this stage is marked SUCCEEDED and the job state is left alone. With ``republish``
+        (retries exhausted, nobody will redeliver) an undelivered handoff is published first.
+        """
+        if not stage_run.output_key or stage_run.status not in (JobState.RUNNING, JobState.FAILED):
+            return False
+        delivered = job.state == JobState.SUCCEEDED or self._handoff.delivered(job, message.stage)
+        if not delivered and not (republish and self._handoff.resume(job, stage_run, message)):
+            return False
+        stage_run.status = JobState.SUCCEEDED
+        stage_run.error_code = None
+        self._jobs.save(job)
+        log_event(message, "stage_handoff_settled", output_key=stage_run.output_key)
+        return True
 
     @staticmethod
     def _get_or_create_stage(stages: list[StageRun], stage: StageName) -> StageRun:

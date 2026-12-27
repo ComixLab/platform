@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 
+from apps.worker.checkpoint import record_output
 from apps.worker.events import log_event
 from apps.worker.handoff import StageHandoff
 from apps.worker.stages.analyze import run_analyze_stage
@@ -89,6 +90,11 @@ class StageHandlers:
         handler = self._dispatch.get(message.stage)
         if handler is None:
             raise NotImplementedError(f"Unsupported stage: {message.stage.value}")
+        if self._handoff.resume(job, stage_run, message):
+            # A previous attempt checkpointed its output before dying: re-publish that key.
+            self._succeed(job, stage_run)
+            log_event(message, "stage_handoff_resumed", output_key=str(stage_run.output_key))
+            return
         handler(job, stage_run, message)
 
     def _succeed(
@@ -97,8 +103,8 @@ class StageHandlers:
         """Mark the stage succeeded; set ``job_state`` (None leaves it) and persist."""
         stage_run.status = JobState.SUCCEEDED
         stage_run.error_code = None
-        if job_state is not None:
-            job.state = job_state
+        if job_state is not None and job.state != JobState.SUCCEEDED:
+            job.state = job_state  # a replay never reopens a job a later stage already finished
         self._jobs.save(job)
 
     def _validate(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -151,9 +157,14 @@ class StageHandlers:
             story_bucket=self._cfg.story_bucket,
             language=self._cfg.asr_language,
         )
-        self._handoff.analyze(job, working_copy_key, result.transcript_key)
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.transcript_key
+        transcript_key = record_output(
+            self._jobs,
+            job,
+            stage_run,
+            output_key=result.transcript_key,
+            cache_key=result.cache_key,
+        )
+        self._handoff.analyze(job, working_copy_key, transcript_key)
         self._succeed(job, stage_run)
         log_event(
             message,
@@ -180,9 +191,14 @@ class StageHandlers:
             story_bucket=self._cfg.story_bucket,
             max_frames=self._cfg.media_analyze_max_frames,
         )
-        self._handoff.identify_speakers(job, transcript_key, result.analysis_key)
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.analysis_key
+        analysis_key = record_output(
+            self._jobs,
+            job,
+            stage_run,
+            output_key=result.analysis_key,
+            cache_key=result.cache_key,
+        )
+        self._handoff.identify_speakers(job, transcript_key, analysis_key)
         self._succeed(job, stage_run)
         log_event(
             message,
@@ -238,9 +254,10 @@ class StageHandlers:
             story_builder=self._story_builder,
             story_bucket=self._cfg.story_bucket,
         )
-        self._handoff.plan_pages(job, result.story_key, analysis_key)
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.story_key
+        story_key = record_output(
+            self._jobs, job, stage_run, output_key=result.story_key, cache_key=result.cache_key
+        )
+        self._handoff.plan_pages(job, story_key, analysis_key)
         self._succeed(job, stage_run)
         log_event(
             message,
