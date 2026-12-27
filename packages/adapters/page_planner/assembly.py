@@ -56,22 +56,18 @@ def flatten_beats(story: StoryDocument) -> list[BeatEntry]:
 def select_beats(
     entries: list[BeatEntry], *, target_pages: int | None, max_panels_per_page: int
 ) -> list[BeatEntry]:
-    """Select beats up to page capacity, prioritizing must_include and scene importance."""
+    """Select beats up to page capacity, always preserving all must_include beats."""
     if not entries or target_pages is None:
         return entries
     capacity = max(1, target_pages * max_panels_per_page)
     if len(entries) <= capacity:
         return entries
-    ranked = sorted(
-        entries,
-        key=lambda e: (
-            -int(e.must_include),
-            -e.scene_importance,
-            -e.beat.confidence,
-            e.chron_index,
-        ),
+    pinned = [e for e in entries if e.must_include]
+    optional = sorted(
+        (e for e in entries if not e.must_include),
+        key=lambda e: (-e.scene_importance, -e.beat.confidence, e.chron_index),
     )
-    chosen = ranked[:capacity]
+    chosen = pinned + optional[: max(0, capacity - len(pinned))]
     chosen.sort(key=lambda e: e.chron_index)
     return chosen
 
