@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://comixlab.dev/schemas/stylized_panels.v1.json",
+  "title": "StylizedPanelsDocument",
+  "description": "Stage 8 stylized comic panel manifest produced by comixlab.media.stylize.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "job_id",
+    "workspace_id",
+    "project_id",
+    "page_plan_key",
+    "cache_key",
+    "stylizer_id",
+    "style_preset",
+    "panels"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "job_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "project_id": { "type": "string", "minLength": 1 },
+    "page_plan_key": { "type": "string", "minLength": 1 },
+    "cache_key": { "type": "string", "minLength": 1 },
+    "stylizer_id": { "type": "string", "minLength": 1 },
+    "style_preset": {
+      "type": "string",
+      "enum": ["comic_ink", "halftone_pop", "clean"]
+    },
+    "panels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "panel_id",
+          "page_number",
+          "reading_order",
+          "source_frame_id",
+          "source_frame_key",
+          "object_key",
+          "content_type",
+          "width",
+          "height",
+          "size_bytes",
+          "crop_box",
+          "style_preset",
+          "is_placeholder"
+        ],
+        "properties": {
+          "panel_id": { "type": "string", "minLength": 1 },
+          "page_number": { "type": "integer", "minimum": 1 },
+          "reading_order": { "type": "integer", "minimum": 1 },
+          "source_frame_id": { "type": ["string", "null"] },
+          "source_frame_key": { "type": ["string", "null"] },
+          "object_key": { "type": "string", "minLength": 1 },
+          "content_type": { "type": "string", "minLength": 1 },
+          "width": { "type": "integer", "minimum": 1 },
+          "height": { "type": "integer", "minimum": 1 },
+          "size_bytes": { "type": "integer", "minimum": 1 },
+          "crop_box": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y", "w", "h"],
+            "properties": {
+              "x": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+              "y": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+              "w": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+              "h": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+            }
+          },
+          "style_preset": {
+            "type": "string",
+            "enum": ["comic_ink", "halftone_pop", "clean"]
+          },
+          "is_placeholder": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}
