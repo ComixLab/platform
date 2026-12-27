@@ -122,6 +122,16 @@
             },
             "title": "Mappings",
             "type": "array"
+          },
+          "signals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorySignalsDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "ConfirmSpeakersRequest",
@@ -587,6 +597,258 @@
         ],
         "title": "StageRunDTO",
         "type": "object"
+      },
+      "StoryBeatDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_frames": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidate Frames",
+            "type": "array"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "end_ms": {
+            "minimum": 0.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "original_text": {
+            "title": "Original Text",
+            "type": "string"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker"
+          },
+          "start_ms": {
+            "minimum": 0.0,
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "start_ms",
+          "end_ms",
+          "speaker",
+          "original_text",
+          "language",
+          "confidence",
+          "candidate_frames"
+        ],
+        "title": "StoryBeatDTO",
+        "type": "object"
+      },
+      "StoryCharacterDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "StoryCharacterDTO",
+        "type": "object"
+      },
+      "StoryDocumentResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "characters": {
+            "items": {
+              "$ref": "#/components/schemas/StoryCharacterDTO"
+            },
+            "title": "Characters",
+            "type": "array"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/StorySceneDTO"
+            },
+            "title": "Scenes",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": "1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/StorySignalsDTO"
+          },
+          "source": {
+            "$ref": "#/components/schemas/StorySourceDTO"
+          }
+        },
+        "required": [
+          "schema_version",
+          "source",
+          "characters",
+          "signals",
+          "scenes"
+        ],
+        "title": "StoryDocumentResponse",
+        "type": "object"
+      },
+      "StorySceneDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "beats": {
+            "items": {
+              "$ref": "#/components/schemas/StoryBeatDTO"
+            },
+            "title": "Beats",
+            "type": "array"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "importance": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Importance",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "summary",
+          "importance",
+          "reason",
+          "beats"
+        ],
+        "title": "StorySceneDTO",
+        "type": "object"
+      },
+      "StorySignalsDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "must_exclude": {
+            "items": {
+              "$ref": "#/components/schemas/StoryTimeRangeDTO"
+            },
+            "title": "Must Exclude",
+            "type": "array"
+          },
+          "must_include": {
+            "items": {
+              "$ref": "#/components/schemas/StoryTimeRangeDTO"
+            },
+            "title": "Must Include",
+            "type": "array"
+          }
+        },
+        "title": "StorySignalsDTO",
+        "type": "object"
+      },
+      "StorySourceDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "minimum": 0.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "video",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "duration_ms"
+        ],
+        "title": "StorySourceDTO",
+        "type": "object"
+      },
+      "StoryTimeRangeDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "end_ms": {
+            "minimum": 0.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "start_ms": {
+            "minimum": 0.0,
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "StoryTimeRangeDTO",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -724,7 +986,7 @@
     },
     "/v1/jobs/{job_id}/confirm-speakers": {
       "post": {
-        "description": "Confirm speaker-to-character mappings and advance the job out of waiting_for_user.",
+        "description": "Confirm speaker-to-character mappings and enqueue Stage 6 story building.",
         "operationId": "confirm_speakers",
         "parameters": [
           {
@@ -871,6 +1133,78 @@
           }
         ],
         "summary": "Get Job Speakers",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/v1/jobs/{job_id}/story": {
+      "get": {
+        "description": "Return the format-neutral StoryDocument v1.0 built by Stage 6 for a job.",
+        "operationId": "get_job_story",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryDocumentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "409": {
+            "description": "Story document has not been built yet."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "500": {
+            "description": "Stored story document is corrupt."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job Story",
         "tags": [
           "jobs"
         ]
