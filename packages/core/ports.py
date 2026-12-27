@@ -119,6 +119,19 @@ class JobRepositoryPort(Protocol):
         """Atomically transition a WAITING_FOR_USER stage under a lock, or return None."""
         ...
 
+    def revert_stage_to_waiting(
+        self,
+        *,
+        workspace_id: str,
+        job_id: str,
+        stage: StageName,
+        expected_output_key: str,
+        previous_output_key: str,
+    ) -> Job | None:
+        """Revert a claimed stage back to WAITING_FOR_USER when enqueue fails."""
+        ...
+
+
 
 class QueueConsumerPort(Protocol):
     """Queue consumer port for receiving and acknowledging pipeline stage messages."""
