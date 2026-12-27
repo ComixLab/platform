@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["requests>=2.31"]
 # ///
-"""End-to-end smoke test against a running API (dev): upload -> stages 1-6 -> StoryDocument v1.0.
+"""End-to-end smoke test against a running API (dev): upload -> stages 1-7 -> PagePlan v1.0.
 
 Usage:
     E2E_API=https://api-dev.comixlab.dpdns.org E2E_PROJECT=prj_... \
@@ -13,7 +13,7 @@ Clerk tokens live ~60 s, so the token is fetched by E2E_TOKEN_CMD before every A
 (run without a shell: a program and arguments, no pipes).
 If the API sits behind Cloudflare Access, also set E2E_CF_ACCESS_ID / E2E_CF_ACCESS_SECRET
 (service token headers). Parts are PUT to the presigned URLs the API returns, so no storage
-credentials are needed. Exits non-zero unless Stages 5 & 6 succeed and GET /story returns 200.
+credentials are needed. Exits non-zero unless Stages 5-7 succeed and GET /story + /page-plan pass.
 """
 
 from __future__ import annotations
@@ -107,6 +107,15 @@ def _verify_story(api: str, job_id: str) -> bool:
     return story.get("schema_version") == "1.0" and isinstance(scenes, list)
 
 
+def _verify_page_plan(api: str, job_id: str) -> bool:
+    resp = requests.get(f"{api}/v1/jobs/{job_id}/page-plan", headers=_headers(), timeout=30)
+    resp.raise_for_status()
+    plan = resp.json()
+    pages = plan.get("pages", [])
+    print(f"  page-plan v{plan.get('schema_version')}: {len(pages)} page(s)")
+    return plan.get("schema_version") == "1.0" and isinstance(pages, list)
+
+
 def main() -> int:
     api, project = os.environ["E2E_API"].rstrip("/"), os.environ["E2E_PROJECT"]
     job_id = _upload_clip(api, project)
@@ -125,7 +134,9 @@ def main() -> int:
                 confirmed
                 and _stage_succeeded(job, "identify-speakers")
                 and _stage_succeeded(job, "build-story")
+                and _stage_succeeded(job, "plan-pages")
                 and _verify_story(api, job_id)
+                and _verify_page_plan(api, job_id)
             )
             return 0 if ok else 1
         elif job["state"] in {"failed", "cancelled"}:
