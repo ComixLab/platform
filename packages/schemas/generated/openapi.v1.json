@@ -340,6 +340,313 @@
         "title": "JobState",
         "type": "string"
       },
+      "NormalizedRectDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "h": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "H",
+            "type": "number"
+          },
+          "w": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "NormalizedRectDTO",
+        "type": "object"
+      },
+      "PagePlanResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_key": {
+            "minLength": 1,
+            "title": "Analysis Key",
+            "type": "string"
+          },
+          "job_id": {
+            "minLength": 1,
+            "title": "Job Id",
+            "type": "string"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedPageDTO"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "planner_id": {
+            "minLength": 1,
+            "title": "Planner Id",
+            "type": "string"
+          },
+          "project_id": {
+            "minLength": 1,
+            "title": "Project Id",
+            "type": "string"
+          },
+          "reading_direction": {
+            "enum": [
+              "ltr",
+              "rtl"
+            ],
+            "title": "Reading Direction",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "story_key": {
+            "minLength": 1,
+            "title": "Story Key",
+            "type": "string"
+          },
+          "target_pages": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Pages"
+          },
+          "workspace_id": {
+            "minLength": 1,
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "job_id",
+          "workspace_id",
+          "project_id",
+          "story_key",
+          "analysis_key",
+          "planner_id",
+          "reading_direction",
+          "pages"
+        ],
+        "title": "PagePlanResponse",
+        "type": "object"
+      },
+      "PlannedBubbleDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "enum": [
+              "top_left",
+              "top_right",
+              "bottom_left",
+              "bottom_right",
+              "top_center",
+              "bottom_center"
+            ],
+            "title": "Anchor",
+            "type": "string"
+          },
+          "beat_id": {
+            "minLength": 1,
+            "title": "Beat Id",
+            "type": "string"
+          },
+          "box": {
+            "$ref": "#/components/schemas/NormalizedRectDTO"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "speech",
+              "thought",
+              "shout",
+              "whisper",
+              "caption",
+              "sfx"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "original_text": {
+            "title": "Original Text",
+            "type": "string"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "beat_id",
+          "speaker",
+          "kind",
+          "text",
+          "original_text",
+          "language",
+          "anchor",
+          "box"
+        ],
+        "title": "PlannedBubbleDTO",
+        "type": "object"
+      },
+      "PlannedPageDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "layout_id": {
+            "minLength": 1,
+            "title": "Layout Id",
+            "type": "string"
+          },
+          "page_number": {
+            "minimum": 1.0,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedPanelDTO"
+            },
+            "title": "Panels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "page_number",
+          "layout_id",
+          "panels"
+        ],
+        "title": "PlannedPageDTO",
+        "type": "object"
+      },
+      "PlannedPanelDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "alternate_frame_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternate Frame Ids",
+            "type": "array"
+          },
+          "beat_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Beat Ids",
+            "type": "array"
+          },
+          "box": {
+            "$ref": "#/components/schemas/NormalizedRectDTO"
+          },
+          "bubbles": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedBubbleDTO"
+            },
+            "title": "Bubbles",
+            "type": "array"
+          },
+          "crop_box": {
+            "$ref": "#/components/schemas/NormalizedRectDTO"
+          },
+          "frame_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame Id"
+          },
+          "frame_object_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame Object Key"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "reading_order": {
+            "minimum": 1.0,
+            "title": "Reading Order",
+            "type": "integer"
+          },
+          "scene_id": {
+            "minLength": 1,
+            "title": "Scene Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scene_id",
+          "beat_ids",
+          "frame_id",
+          "frame_object_key",
+          "alternate_frame_ids",
+          "reading_order",
+          "box",
+          "crop_box",
+          "bubbles"
+        ],
+        "title": "PlannedPanelDTO",
+        "type": "object"
+      },
       "PresignedPartDTO": {
         "properties": {
           "part_number": {
@@ -1064,6 +1371,78 @@
           }
         ],
         "summary": "Confirm Speakers",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/v1/jobs/{job_id}/page-plan": {
+      "get": {
+        "description": "Return the comic PagePlanDocument v1.0 built by Stage 7 for a job.",
+        "operationId": "get_job_page_plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "409": {
+            "description": "Page plan has not been built yet."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "500": {
+            "description": "Stored page plan is corrupt or unavailable."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job Page Plan",
         "tags": [
           "jobs"
         ]
