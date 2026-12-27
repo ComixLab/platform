@@ -87,6 +87,7 @@ class StageHandlers:
 
     def _succeed(self, job: Job, stage_run: StageRun, *, running: bool = True) -> None:
         stage_run.status = JobState.SUCCEEDED
+        stage_run.error_code = None
         if running:
             job.state = JobState.RUNNING
         self._jobs.save(job)
@@ -204,6 +205,7 @@ class StageHandlers:
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.speakers_key
         stage_run.status = JobState.WAITING_FOR_USER
+        stage_run.error_code = None
         job.state = JobState.WAITING_FOR_USER
         self._jobs.save(job)
         log_event(
@@ -227,6 +229,7 @@ class StageHandlers:
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.story_key
         stage_run.status = JobState.SUCCEEDED
+        stage_run.error_code = None
         job.state = JobState.SUCCEEDED
         self._jobs.save(job)
         log_event(
