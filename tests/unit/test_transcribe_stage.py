@@ -337,7 +337,7 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
     ("pool", "expected"),
     [
         ("media", (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)),
-        ("ai", (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS)),
+        ("ai", (StageName.TRANSCRIBE, StageName.IDENTIFY_SPEAKERS, StageName.BUILD_STORY)),
         (
             "all",
             (
@@ -346,6 +346,7 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
                 StageName.TRANSCRIBE,
                 StageName.ANALYZE,
                 StageName.IDENTIFY_SPEAKERS,
+                StageName.BUILD_STORY,
             ),
         ),
     ],
