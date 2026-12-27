@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -42,7 +42,7 @@ class PlannedPanelDTO(BaseModel):
 
     id: str = Field(min_length=1)
     scene_id: str = Field(min_length=1)
-    beat_ids: list[str]
+    beat_ids: list[Annotated[str, Field(min_length=1)]]
     frame_id: str | None
     frame_object_key: str | None
     alternate_frame_ids: list[str]
@@ -71,5 +71,5 @@ class PagePlanResponse(BaseModel):
     analysis_key: str = Field(min_length=1)
     planner_id: str = Field(min_length=1)
     reading_direction: Literal["ltr", "rtl"]
-    target_pages: int | None = Field(default=None, ge=1)
+    target_pages: int | None = Field(ge=1)
     pages: list[PlannedPageDTO]
