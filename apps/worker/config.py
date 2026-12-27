@@ -46,6 +46,9 @@ class WorkerSettings(BaseSettings):
     diarizer_backend: Literal["stub", "single_speaker", "pause_heuristic"] = "pause_heuristic"
     diarizer_pause_threshold_ms: int = Field(default=1200, ge=0)
     diarizer_max_speakers: int = Field(default=2, ge=1)
+    story_builder_backend: Literal["stub", "single_scene", "heuristic"] = "heuristic"
+    story_scene_pause_ms: int = Field(default=2500, ge=0)
+    story_max_frames_per_beat: int = Field(default=3, ge=0)
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
