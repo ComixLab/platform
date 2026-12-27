@@ -24,6 +24,7 @@ story_router = APIRouter(prefix="/v1", tags=["jobs"], responses=COMMON_ERRORS)
 @story_router.get(
     "/jobs/{job_id}/story",
     response_model=StoryDocumentResponse,
+    response_model_exclude_unset=True,
     responses={
         404: {"description": "Job not found."},
         409: {"description": "Story document has not been built yet."},
@@ -43,7 +44,8 @@ def get_job_story(
     if not is_tenant_job_artifact_key(
         job.workspace_id, job.project_id, job.id, "stories", stage_run.output_key
     ):
-        raise HTTPException(status_code=409, detail="Invalid story artifact key")
+        logger.error("story_artifact_invalid_key", job_id=job.id)
+        raise HTTPException(status_code=500, detail="Invalid story artifact key")
 
     with tempfile.TemporaryDirectory(prefix="cxl_api_story_") as tmp_dir:
         dest = Path(tmp_dir) / "story.v1.json"
@@ -54,7 +56,8 @@ def get_job_story(
                 dest_path=dest,
             )
         except (StorageObjectNotFoundError, FileNotFoundError) as exc:
-            raise HTTPException(status_code=409, detail="Story artifact is unavailable") from exc
+            logger.error("story_artifact_missing", job_id=job.id)
+            raise HTTPException(status_code=500, detail="Story artifact is unavailable") from exc
         try:
             raw = json.loads(dest.read_text(encoding="utf-8"))
             return StoryDocumentResponse.model_validate(raw)
