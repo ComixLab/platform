@@ -1173,7 +1173,7 @@
     },
     "/v1/projects/{project_id}/uploads/{upload_id}/complete": {
       "post": {
-        "description": "Finalize multipart upload, record SourceAsset, and enqueue validation stage.",
+        "description": "Finalize multipart upload, record SourceAsset, and enqueue validation stage.\n\nIdempotent: repeating a completed upload returns the original asset and job.",
         "operationId": "complete_upload",
         "parameters": [
           {
