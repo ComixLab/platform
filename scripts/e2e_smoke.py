@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["requests>=2.31"]
 # ///
-"""End-to-end smoke test against a running API (dev): upload -> validate -> normalize -> transcribe.
+"""End-to-end smoke test against a running API (dev): upload -> stages 1-6 -> StoryDocument v1.0.
 
 Usage:
     E2E_API=https://api-dev.comixlab.dpdns.org E2E_PROJECT=prj_... \
@@ -13,7 +13,7 @@ Clerk tokens live ~60 s, so the token is fetched by E2E_TOKEN_CMD before every A
 (run without a shell: a program and arguments, no pipes).
 If the API sits behind Cloudflare Access, also set E2E_CF_ACCESS_ID / E2E_CF_ACCESS_SECRET
 (service token headers). Parts are PUT to the presigned URLs the API returns, so no storage
-credentials are needed. Exits non-zero unless the job reaches `succeeded`.
+credentials are needed. Exits non-zero unless Stages 5 & 6 succeed and GET /story returns 200.
 """
 
 from __future__ import annotations
@@ -120,7 +120,7 @@ def main() -> int:
         if job["state"] == "waiting_for_user" and not confirmed:
             print(f"  confirmed {_confirm_speakers(api, job_id)} speaker(s)")
             confirmed = True
-       elif job["state"] == "succeeded":
+        elif job["state"] == "succeeded":
             ok = (
                 confirmed
                 and _stage_succeeded(job, "identify-speakers")
