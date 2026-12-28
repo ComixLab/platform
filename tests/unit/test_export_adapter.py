@@ -90,7 +90,9 @@ def test_stub_exporter_rejects_empty_formats(tmp_path: Path) -> None:
 
 def test_playwright_exporter_raises_clear_error_when_playwright_missing(tmp_path: Path) -> None:
     pub = build_sample_publication()
-    exporter = PlaywrightPublicationExporter(timeout_seconds=15.0)
+    exporter = PlaywrightPublicationExporter(
+        timeout_seconds=15.0, font_dirs=(write_fake_fonts(tmp_path / "fonts"),)
+    )
     with (
         patch("importlib.import_module", side_effect=ImportError("no playwright")),
         pytest.raises(PublicationExportError, match="Playwright is not installed"),

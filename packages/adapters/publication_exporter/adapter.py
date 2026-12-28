@@ -146,7 +146,6 @@ class PlaywrightPublicationExporter:
 
     def export(self, request: ExportRequest) -> ExportRenderResult:
         formats = _validate_request(request)
-        sync_playwright = self._load_sync_playwright()
         faces = resolve_font_faces(required_font_families(request.publication), self._font_dirs)
         html_content = render_publication_html(
             request.publication,
@@ -156,6 +155,7 @@ class PlaywrightPublicationExporter:
         )
         html_path: Path = request.output_dir / "comic.html"
         html_path.write_text(html_content, encoding="utf-8")
+        sync_playwright = self._load_sync_playwright()
         spec = request.publication.page_spec
         try:
             with sync_playwright() as pw:
