@@ -5,6 +5,29 @@ from typing import Any
 
 import structlog
 
+from packages.adapters.observability.metrics import (
+    capture_stage_exception,
+    current_trace_fields,
+    inject_trace_context,
+    record_drain_metric,
+    record_stage_metric,
+    stage_span,
+)
+
+__all__ = [
+    "capture_stage_exception",
+    "configure_logging",
+    "configure_otel",
+    "configure_sentry",
+    "current_trace_fields",
+    "flush_observability",
+    "inject_trace_context",
+    "parse_otlp_headers",
+    "record_drain_metric",
+    "record_stage_metric",
+    "stage_span",
+]
+
 
 def parse_otlp_headers(raw_headers: str) -> dict[str, str]:
     """Parse comma-separated `key=value` OTLP header pairs."""
@@ -14,26 +37,42 @@ def parse_otlp_headers(raw_headers: str) -> dict[str, str]:
         if not item or "=" not in item:
             continue
         key, value = item.split("=", 1)
-        clean_key = key.strip()
-        clean_value = value.strip()
+        clean_key, clean_value = key.strip(), value.strip()
         if clean_key and clean_value:
             headers[clean_key] = clean_value
     return headers
 
 
+def _otlp_signal_endpoint(base_endpoint: str, signal: str) -> str:
+    """Resolve per-signal OTLP HTTP URL (e.g., `/v1/traces`, `/v1/metrics`)."""
+    stripped = base_endpoint.rstrip("/")
+    for suffix in ("/v1/traces", "/v1/metrics", "/v1/logs"):
+        if stripped.endswith(suffix):
+            stripped = stripped[: -len(suffix)]
+            break
+    return f"{stripped}/v1/{signal}"
+
+
+def _inject_trace_processor(
+    _logger: Any, _method: str, event_dict: dict[str, Any]
+) -> dict[str, Any]:
+    trace_fields = current_trace_fields()
+    if trace_fields:
+        event_dict.update(trace_fields)
+    return event_dict
+
+
 def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
-    """Configure structured logging with contextvars propagation."""
+    """Configure structured logging with contextvars and OTel trace correlation."""
     log_level = getattr(logging, level.upper(), logging.INFO)
     logging.basicConfig(level=log_level, format="%(message)s", force=True)
-
     renderer: Any = (
-        structlog.processors.JSONRenderer()
-        if json_logs
-        else structlog.dev.ConsoleRenderer()
+        structlog.processors.JSONRenderer() if json_logs else structlog.dev.ConsoleRenderer()
     )
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
+            _inject_trace_processor,
             structlog.stdlib.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             structlog.processors.format_exc_info,
@@ -47,23 +86,15 @@ def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
 
 
 def configure_sentry(
-    *,
-    dsn: str,
-    environment: str,
-    traces_sample_rate: float = 0.1,
+    *, dsn: str, environment: str, traces_sample_rate: float = 0.1
 ) -> bool:
     """Initialize Sentry SDK when a DSN is configured; safe no-op otherwise."""
     clean_dsn = dsn.strip()
     if not clean_dsn:
         return False
-
     import sentry_sdk
 
-    sentry_sdk.init(
-        dsn=clean_dsn,
-        environment=environment,
-        traces_sample_rate=traces_sample_rate,
-    )
+    sentry_sdk.init(dsn=clean_dsn, environment=environment, traces_sample_rate=traces_sample_rate)
     return True
 
 
@@ -73,29 +104,60 @@ def configure_otel(
     environment: str,
     otlp_endpoint: str,
     otlp_headers: str = "",
+    service_version: str = "0.1.0",
 ) -> bool:
-    """Initialize OpenTelemetry OTLP HTTP tracing when an endpoint is configured."""
+    """Initialize OpenTelemetry OTLP HTTP tracing and metrics when configured."""
     clean_endpoint = otlp_endpoint.strip()
     if not clean_endpoint:
         return False
-
-    from opentelemetry import trace
+    from opentelemetry import metrics, trace
+    from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
+    headers = parse_otlp_headers(otlp_headers) or None
     resource = Resource.create(
         {
             "service.name": service_name,
             "deployment.environment": environment,
+            "service.version": service_version,
         }
     )
-    provider = TracerProvider(resource=resource)
-    exporter = OTLPSpanExporter(
-        endpoint=clean_endpoint,
-        headers=parse_otlp_headers(otlp_headers) or None,
+    tracer_provider = TracerProvider(resource=resource)
+    tracer_provider.add_span_processor(
+        BatchSpanProcessor(
+            OTLPSpanExporter(endpoint=_otlp_signal_endpoint(clean_endpoint, "traces"), headers=headers)
+        )
     )
-    provider.add_span_processor(BatchSpanProcessor(exporter))
-    trace.set_tracer_provider(provider)
+    trace.set_tracer_provider(tracer_provider)
+    metric_reader = PeriodicExportingMetricReader(
+        OTLPMetricExporter(endpoint=_otlp_signal_endpoint(clean_endpoint, "metrics"), headers=headers)
+    )
+    metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[metric_reader]))
     return True
+
+
+def flush_observability(timeout_millis: int = 5_000) -> None:
+    """Flush pending OTel spans/metrics and Sentry events before short-lived jobs exit."""
+    try:
+        from opentelemetry import metrics, trace
+
+        tracer_provider = trace.get_tracer_provider()
+        if hasattr(tracer_provider, "force_flush"):
+            tracer_provider.force_flush(timeout_millis)
+        meter_provider = metrics.get_meter_provider()
+        if hasattr(meter_provider, "force_flush"):
+            meter_provider.force_flush(timeout_millis)
+    except Exception:
+        pass
+    try:
+        import sentry_sdk
+
+        if sentry_sdk.is_initialized():
+            sentry_sdk.flush(timeout=max(0.1, timeout_millis / 1000.0))
+    except Exception:
+        pass
