@@ -173,3 +173,14 @@ def test_build_publication_composer_factory_and_dto_strictness() -> None:
     payload["pages"][0]["panels"][0]["box"]["w"] = 0.0
     with pytest.raises(ValidationError):
         PublicationResponse.model_validate(payload)
+
+
+def test_composer_rejects_panel_box_extending_past_page_edge() -> None:
+    request = _sample_request()
+    panel = request.page_plan.pages[0].panels[0]
+    bad_panel = dataclasses.replace(panel, box=NormalizedRect(x=0.8, y=0.0, w=0.5, h=0.5))
+    first_page = request.page_plan.pages[0]
+    page = dataclasses.replace(first_page, panels=(bad_panel, *first_page.panels[1:]))
+    plan = dataclasses.replace(request.page_plan, pages=(page,))
+    with pytest.raises(PublicationCompositionError, match="beyond the page"):
+        ComicPublicationComposer().compose(dataclasses.replace(request, page_plan=plan))
