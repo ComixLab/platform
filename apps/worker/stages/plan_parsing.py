@@ -45,7 +45,12 @@ def _parse_bubble(raw: Any) -> PlannedBubble:
         raise PermanentStageError("Corrupt page plan: bubble entry is not an object")
     kind = raw.get("kind")
     anchor = raw.get("anchor")
-    if kind not in _VALID_BUBBLE_KINDS or anchor not in _VALID_ANCHORS:
+    if (
+        not isinstance(kind, str)
+        or kind not in _VALID_BUBBLE_KINDS
+        or not isinstance(anchor, str)
+        or anchor not in _VALID_ANCHORS
+    ):
         raise PermanentStageError("Corrupt page plan: invalid bubble kind or anchor")
     try:
         return PlannedBubble(
@@ -71,7 +76,6 @@ def _parse_panel(raw: Any) -> PlannedPanel:
     bubbles_raw = raw.get("bubbles")
     if (
         not isinstance(beat_ids_raw, list)
-        or not beat_ids_raw
         or not isinstance(alt_raw, list)
         or not isinstance(bubbles_raw, list)
     ):
@@ -124,7 +128,7 @@ def parse_page_plan(raw: object) -> PagePlanDocument:
     if raw.get("schema_version") != "1.0":
         raise PermanentStageError("Corrupt page plan: unsupported schema_version")
     direction = raw.get("reading_direction")
-    if direction not in _VALID_DIRECTIONS:
+    if not isinstance(direction, str) or direction not in _VALID_DIRECTIONS:
         raise PermanentStageError("Corrupt page plan: invalid reading_direction")
     raw_tp = raw.get("target_pages")
     target_pages: int | None = None
