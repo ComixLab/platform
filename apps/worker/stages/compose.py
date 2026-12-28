@@ -123,6 +123,33 @@ def _build_stage_result(
     )
 
 
+def _build_request(
+    message: StageMessage,
+    *,
+    keys: tuple[str, str],
+    cache_key: str,
+    panel_bucket: str,
+    docs: tuple[PagePlanDocument, StylizedPanelsDocument],
+    page_format: PageFormatPreset,
+    default_dpi: int,
+) -> ComposeRequest:
+    plan_key, stylized_key = keys
+    page_plan, stylized = docs
+    return ComposeRequest(
+        job_id=message.job_id,
+        workspace_id=message.workspace_id,
+        project_id=message.project_id,
+        page_plan_key=plan_key,
+        stylized_key=stylized_key,
+        cache_key=cache_key,
+        panel_bucket=panel_bucket,
+        page_plan=page_plan,
+        stylized=stylized,
+        page_format=page_format,
+        dpi=default_dpi,
+    )
+
+
 def _compose_in_workdir(
     message: StageMessage,
     *,
@@ -147,18 +174,14 @@ def _compose_in_workdir(
     cache_key = sha256_files(
         (plan_path, styl_path), "compose", composer.composer_id, page_format, str(default_dpi)
     )
-    request = ComposeRequest(
-        job_id=message.job_id,
-        workspace_id=message.workspace_id,
-        project_id=message.project_id,
-        page_plan_key=plan_key,
-        stylized_key=stylized_key,
+    request = _build_request(
+        message,
+        keys=keys,
         cache_key=cache_key,
         panel_bucket=panel_bucket,
-        page_plan=page_plan,
-        stylized=stylized,
+        docs=(page_plan, stylized),
         page_format=page_format,
-        dpi=default_dpi,
+        default_dpi=default_dpi,
     )
     doc, composer_id = _compose_document(composer, request)
     pub_key = _publication_object_key(message.workspace_id, message.project_id, message.job_id)
@@ -197,4 +220,3 @@ def run_compose_stage(
             default_dpi=default_dpi,
             work_dir=Path(tmp),
         )
-
