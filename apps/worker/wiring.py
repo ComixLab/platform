@@ -188,6 +188,7 @@ def _stage_settings(cfg: WorkerSettings) -> StageSettings:
         page_planner_target_pages=cfg.page_planner_target_pages or None,
         stylizer_style=cfg.stylizer_style,
         stylizer_max_dimension=cfg.stylizer_max_dimension,
+        stylizer_timeout_s=float(cfg.stylizer_timeout_s),
     )
 
 
