@@ -13,6 +13,7 @@ REQUIRED_SCHEMA_TITLES = {
     "speakers.v1.json": "SpeakersDocumentV1",
     "stylized_panels.v1.json": "StylizedPanelsDocument",
     "publication.v1.json": "PublicationDocument",
+    "export.v1.json": "ExportDocument",
 }
 
 

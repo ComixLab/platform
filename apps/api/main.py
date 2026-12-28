@@ -13,6 +13,7 @@ from apps.api.middleware.cf_access import CloudflareAccessMiddleware
 from apps.api.middleware.request_id import RequestContextMiddleware
 from apps.api.openapi import API_DESCRIPTION, API_TITLE, API_VERSION, TAGS_METADATA
 from apps.api.routers import (
+    exports_router,
     health_router,
     jobs_router,
     page_plan_router,
@@ -110,7 +111,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         FastAPIInstrumentor.instrument_app(application)
     _register_exception_handlers(application)
     for router in (
-        health_router,
+    health_router,
         projects_router,
         uploads_router,
         jobs_router,
@@ -119,6 +120,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         page_plan_router,
         stylized_panels_router,
         publication_router,
+        exports_router,
     ):
         application.include_router(router)
     return application

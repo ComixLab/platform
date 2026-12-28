@@ -15,6 +15,7 @@ _FOLLOW_ON: dict[StageName, StageName] = {
     StageName.BUILD_STORY: StageName.PLAN_PAGES,
     StageName.PLAN_PAGES: StageName.STYLIZE,
     StageName.STYLIZE: StageName.COMPOSE,
+    StageName.COMPOSE: StageName.EXPORT,
 }
 
 
@@ -31,6 +32,7 @@ class StageHandoff:
             StageName.BUILD_STORY: ("analysis_key", self._plan_pages_from_story),
             StageName.PLAN_PAGES: (None, self._stylize_from_plan),
             StageName.STYLIZE: ("page_plan_key", self.compose),
+            StageName.COMPOSE: (None, self._export_from_publication),
         }
 
     def _enqueue(self, job: Job, stage: StageName, slug: str, payload: dict[str, str]) -> None:
@@ -91,6 +93,9 @@ class StageHandoff:
     def _stylize_from_plan(self, job: Job, _unused: str, page_plan_key: str) -> None:
         self.stylize(job, page_plan_key)
 
+    def _export_from_publication(self, job: Job, _unused: str, publication_key: str) -> None:
+        self.export(job, publication_key)
+
     def resume(self, job: Job, stage_run: StageRun, message: StageMessage) -> bool:
         """Re-publish the follow-on message from a durable checkpoint (``output_key``).
 
@@ -125,4 +130,12 @@ class StageHandoff:
             StageName.COMPOSE,
             "compose",
             {"page_plan_key": page_plan_key, "stylized_key": stylized_key},
+        )
+
+    def export(self, job: Job, publication_key: str) -> None:
+        self._enqueue(
+            job,
+            StageName.EXPORT,
+            "export",
+            {"publication_key": publication_key},
         )

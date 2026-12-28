@@ -358,6 +358,7 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
                 StageName.PLAN_PAGES,
                 StageName.STYLIZE,
                 StageName.COMPOSE,
+                StageName.EXPORT,
             ),
         ),
     ],

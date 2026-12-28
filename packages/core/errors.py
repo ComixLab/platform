@@ -31,6 +31,10 @@ class PublicationCompositionError(RuntimeError):
     """Publication composition failure raised by publication composer adapters."""
 
 
+class PublicationExportError(RuntimeError):
+    """Publication export failure raised by publication exporter adapters."""
+
+
 class JobNotFoundError(RuntimeError):
     """Queued message references a job that does not exist (poison message)."""
 

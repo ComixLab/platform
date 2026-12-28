@@ -5,6 +5,11 @@ from typing import Literal
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from packages.core.domain.export import (
+    DEFAULT_EXPORT_TARGET,
+    DEFAULT_EXPORTER_TIMEOUT_S,
+    ExportTarget,
+)
 from packages.core.domain.page_plan import (
     DEFAULT_MAX_BUBBLE_CHARS,
     DEFAULT_MAX_PANELS_PER_PAGE,
@@ -35,6 +40,7 @@ class WorkerSettings(BaseSettings):
     media_working_bucket: str = "cxl-working-media-dev"
     media_story_bucket: str = "cxl-story-documents-dev"
     media_panel_bucket: str = "cxl-panel-assets-dev"
+    media_exports_bucket: str = "cxl-exports-dev"
     media_min_duration_ms: int = 1_000
     media_max_duration_ms: int = 1_800_000  # 30 minutes max guardrail
     media_max_dimension: int = 4096
@@ -78,6 +84,10 @@ class WorkerSettings(BaseSettings):
         DEFAULT_PAGE_FORMAT
     )
     composer_dpi: int = Field(default=DEFAULT_COMPOSER_DPI, ge=72, le=600)
+    # Default stub: the shipped worker image has no Playwright/Chromium/fonts yet (ADR-0017).
+    exporter_backend: Literal["stub", "playwright"] = "stub"
+    exporter_target: ExportTarget = DEFAULT_EXPORT_TARGET
+    exporter_timeout_s: int = Field(default=DEFAULT_EXPORTER_TIMEOUT_S, ge=10)
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
@@ -105,6 +115,7 @@ class WorkerSettings(BaseSettings):
                 self.media_analyze_timeout_s,
                 self.asr_timeout_s,
                 self.stylizer_timeout_s,
+                self.exporter_timeout_s,
             )
             + 60
         )
@@ -113,6 +124,7 @@ class WorkerSettings(BaseSettings):
                 "worker_visibility_timeout_seconds "
                 f"({self.worker_visibility_timeout_seconds}) must be >= "
                 f"{min_required} (max(media_probe_timeout_s + 2 * media_normalize_timeout_s, "
-                "media_analyze_timeout_s, asr_timeout_s, stylizer_timeout_s) + 60)"
+                "media_analyze_timeout_s, asr_timeout_s, stylizer_timeout_s, "
+                "exporter_timeout_s) + 60)"
             )
         return self

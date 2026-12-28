@@ -6,7 +6,12 @@ import dataclasses
 
 from packages.core.domain import (
     DEFAULT_COMPOSER_DPI,
+    DEFAULT_EXPORT_FORMATS,
+    DEFAULT_EXPORT_TARGET,
+    DEFAULT_EXPORTER_TIMEOUT_S,
     DEFAULT_PAGE_FORMAT,
+    ExportFormat,
+    ExportTarget,
     PageFormatPreset,
     StylePreset,
 )
@@ -20,6 +25,7 @@ class StageSettings:
     working_bucket: str = "cxl-working-media-dev"
     story_bucket: str = "cxl-story-documents-dev"
     panel_bucket: str = "cxl-panel-assets-dev"
+    exports_bucket: str = "cxl-exports-dev"
     asr_language: str | None = None
     media_analyze_max_frames: int = 120
     min_duration_ms: int = 1_000
@@ -32,3 +38,6 @@ class StageSettings:
     stylizer_timeout_s: float = 600.0
     composer_page_format: PageFormatPreset = DEFAULT_PAGE_FORMAT
     composer_dpi: int = DEFAULT_COMPOSER_DPI
+    exporter_formats: tuple[ExportFormat, ...] = DEFAULT_EXPORT_FORMATS
+    exporter_target: ExportTarget = DEFAULT_EXPORT_TARGET
+    exporter_timeout_s: float = float(DEFAULT_EXPORTER_TIMEOUT_S)
