@@ -109,7 +109,7 @@ def test_parse_stylized_panels_rejects_unhashable_and_malformed() -> None:
         )
 
 
-def test_stage8_hands_off_to_stage9_and_stage9_completes_job_and_api() -> None:
+def _build_handoff_env() -> tuple[Any, StageRunner, TestClient, str]:
     container = build_container(Settings(env="test", auth_provider="dev_header"))
     assert isinstance(container.storage, InMemoryStorageAdapter)
     plan_key, _ = seed_stage9_inputs(container.storage)
@@ -123,9 +123,6 @@ def test_stage8_hands_off_to_stage9_and_stage9_completes_job_and_api() -> None:
             stages=[StageRun(StageName.PLAN_PAGES, JobState.SUCCEEDED, output_key=plan_key)],
         )
     )
-    client, headers = TestClient(create_app(container)), {"X-Workspace-Id": WS_ID}
-    assert client.get(f"/v1/jobs/{JOB_ID}/publication", headers=headers).status_code == 409
-
     runner = StageRunner(
         jobs=container.jobs,
         workflow=container.workflow,
@@ -134,6 +131,14 @@ def test_stage8_hands_off_to_stage9_and_stage9_completes_job_and_api() -> None:
         stylizer=StubPanelStylizer(),
         publication_composer=StubPublicationComposer(),
     )
+    return container, runner, TestClient(create_app(container)), plan_key
+
+
+def test_stage8_hands_off_to_stage9_and_stage9_completes_job_and_api() -> None:
+    container, runner, client, plan_key = _build_handoff_env()
+    headers = {"X-Workspace-Id": WS_ID}
+    assert client.get(f"/v1/jobs/{JOB_ID}/publication", headers=headers).status_code == 409
+
     runner.handle(
         StageMessage(
             JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
