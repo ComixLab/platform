@@ -66,6 +66,15 @@ def _check_stage_deadline(deadline: float | None) -> None:
         raise PanelStylizationError("stylize stage exceeded the configured time budget")
 
 
+def _remaining_budget(deadline: float | None) -> float | None:
+    if deadline is None:
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise PanelStylizationError("stylize stage exceeded the configured time budget")
+    return remaining
+
+
 def _resolve_style_preset(message: StageMessage, default_style: StylePreset) -> StylePreset:
     raw = message.payload.get("style_preset")
     candidate: object = default_style if raw is None else raw
@@ -110,6 +119,7 @@ def _stylize_one_panel(
 ) -> StylizedPanel:
     _check_stage_deadline(ctx.deadline)
     src_path = _download_panel_frame(ctx, panel)
+    remaining = _remaining_budget(ctx.deadline)
     dest_path = ctx.tmp_path / f"out_{panel.id}.jpg"
     asset = ctx.stylizer.stylize_panel(
         panel_id=panel.id,
@@ -118,6 +128,7 @@ def _stylize_one_panel(
         crop_box=panel.crop_box,
         style_preset=ctx.style_preset,
         max_dimension=ctx.max_dimension,
+        timeout_seconds=remaining,
     )
     _check_stage_deadline(ctx.deadline)
     msg = ctx.message
@@ -131,6 +142,7 @@ def _stylize_one_panel(
         src_path=asset.local_path,
         content_type=asset.content_type,
     )
+    _check_stage_deadline(ctx.deadline)
     return StylizedPanel(
         panel_id=panel.id, page_number=page_number, reading_order=panel.reading_order,
         source_frame_id=panel.frame_id, source_frame_key=panel.frame_object_key,
@@ -209,6 +221,7 @@ def run_stylize_stage(
             style_preset, max_dimension, tmp_path, attempt_token, deadline,
         )
         doc = _build_document(ctx, plan, page_plan_key=page_plan_key, cache_key=cache_key)
+        _check_stage_deadline(deadline)
         stylized_key = (
             f"{doc.workspace_id}/{doc.project_id}/stylized/{doc.job_id}/"
             f"stylized.{attempt_token}.v1.json"
@@ -217,4 +230,5 @@ def run_stylize_stage(
             storage, bucket=story_bucket, object_key=stylized_key,
             document=stylized_panels_to_dict(doc), work_dir=tmp_path,
         )
-    return _build_result(doc, stylized_key=stylized_key, cache_key=cache_key)
+        _check_stage_deadline(deadline)
+        return _build_result(doc, stylized_key=stylized_key, cache_key=cache_key)
