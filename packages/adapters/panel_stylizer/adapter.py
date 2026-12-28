@@ -53,6 +53,10 @@ def _check_deadline(deadline: float | None) -> None:
         raise PanelStylizationError("panel stylization exceeded the configured time budget")
 
 
+def _effective_timeout(default: float, override: float | None) -> float:
+    return default if override is None else min(default, override)
+
+
 class OpenCVPanelStylizer(PanelStylizerPort):
     """Applies smart-crop and OpenCV comic filters to extracted candidate frames."""
 
@@ -78,9 +82,10 @@ class OpenCVPanelStylizer(PanelStylizerPort):
         crop_box: NormalizedRect,
         style_preset: StylePreset = "comic_ink",
         max_dimension: int = 1600,
+        timeout_seconds: float | None = None,
     ) -> StylizedPanelAsset:
         cv2, np_mod = _import_cv2_and_numpy()
-        deadline = time.monotonic() + self._timeout_seconds
+        deadline = time.monotonic() + _effective_timeout(self._timeout_seconds, timeout_seconds)
         is_placeholder = src_path is None
         image = self._load_and_crop(cv2, np_mod, src_path, crop_box)
         _check_deadline(deadline)
@@ -139,6 +144,7 @@ class StubPanelStylizer(PanelStylizerPort):
         crop_box: NormalizedRect,
         style_preset: StylePreset = "comic_ink",
         max_dimension: int = 1600,
+        timeout_seconds: float | None = None,
     ) -> StylizedPanelAsset:
         is_placeholder = src_path is None
         dest_path.parent.mkdir(parents=True, exist_ok=True)
