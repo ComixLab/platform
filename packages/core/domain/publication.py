@@ -9,9 +9,10 @@ from packages.core.domain.page_plan import (
     BubbleAnchor,
     BubbleKind,
     NormalizedRect,
+    PagePlanDocument,
     ReadingDirection,
 )
-from packages.core.domain.stylize import StylePreset
+from packages.core.domain.stylize import StylePreset, StylizedPanelsDocument
 
 PublicationFormat = Literal["comic"]
 PageFormatPreset = Literal["a4_portrait", "us_comic", "square", "webtoon_strip"]
@@ -132,6 +133,23 @@ class PublicationDocument:
     format: PublicationFormat = "comic"
     reading_direction: ReadingDirection = "ltr"
     schema_version: Literal["1.0"] = "1.0"
+
+
+@dataclass(frozen=True)
+class ComposeRequest:
+    """Inputs passed to PublicationComposerPort.compose."""
+
+    job_id: str
+    workspace_id: str
+    project_id: str
+    page_plan_key: str
+    stylized_key: str
+    cache_key: str
+    panel_bucket: str
+    page_plan: PagePlanDocument
+    stylized: StylizedPanelsDocument
+    page_format: PageFormatPreset | None = None
+    dpi: int | None = None
 
 
 @dataclass(frozen=True)
