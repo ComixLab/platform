@@ -16,16 +16,15 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | 4 `comixlab.media.analyze` | Done | ADR-0008; OpenCV + pluggable `FaceDetectorStrategy` (`yunet` default, `haar`/`none` for eval); OCR deferred (`has_text_overlay=null`); E2E in dev (2026-12-27) |
 | 5 `comixlab.ai.identify-speakers` | Done | ADR-0009; `SpeakerDiarizationPort` (`pause_heuristic` default, `single_speaker` baseline), `waiting_for_user`, `GET /v1/jobs/{id}/speakers`, `POST /v1/jobs/{id}/confirm-speakers`; E2E in dev through confirm (2026-12-27) |
 | 6 `comixlab.ai.build-story` | Built | ADR-0011; `StoryBuilderPort` (`heuristic` default, `single_scene`/`stub`), `StoryDocumentV1` (`stories/<job_id>/story.<token>.v1.json`), `GET /v1/jobs/{id}/story`, hands off to Stage 7; dev E2E pending image deploy |
-| 7 `comixlab.ai.plan-pages` | Built | ADR-0012; `PagePlannerPort` (`heuristic` default, `single_page`/`stub`), `PagePlanDocumentV1` (`page-plans/<job_id>/page_plan.<token>.v1.json`), `GET /v1/jobs/{id}/page-plan`; companion infra queue `comixlab-ai-plan-pages` required for dev E2E |
-| 8 `stylize` / `compose` / `export` | Open | No renderer, editor, or web app yet |
+| 7 `comixlab.ai.plan-pages` | Built | ADR-0012; `PagePlannerPort` (`heuristic` default, `single_page`/`stub`), `PagePlanDocumentV1` (`page-plans/<job_id>/page_plan.<token>.v1.json`), `GET /v1/jobs/{id}/page-plan`, hands off to Stage 8; dev E2E pending deploy |
+| 8 `comixlab.media.stylize` | Built | ADR-0013; `PanelStylizerPort` (`opencv` default with `comic_ink`/`halftone_pop`/`clean` presets, `stub`), `StylizedPanelsDocument` v1.0 (`stylized/<job_id>/stylized.<token>.v1.json` + panel JPEGs in `cxl-panel-assets-<env>`), `GET /v1/jobs/{id}/stylized-panels`; companion infra queue `comixlab-media-stylize` required for dev E2E |
+| 9–10 `compose` / `export` | Open | No page compositor, editor, or web app yet |
 
 ## Platform capabilities
 
 | Area | Status | Notes |
 | --- | --- | --- |
 | Multipart upload, tenant keys, per-upload token, size check | Done | |
-| Code-quality gates: size limits, duplicate-block check, Ruff PLR2004/PLR0913 | Done | `scripts/check_code_size.py`, `scripts/check_duplicates.py`, `pyproject.toml`; AI reviewers told to check cross-file DRY and magic values |
-| Checkpointed stage handoff (output key saved before publishing; replay reuses it) | Done | ADR-0013; `StageHandoff.resume`, `StageHandlers._checkpoint` |
 | Job state, retry, cancel semantics | Done | ADR-0006 |
 | Postgres repositories, Alembic | Done | Monotonic, row-locked `save()` |
 | Clerk JWT auth, authorized parties, CORS | Done | ADR-0003; browser flow untested (no web app) |
@@ -40,7 +39,7 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 
 | Gap | Trigger |
 | --- | --- |
-| Outbox for stranded uploads and confirm-speakers (state saved, enqueue lost outside a worker) | Before alpha users |
+| Outbox for stranded uploads (asset saved, enqueue lost) | Before alpha users |
 | True stage lease (duplicate concurrent execution) | Before alpha users |
 | Private container images (GHCR read token, registry blocks) | Before alpha users |
 | User-assigned managed identity (no RBAC-before-job ordering) | Before alpha users |
@@ -55,4 +54,5 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 | Prune losing Stage 5 diarizer (`pause_heuristic` vs `single_speaker`) or upgrade to audio diarizer | R1-Beta / after alpha eval |
 | Prune losing Stage 6 story builder (`heuristic` vs `single_scene`) or add LLM strategy after eval | R1-Beta / after alpha eval |
 | Prune losing Stage 7 page planner (`heuristic` vs `single_page`) or add LLM strategy after eval | R1-Beta / after alpha eval |
+| Evaluate Stage 8 stylizer presets (`comic_ink`, `halftone_pop`, `clean`) on real footage | After Stage 8 dev E2E |
 | Postgres cost verification (Students free-offer claim unverified) | Now (owner) |
