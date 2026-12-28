@@ -45,8 +45,8 @@ __all__ = [
 def parse_otlp_headers(raw_headers: str) -> dict[str, str]:
     """Parse comma-separated `key=value` OTLP header pairs.
 
-    Keys and values are percent-decoded per the OTel spec (`Basic%20<token>` becomes `Basic <token>`);
-    sending them raw makes Grafana Cloud reject the credentials with 401.
+    Keys and values are percent-decoded per the OTel spec (`Basic%20<token>` becomes
+    `Basic <token>`); sending them raw makes Grafana Cloud reject the credentials with 401.
     """
     headers: dict[str, str] = {}
     for pair in raw_headers.split(","):
