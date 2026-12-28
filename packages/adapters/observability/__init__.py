@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import MutableMapping
+from collections.abc import Callable, MutableMapping
 from typing import Any
+from urllib.parse import unquote
 
 import structlog
 
@@ -14,7 +15,9 @@ from packages.adapters.observability.metrics import (
     record_drain_metric,
     record_stage_metric,
     stage_span,
+    with_trace_context,
 )
+from packages.adapters.observability.otel_logs import install_logging, otel_log_processor
 from packages.adapters.observability.queue_metrics import (
     record_job_outcome,
     record_queue_depth,
@@ -38,18 +41,24 @@ __all__ = [
     "record_queue_wait",
     "record_stage_metric",
     "stage_span",
+    "with_trace_context",
 ]
 
 
 def parse_otlp_headers(raw_headers: str) -> dict[str, str]:
-    """Parse comma-separated `key=value` OTLP header pairs."""
+    """Parse comma-separated `key=value` OTLP header pairs.
+
+    Keys and values are percent-decoded per the OTel spec (`Basic%20<token>` becomes
+    `Basic <token>`); sending them raw makes Grafana Cloud reject the credentials with 401.
+    """
     headers: dict[str, str] = {}
     for pair in raw_headers.split(","):
         item = pair.strip()
         if not item or "=" not in item:
             continue
         key, value = item.split("=", 1)
-        clean_key, clean_value = key.strip(), value.strip()
+        # Decode first, then strip: `%20` at an edge must not leave stray whitespace.
+        clean_key, clean_value = unquote(key).strip(), unquote(value).strip()
         if clean_key and clean_value:
             headers[clean_key] = clean_value
     return headers
@@ -81,6 +90,7 @@ def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
     """Configure structured logging with contextvars and OTel trace correlation."""
     log_level = getattr(logging, level.upper(), logging.INFO)
     logging.basicConfig(level=log_level, format="%(message)s", force=True)
+    logging.getLogger("azure").setLevel(logging.WARNING)  # the SDK logs full HTTP headers at INFO
     renderer: Any = (
         structlog.processors.JSONRenderer() if json_logs else structlog.dev.ConsoleRenderer()
     )
@@ -91,6 +101,7 @@ def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
             structlog.stdlib.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             structlog.processors.format_exc_info,
+            otel_log_processor,
             renderer,
         ],
         wrapper_class=structlog.make_filtering_bound_logger(log_level),
@@ -140,7 +151,7 @@ def configure_otel(
     otlp_headers: str = "",
     service_version: str = "0.1.0",
 ) -> bool:
-    """Initialize OpenTelemetry OTLP HTTP tracing and metrics when configured."""
+    """Initialize OpenTelemetry OTLP HTTP tracing, metrics and logs when configured."""
     clean_endpoint = otlp_endpoint.strip()
     if not clean_endpoint:
         return False
@@ -154,15 +165,21 @@ def configure_otel(
         }
     )
     headers = parse_otlp_headers(otlp_headers) or None
-    try:
-        _install_tracing(resource, _otlp_signal_endpoint(clean_endpoint, "traces"), headers)
-        _install_metrics(resource, _otlp_signal_endpoint(clean_endpoint, "metrics"), headers)
-    except Exception as exc:  # bad OTLP config must not stop the service from starting
-        logging.getLogger("comixlab.observability").error(
-            "otel_init_failed: %s", type(exc).__name__
-        )
-        return False
-    return True
+    installers: tuple[tuple[str, Callable[[str], None]], ...] = (
+        ("traces", lambda url: _install_tracing(resource, url, headers)),
+        ("metrics", lambda url: _install_metrics(resource, url, headers)),
+        ("logs", lambda url: install_logging(resource, url, headers)),
+    )
+    installed = 0
+    for signal, install in installers:
+        try:  # bad OTLP config for one signal must not stop the service or the other signals
+            install(_otlp_signal_endpoint(clean_endpoint, signal))
+            installed += 1
+        except Exception as exc:
+            logging.getLogger("comixlab.observability").error(
+                "otel_init_failed: %s %s", signal, type(exc).__name__
+            )
+    return installed > 0
 
 
 def _install_tracing(resource: Any, url: str, headers: dict[str, str] | None) -> None:
@@ -188,18 +205,22 @@ def _install_metrics(resource: Any, url: str, headers: dict[str, str] | None) ->
     )
 
 
-def flush_observability(timeout_millis: int = 5_000) -> None:
-    """Flush pending OTel spans/metrics and Sentry events before short-lived jobs exit."""
-    for signal in (
-        "trace",
-        "metrics",
-    ):  # flush each independently: one failing must not skip the other
-        try:
-            from opentelemetry import metrics, trace
+def _provider_for(signal: str) -> Any:
+    from opentelemetry import logs, metrics, trace
 
-            provider = (
-                trace.get_tracer_provider() if signal == "trace" else metrics.get_meter_provider()
-            )
+    getters = {
+        "trace": trace.get_tracer_provider,
+        "metrics": metrics.get_meter_provider,
+        "logs": logs.get_logger_provider,
+    }
+    return getters[signal]()
+
+
+def flush_observability(timeout_millis: int = 5_000) -> None:
+    """Flush pending OTel spans/metrics/logs and Sentry events before short-lived jobs exit."""
+    for signal in ("trace", "metrics", "logs"):  # one failing signal must not skip the others
+        try:
+            provider = _provider_for(signal)
             if hasattr(provider, "force_flush"):
                 provider.force_flush(timeout_millis)
         except Exception:

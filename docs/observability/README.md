@@ -1,6 +1,6 @@
 # ComixLab Observability Guide ($0 Dev Stack)
 
-ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces and metrics, **structlog / JSON logs** with `trace_id`/`span_id` correlation in Azure Log Analytics, and **Sentry** for exception grouping.
+ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces, metrics and logs, **structlog / JSON logs** with `trace_id`/`span_id` correlation (also kept in Azure Log Analytics), and **Sentry** for exception grouping.
 
 ## Emitted Signals
 
@@ -8,8 +8,8 @@ ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces and metrics, 
 - **API (`comixlab-api`):** Auto-instrumented via `FastAPIInstrumentor` (`apps/api/main.py`).
 - **Workers (`comixlab-worker-media`, `comixlab-worker-ai`):** Every stage execution runs inside a `CONSUMER` span named `comixlab.stage.<stage>` with attributes:
   - `comixlab.stage`, `comixlab.workspace_id`, `comixlab.project_id`, `comixlab.job_id`, `comixlab.attempt`
-- **Cross-queue propagation:** `StageHandoff` injects the active W3C `traceparent`/`tracestate` carrier into `_trace` on outgoing queue payloads so downstream worker stages link to upstream spans.
-- **Short-lived job flush:** `apps/worker/main.py` calls `flush_observability()` in a `finally:` block so Container App Jobs flush spans, metrics, and Sentry events before exiting.
+- **Cross-queue propagation:** every enqueue site (API job start, API confirm-speakers, `StageHandoff`) injects the active W3C `traceparent`/`tracestate` carrier into `_trace` on the queue payload via `with_trace_context`, so worker stages join the API request trace.
+- **Short-lived job flush:** `apps/worker/main.py` calls `flush_observability()` in a `finally:` block so Container App Jobs flush spans, metrics, logs, and Sentry events before exiting.
 
 ### 2. Metrics (OTLP `/v1/metrics`)
 | Metric | Type | Labels | Answers |
@@ -27,6 +27,7 @@ reported while a worker runs; add Azure Monitor `QueueMessageCount` on `stcxlque
 worker-independent view.
 
 ### 3. Structured JSON Logs & Probes
+- **Logs over OTLP (`/v1/logs`):** every structlog event (API) and every stdlib JSON line (workers) is also exported to Grafana Cloud Loki with the active trace context, so Grafana links a log line to its trace. Only first-party loggers (`comixlab*`, `packages*`) are exported, never third-party library logs. Records carry the event as the body and the other fields (`job_id`, `stage`, ...) as attributes. Azure Log Analytics still collects the same stdout. See `packages/adapters/observability/otel_logs.py`.
 - **API HTTP logs:** `RequestContextMiddleware` emits `http_request_completed` with `request_id`, `method`, `path`, `status_code`, `duration_ms`, plus `trace_id`/`span_id` when tracing is active.
 - **Worker event logs:** `apps/worker/events.py` emits JSON lines with `workspace_id`, `project_id`, `job_id`, `stage`, `trace_id`, `span_id`, and `duration_ms` on failures.
 - **Readiness probe:** `GET /readyz` executes `SELECT 1` against Postgres when configured and returns `503` if the database is unreachable.
@@ -42,6 +43,25 @@ worker-independent view.
    - `COMIXLAB-OBS-OTEL-OTLP-HEADERS` -> `COMIXLAB_OBS_OTEL_OTLP_HEADERS` (value `Authorization=Basic%20<base64 of instanceId:token>`; keep `%20`)
 4. Import `docs/observability/comixlab-overview-dashboard.json` (**Dashboards -> New -> Import**).
 5. Import `docs/observability/comixlab-alert-rules.yaml` (**Alerting -> Alert rules -> Import**) and attach a contact point (email/Slack).
+
+## Grafana dashboard: service map, traces and logs
+
+`comixlab-overview-dashboard.json` has three sections below the pipeline panels:
+
+- **Service map (who calls whom):** a node graph built from traces (`traces_service_graph_*`), plus a table of the same edges (caller, callee, calls, failed). It shows `user -> comixlab-api`, and `comixlab-api`, `comixlab-worker-media` and `comixlab-worker-ai` each connected to an `azure_storage_queue` node (every enqueue runs inside a PRODUCER span `comixlab.queue.enqueue.<stage>` with `messaging.system`). A direct `api -> worker` edge does not appear for slow handoffs: Tempo pairs a producer and consumer span only if both arrive within its short pairing window, and a message waits about a minute for KEDA to start the worker. Fast handoffs inside one drain (media to media) do pair. For the full call chain open a trace. Stages 1-5 (validate through speaker detection) share one trace with the job-start API request. The job then waits for speaker confirmation; `confirm-speakers` is a separate API request that starts a new trace carrying stages 6-8 (the original trace is not restored), so correlate the two halves by `job_id`.
+- **Recent traces:** a TraceQL table for the selected services. Open a trace to see the API request and every worker stage in one trace; Grafana jumps from a span to its logs (Tempo data source "trace to logs").
+- **Logs:** log volume by level, a warnings-and-errors panel and the full log panel, with filters for **service**, **level**, **job id** and **free text**. `service_name` is the only Loki label; `detected_level`, `job_id`, `stage` and `trace_id` are structured metadata, so filter them after the selector (`{service_name=~"..."} | detected_level="error"`), never inside it.
+
+Re-import the JSON (Dashboards > New > Import, same uid) after changing it.
+
+## Adding a stage, queue, worker pool or container
+
+| You add | Change in code/infra | Grafana change |
+|---|---|---|
+| A pipeline stage / queue | The `StageName` entry, its handler and pool mapping (needed anyway) | None. Queue depth, wait, stage metrics and alerts are label-driven (`by (queue)`, `by (stage)`). |
+| A worker pool | `worker_pool` value and its job in infra | None. `service.name` defaults to `comixlab-worker-<pool>` (override with `COMIXLAB_OBS_SERVICE_NAME`). |
+| A new container / service | Call `configure_logging`, `configure_sentry`, `configure_otel` at startup with a unique `service_name`, and map the three `COMIXLAB_OBS_*` secrets in infra (see the `observability_key_vault_secrets` local) | None for metrics, traces, logs and the service graph. Add a panel only for service-specific metrics. |
+| A new custom metric | A `record_*` helper using `counter` / `histogram` / `gauge` (keep labels bounded) | Add a panel or alert rule for it. |
 
 ## Rollout order
 

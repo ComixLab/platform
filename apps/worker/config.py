@@ -82,14 +82,21 @@ class WorkerSettings(BaseSettings):
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
     worker_retry_delay_seconds: int = 60
-    obs_service_name: str = "comixlab-worker-media"
+    obs_service_name: str = ""  # empty means comixlab-worker-<pool>
     obs_log_level: str = "INFO"
     obs_log_json: bool = True
     obs_sentry_dsn: SecretStr = SecretStr("")
     obs_sentry_traces_sample_rate: float = 0.1
     obs_otel_otlp_endpoint: str = ""
     obs_otel_otlp_headers: SecretStr = SecretStr("")
-    
+
+    @model_validator(mode="after")
+    def _default_service_name_to_pool(self) -> WorkerSettings:
+        """Name telemetry after the pool so media and AI workers are distinct services."""
+        if not self.obs_service_name:
+            self.obs_service_name = f"comixlab-worker-{self.worker_pool}"
+        return self
+
     @model_validator(mode="after")
     def _validate_visibility_timeout(self) -> WorkerSettings:
         min_required = (

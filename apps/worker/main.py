@@ -26,7 +26,6 @@ def _log_json(event: str, **extra: object) -> None:
 
 def _configure_worker_observability(cfg: WorkerSettings) -> None:
     configure_logging(level=cfg.obs_log_level, json_logs=cfg.obs_log_json)
-    logging.getLogger("azure").setLevel(logging.WARNING)  # SDK logs full HTTP headers at INFO
     configure_sentry(
         dsn=cfg.obs_sentry_dsn.get_secret_value(),
         environment=cfg.env,

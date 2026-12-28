@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
 from apps.worker.stages.common import payload_str
-from packages.adapters.observability import inject_trace_context
+from packages.adapters.observability import with_trace_context
 from packages.core.domain import Job, StageMessage, StageName, StageRun
 from packages.core.ports import WorkflowPort
 
@@ -17,11 +16,6 @@ _FOLLOW_ON: dict[StageName, StageName] = {
     StageName.PLAN_PAGES: StageName.STYLIZE,
     StageName.STYLIZE: StageName.COMPOSE,
 }
-
-
-def _with_trace(payload: dict[str, Any]) -> dict[str, Any]:
-    carrier = inject_trace_context()
-    return {**payload, "_trace": carrier} if carrier else payload
 
 
 class StageHandoff:
@@ -47,7 +41,7 @@ class StageHandoff:
                 project_id=job.project_id,
                 stage=stage,
                 idempotency_key=f"{job.id}:{slug}",
-                payload=_with_trace(payload),
+                payload=with_trace_context(payload, queue=stage.value),
             )
         )
 

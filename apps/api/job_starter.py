@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from apps.api.dependencies import Container
+from packages.adapters.observability import with_trace_context
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
 
 
@@ -36,7 +37,7 @@ def create_initial_job(
             project_id=project_id,
             stage=StageName.VALIDATE,
             idempotency_key=f"{job.id}:validate",
-            payload=payload or {},
+            payload=with_trace_context(payload or {}, queue=StageName.VALIDATE.value),
         )
     )
     return job

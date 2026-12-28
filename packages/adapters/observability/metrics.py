@@ -8,6 +8,8 @@ from typing import Any
 
 from packages.adapters.observability.instruments import counter, histogram, telemetry_safe
 
+MESSAGING_SYSTEM = "azure_storage_queue"
+
 
 def current_trace_fields() -> dict[str, str]:
     """Return active OTel trace_id and span_id as hex strings when recording."""
@@ -34,6 +36,46 @@ def inject_trace_context() -> dict[str, str]:
     carrier: dict[str, str] = {}
     propagate.inject(carrier)
     return carrier
+
+
+def with_trace_context(payload: dict[str, Any], *, queue: str) -> dict[str, Any]:
+    """Return a copy of the queue payload with the trace carrier under `_trace`.
+
+    The carrier is injected inside a short PRODUCER span, so the worker's CONSUMER span becomes its
+    child. Tempo's service graph draws an edge only for a producer/consumer (or client/server) span
+    pair, so this is what shows `comixlab-api -> comixlab-worker-*` in Grafana. Never raises.
+    """
+    try:
+        from opentelemetry import trace
+        from opentelemetry.trace import SpanKind
+
+        with trace.get_tracer("comixlab.queue").start_as_current_span(
+            f"comixlab.queue.enqueue.{queue}",
+            kind=SpanKind.PRODUCER,
+            attributes={**_messaging_attrs(queue), "messaging.operation": "publish"},
+        ):
+            carrier = inject_trace_context()
+    except Exception:
+        carrier = {}
+    return {**payload, "_trace": carrier} if carrier else dict(payload)
+
+
+def _stage_attrs(
+    stage: str, workspace_id: str, project_id: str, job_id: str, attempt: int
+) -> dict[str, str | int]:
+    return {
+        **_messaging_attrs(stage),
+        "messaging.operation": "process",
+        "comixlab.stage": stage,
+        "comixlab.workspace_id": workspace_id,
+        "comixlab.project_id": project_id,
+        "comixlab.job_id": job_id,
+        "comixlab.attempt": attempt,
+    }
+
+
+def _messaging_attrs(queue: str) -> dict[str, str]:
+    return {"messaging.system": MESSAGING_SYSTEM, "messaging.destination.name": queue}
 
 
 def _extract_parent_context(carrier: dict[str, str] | None) -> Any:
@@ -66,13 +108,7 @@ def stage_span(
 
     tracer = trace.get_tracer("comixlab.worker")
     parent_ctx = _extract_parent_context(carrier)
-    attrs: dict[str, str | int] = {
-        "comixlab.stage": stage,
-        "comixlab.workspace_id": workspace_id,
-        "comixlab.project_id": project_id,
-        "comixlab.job_id": job_id,
-        "comixlab.attempt": attempt,
-    }
+    attrs = _stage_attrs(stage, workspace_id, project_id, job_id, attempt)
     with tracer.start_as_current_span(
         f"comixlab.stage.{stage}",
         context=parent_ctx,
