@@ -76,7 +76,7 @@ class WorkerSettings(BaseSettings):
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
     worker_retry_delay_seconds: int = 60
-    obs_service_name: str = "comixlab-worker-media"  # overridden to the pool unless set
+    obs_service_name: str = ""  # empty means comixlab-worker-<pool>
     obs_log_level: str = "INFO"
     obs_log_json: bool = True
     obs_sentry_dsn: SecretStr = SecretStr("")
@@ -87,7 +87,7 @@ class WorkerSettings(BaseSettings):
     @model_validator(mode="after")
     def _default_service_name_to_pool(self) -> WorkerSettings:
         """Name telemetry after the pool so media and AI workers are distinct services."""
-        if "obs_service_name" not in self.model_fields_set:
+        if not self.obs_service_name:
             self.obs_service_name = f"comixlab-worker-{self.worker_pool}"
         return self
 

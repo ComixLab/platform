@@ -25,6 +25,9 @@ _SEVERITY = {
     "exception": (17, "ERROR"),
     "critical": (21, "FATAL"),
 }
+# Only first-party loggers are exported: third-party libraries (azure, urllib3, botocore, ...) log
+# request URLs and headers, and the exporter's own HTTP calls would otherwise feed back into it.
+_FIRST_PARTY = ("comixlab", "packages")
 # Keys that are the record itself, not attributes.
 _RESERVED = {"event", "level", "timestamp"}
 
@@ -102,16 +105,34 @@ class StdlibJsonLogHandler(logging.Handler):
     """
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.name.startswith("opentelemetry"):
-            return
-        message = record.getMessage()
-        event: dict[str, Any] = {"event": message, "logger": record.name}
-        if message.startswith("{"):
-            try:
-                parsed = json.loads(message)
-            except ValueError:
-                parsed = None
-            if isinstance(parsed, dict) and "event" in parsed:
-                event = parsed
-        event["level"] = record.levelname.lower()
-        _emit(event)
+        try:
+            if not _is_first_party(record.name) or _export_in_progress():
+                return
+            _emit(_event_from(record))
+        except Exception:  # a log call must never raise into application code
+            self.handleError(record)
+
+
+def _is_first_party(name: str) -> bool:
+    return any(name == prefix or name.startswith(prefix + ".") for prefix in _FIRST_PARTY)
+
+
+def _export_in_progress() -> bool:
+    """True while the SDK exports a batch (it sets this context key around the HTTP call)."""
+    from opentelemetry.context import _SUPPRESS_INSTRUMENTATION_KEY, get_value
+
+    return bool(get_value(_SUPPRESS_INSTRUMENTATION_KEY))
+
+
+def _event_from(record: logging.LogRecord) -> dict[str, Any]:
+    message = record.getMessage()
+    event: dict[str, Any] = {"event": message, "logger": record.name}
+    if message.startswith("{"):
+        try:
+            parsed = json.loads(message)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict) and "event" in parsed:
+            event = parsed
+    event["level"] = record.levelname.lower()
+    return event

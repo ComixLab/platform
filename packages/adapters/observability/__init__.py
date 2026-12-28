@@ -90,6 +90,7 @@ def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
     """Configure structured logging with contextvars and OTel trace correlation."""
     log_level = getattr(logging, level.upper(), logging.INFO)
     logging.basicConfig(level=log_level, format="%(message)s", force=True)
+    logging.getLogger("azure").setLevel(logging.WARNING)  # the SDK logs full HTTP headers at INFO
     renderer: Any = (
         structlog.processors.JSONRenderer() if json_logs else structlog.dev.ConsoleRenderer()
     )
@@ -150,7 +151,7 @@ def configure_otel(
     otlp_headers: str = "",
     service_version: str = "0.1.0",
 ) -> bool:
-    """Initialize OpenTelemetry OTLP HTTP tracing and metrics when configured."""
+    """Initialize OpenTelemetry OTLP HTTP tracing, metrics and logs when configured."""
     clean_endpoint = otlp_endpoint.strip()
     if not clean_endpoint:
         return False

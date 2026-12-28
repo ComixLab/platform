@@ -58,6 +58,11 @@ def test_worker_service_name_defaults_to_the_pool_and_can_be_overridden(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("COMIXLAB_OBS_SERVICE_NAME", raising=False)
+    monkeypatch.setenv(
+        "COMIXLAB_OBS_SERVICE_NAME", ""
+    )  # a blank value still falls back to the pool
+    assert WorkerSettings(worker_pool="ai").obs_service_name == "comixlab-worker-ai"
+    monkeypatch.delenv("COMIXLAB_OBS_SERVICE_NAME")
     assert WorkerSettings(worker_pool="ai").obs_service_name == "comixlab-worker-ai"
     assert WorkerSettings(worker_pool="media").obs_service_name == "comixlab-worker-media"
     assert WorkerSettings(worker_pool="ai", obs_service_name="custom").obs_service_name == "custom"
@@ -101,6 +106,25 @@ def test_stdlib_json_lines_are_exported_as_event_and_attributes(
     assert second.body == "plain text line"
 
 
+def test_a_failing_traces_install_does_not_disable_metrics_and_logs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from packages.adapters import observability
+
+    installed: list[str] = []
+
+    def _boom(*_a: object, **_k: object) -> None:
+        raise RuntimeError("traces down")
+
+    monkeypatch.setattr(observability, "_install_tracing", _boom)
+    monkeypatch.setattr(observability, "_install_metrics", lambda *_a: installed.append("metrics"))
+    monkeypatch.setattr(observability, "install_logging", lambda *_a: installed.append("logs"))
+    assert observability.configure_otel(
+        service_name="svc", environment="test", otlp_endpoint="http://localhost:4318"
+    )
+    assert installed == ["metrics", "logs"]
+
+
 def test_a_failing_logs_install_does_not_disable_traces_and_metrics(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -135,3 +159,38 @@ def test_failing_provider_does_not_recurse_through_its_own_warning(
         logging.getLogger("comixlab.worker").warning('{"event": "x"}')  # must not RecursionError
     finally:
         root.removeHandler(handler)
+
+
+def test_third_party_and_in_export_records_are_not_exported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import logging
+
+    from opentelemetry.context import _SUPPRESS_INSTRUMENTATION_KEY, attach, detach, set_value
+
+    exporter = _local_provider(monkeypatch)
+    handler = otel_logs.StdlibJsonLogHandler()
+
+    def _record(name: str) -> logging.LogRecord:
+        return logging.LogRecord(name, logging.INFO, "f.py", 1, "hello", None, None)
+
+    handler.emit(_record("urllib3.connectionpool"))  # exporter HTTP chatter
+    handler.emit(_record("azure.core.pipeline.policies.http_logging_policy"))
+    handler.emit(_record("comixlabx"))  # prefix match must respect the dot boundary
+    token = attach(set_value(_SUPPRESS_INSTRUMENTATION_KEY, True))
+    try:
+        handler.emit(_record("comixlab.worker"))  # first-party but emitted mid-export
+    finally:
+        detach(token)
+    assert exporter.get_finished_logs() == ()
+    handler.emit(_record("packages.adapters.azure_queue"))
+    assert len(exporter.get_finished_logs()) == 1
+
+
+def test_handler_never_raises_on_a_bad_log_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    import logging
+
+    _local_provider(monkeypatch)
+    handler = otel_logs.StdlibJsonLogHandler()
+    bad = logging.LogRecord("comixlab.worker", logging.INFO, "f.py", 1, "a %s %s", (1,), None)
+    handler.emit(bad)  # getMessage() raises TypeError; handleError reports it instead
