@@ -68,5 +68,3 @@ Opening ComixLab must immediately feel like opening a modern **comic creation st
 | Export | `GET /v1/jobs/{job_id}/export` (pipeline export), `POST /v1/publications/{job_id}/exports` (on demand, `202` + `export_id`), `GET /v1/jobs/{job_id}/exports/{export_id}` (`409` while pending), `GET .../exports/{export_id}/files/{fmt}` | The files route returns a short-lived presigned URL: open or fetch it without the `Authorization` header and re-request it when it expires. A failed export stays `409`, so give the poll a timeout. |
 
 Error handling the UI must cover: `404` for resources in another workspace, `409` for not-ready or revision conflicts, `503` on enqueue failures (retryable), and stale presigned URLs.
-
-Dev note: Stage 10 exports use the `stub` exporter until the render image is live; exported files may be placeholders in some environments.
