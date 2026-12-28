@@ -94,6 +94,13 @@ class InMemoryStorageAdapter:
     def put_bytes(self, *, bucket: str, object_key: str, data: bytes) -> None:
         self._objects[(bucket, object_key)] = data
 
+    def presign_download(
+        self, *, bucket: str, object_key: str, expires_in_seconds: int, filename: str
+    ) -> str:
+        if (bucket, object_key) not in self._objects:
+            raise StorageObjectNotFoundError(f"Object not found: {bucket}/{object_key}")
+        return f"memory://{bucket}/{object_key}?expires_in={expires_in_seconds}&filename={filename}"
+
     def download_file(self, *, bucket: str, object_key: str, dest_path: Path) -> int:
         key = (bucket, object_key)
         if key not in self._objects:

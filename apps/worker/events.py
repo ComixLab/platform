@@ -23,3 +23,10 @@ def log_event(message: StageMessage, event: str, **extra: object) -> None:
         **extra,
     }
     logger.info(json.dumps(record))
+
+
+def trace_carrier(message: StageMessage) -> dict[str, str] | None:
+    raw = message.payload.get("_trace")
+    if not isinstance(raw, dict):
+        return None
+    return {str(k): str(v) for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}

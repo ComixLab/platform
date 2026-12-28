@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import dataclasses
 import tempfile
-import uuid
 from pathlib import Path
-from typing import cast
 
 from apps.worker.stages.common import (
     download_json_object,
-    payload_str,
     require_artifact_key,
     sha256_files,
     upload_json_document,
+)
+from apps.worker.stages.export_request import (
+    resolve_export_id,
+    resolve_formats,
+    resolve_target,
 )
 from apps.worker.stages.publication_parsing import parse_publication
 from packages.core.domain import (
@@ -21,21 +23,25 @@ from packages.core.domain import (
     DEFAULT_EXPORT_TARGET,
     DEFAULT_EXPORTER_TIMEOUT_S,
     EXPORT_SCHEMA_VERSION,
-    VALID_EXPORT_FORMATS,
-    VALID_EXPORT_TARGETS,
     ExportArtifact,
     ExportDocument,
     ExportFormat,
+    ExportRenderResult,
     ExportRequest,
     ExportTarget,
     PublicationDocument,
     RenderedExportFile,
     StageMessage,
     export_document_to_dict,
+    export_manifest_key,
     is_tenant_job_artifact_key,
     utc_now,
 )
-from packages.core.errors import PermanentStageError, StorageObjectNotFoundError
+from packages.core.errors import (
+    PermanentStageError,
+    PublicationExportError,
+    StorageObjectNotFoundError,
+)
 from packages.core.ports import PublicationExporterPort, StoragePort
 
 
@@ -53,29 +59,14 @@ class ExportStageResult:
     total_bytes: int
 
 
-def _resolve_formats(
-    message: StageMessage, default_formats: tuple[ExportFormat, ...]
-) -> tuple[ExportFormat, ...]:
-    raw = message.payload.get("formats")
-    if raw is None:
-        return default_formats
-    if not isinstance(raw, list) or not raw:
-        raise PermanentStageError("Payload 'formats' must be a non-empty list")
-    parsed: list[ExportFormat] = []
-    for item in raw:
-        if not isinstance(item, str) or item not in VALID_EXPORT_FORMATS:
-            raise PermanentStageError(f"Unsupported export format: {item!r}")
-        parsed.append(cast(ExportFormat, item))
-    return tuple(dict.fromkeys(parsed))
-
-
-def _resolve_target(message: StageMessage, default_target: ExportTarget) -> ExportTarget:
-    raw = payload_str(message, "target")
-    if not raw:
-        return default_target
-    if raw not in VALID_EXPORT_TARGETS:
-        raise PermanentStageError(f"Unsupported export target: {raw!r}")
-    return cast(ExportTarget, raw)
+def _render(exporter: PublicationExporterPort, request: ExportRequest) -> ExportRenderResult:
+    """Run the exporter; deterministic failures become permanent (a retry cannot fix them)."""
+    try:
+        return exporter.export(request)
+    except PublicationExportError as exc:
+        if exc.retryable:
+            raise
+        raise PermanentStageError(f"Export failed permanently: {exc}") from exc
 
 
 def _validate_publication_ownership(message: StageMessage, pub: PublicationDocument) -> None:
@@ -149,11 +140,6 @@ def _upload_rendered_artifacts(
     return tuple(artifacts)
 
 
-def _export_manifest_key(workspace_id: str, project_id: str, job_id: str) -> str:
-    token = uuid.uuid4().hex[:12]
-    return f"{workspace_id}/{project_id}/exports/{job_id}/export.{token}.v1.json"
-
-
 def _build_export_document(
     message: StageMessage,
     *,
@@ -191,7 +177,9 @@ def _finalize_export(
     cache_key: str,
     work_dir: Path,
 ) -> ExportStageResult:
-    manifest_key = _export_manifest_key(message.workspace_id, message.project_id, message.job_id)
+    manifest_key = export_manifest_key(
+        message.workspace_id, message.project_id, message.job_id, doc.export_id
+    )
     upload_json_document(
         storage, bucket=story_bucket, object_key=manifest_key,
         document=export_document_to_dict(doc), work_dir=work_dir,
@@ -213,6 +201,7 @@ def _export_in_workdir(
     formats: tuple[ExportFormat, ...],
     target: ExportTarget,
     timeout_seconds: float,
+    export_id: str,
     work_dir: Path,
 ) -> ExportStageResult:
     story_bucket, panel_bucket, exports_bucket = buckets
@@ -224,16 +213,14 @@ def _export_in_workdir(
         storage, panel_bucket=panel_bucket, publication=publication, work_dir=work_dir
     )
     cache_key = sha256_files((pub_path,), "export", exporter.exporter_id, target, ",".join(formats))
-    render_result = exporter.export(
-        ExportRequest(
-            publication=publication, panel_images=panel_images, output_dir=work_dir / "rendered",
-            formats=formats, target=target, timeout_seconds=timeout_seconds,
-        )
+    request = ExportRequest(
+        publication=publication, panel_images=panel_images, output_dir=work_dir / "rendered",
+        formats=formats, target=target, timeout_seconds=timeout_seconds,
     )
-    export_id = f"exp_{uuid.uuid4().hex[:12]}"
+    render_result = _render(exporter, request)
     artifacts = _upload_rendered_artifacts(
-        storage, exports_bucket=exports_bucket, message=message,
-        export_id=export_id, files=render_result.files,
+        storage, exports_bucket=exports_bucket, message=message, export_id=export_id,
+        files=render_result.files,
     )
     doc = _build_export_document(
         message, export_id=export_id, publication=publication, publication_key=publication_key,
@@ -259,8 +246,9 @@ def run_export_stage(
 ) -> ExportStageResult:
     """Download Stage 9 PublicationDocument + panel JPEGs and render PDF/PNG/ZIP exports."""
     pub_key = require_artifact_key(message, "publication_key", "publications")
-    formats = _resolve_formats(message, default_formats)
-    target = _resolve_target(message, default_target)
+    formats = resolve_formats(message, default_formats)
+    target = resolve_target(message, default_target)
+    export_id = resolve_export_id(message)
     with tempfile.TemporaryDirectory(prefix="cxl_export_") as tmp:
         return _export_in_workdir(
             message,
@@ -271,5 +259,6 @@ def run_export_stage(
             formats=formats,
             target=target,
             timeout_seconds=timeout_seconds,
+            export_id=export_id,
             work_dir=Path(tmp),
         )

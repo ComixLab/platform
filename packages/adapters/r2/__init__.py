@@ -44,6 +44,22 @@ class CloudflareR2StorageAdapter:
             region_name=region_name,
         )
 
+    def presign_download(
+        self, *, bucket: str, object_key: str, expires_in_seconds: int, filename: str
+    ) -> str:
+        disposition = f'attachment; filename="{filename}"'
+        return str(
+            self._s3.generate_presigned_url(
+                ClientMethod="get_object",
+                Params={
+                    "Bucket": bucket,
+                    "Key": object_key,
+                    "ResponseContentDisposition": disposition,
+                },
+                ExpiresIn=expires_in_seconds,
+            )
+        )
+
     def _presign_part(
         self, bucket: str, object_key: str, upload_id: str, part_number: int, expires_in: int
     ) -> str:
