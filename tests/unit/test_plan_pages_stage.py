@@ -13,7 +13,7 @@ from apps.api.config import Settings
 from apps.api.dependencies import build_container
 from apps.api.main import create_app
 from apps.api.page_plan_dto import PagePlanResponse
-from apps.worker.runner import TERMINAL_STAGE, StageRunner
+from apps.worker.runner import StageRunner
 from apps.worker.stages.artifact_parsing import parse_story
 from apps.worker.stages.plan_pages import run_plan_pages_stage
 from apps.worker.wiring import stages_for_pool
@@ -121,7 +121,7 @@ def test_worker_rejects_foreign_story_key_without_downloading_and_corrupt_story(
         parse_story({"schema_version": "1.0", "source": None, "characters": [], "signals": {}})
 
 
-def test_stage7_runner_completes_job_and_get_page_plan_endpoint() -> None:
+def test_stage7_runner_hands_off_to_stylize_and_get_page_plan_endpoint() -> None:
     container = build_container(Settings(env="test", auth_provider="dev_header"))
     assert isinstance(container.storage, InMemoryStorageAdapter)
     assert isinstance(container.workflow, InMemoryWorkflowAdapter)
@@ -148,8 +148,11 @@ def test_stage7_runner_completes_job_and_get_page_plan_endpoint() -> None:
         JOB_ID, WS_ID, PRJ_ID, StageName.PLAN_PAGES, f"{JOB_ID}:plan-pages",
         {"story_key": story_key, "analysis_key": analysis_key},
     ))
-    done = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
-    assert done is not None and done.state == JobState.SUCCEEDED
+    updated = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
+    assert updated is not None and updated.state == JobState.RUNNING
+    enqueued = container.workflow.receive_messages(StageName.STYLIZE, max_messages=1)
+    assert len(enqueued) == 1
+    assert "/page-plans/" in str(enqueued[0].message.payload.get("page_plan_key"))
     other = client.get(f"/v1/jobs/{JOB_ID}/page-plan", headers={"X-Workspace-Id": "ws_other"})
     assert other.status_code == 404
     resp = client.get(f"/v1/jobs/{JOB_ID}/page-plan", headers=headers)
@@ -157,8 +160,7 @@ def test_stage7_runner_completes_job_and_get_page_plan_endpoint() -> None:
     assert_matches_page_plan_schema(resp.json())
 
 
-def test_terminal_stage_and_pool_routing() -> None:
-    assert TERMINAL_STAGE == StageName.PLAN_PAGES
+def test_stage7_pool_routing() -> None:
     assert StageName.PLAN_PAGES in stages_for_pool("ai")
     assert StageName.PLAN_PAGES in stages_for_pool("all")
     assert StageName.PLAN_PAGES not in stages_for_pool("media")
