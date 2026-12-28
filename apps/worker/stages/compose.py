@@ -123,6 +123,55 @@ def _build_stage_result(
     )
 
 
+def _compose_in_workdir(
+    message: StageMessage,
+    *,
+    storage: StoragePort,
+    composer: PublicationComposerPort,
+    buckets: tuple[str, str],
+    keys: tuple[str, str],
+    page_format: PageFormatPreset,
+    default_dpi: int,
+    work_dir: Path,
+) -> ComposeStageResult:
+    story_bucket, panel_bucket = buckets
+    plan_key, stylized_key = keys
+    plan_path, styl_path, page_plan, stylized = _load_inputs(
+        storage,
+        story_bucket=story_bucket,
+        page_plan_key=plan_key,
+        stylized_key=stylized_key,
+        work_dir=work_dir,
+    )
+    _validate_tenant_ownership(message, page_plan, stylized)
+    cache_key = sha256_files(
+        (plan_path, styl_path), "compose", composer.composer_id, page_format, str(default_dpi)
+    )
+    request = ComposeRequest(
+        job_id=message.job_id,
+        workspace_id=message.workspace_id,
+        project_id=message.project_id,
+        page_plan_key=plan_key,
+        stylized_key=stylized_key,
+        cache_key=cache_key,
+        panel_bucket=panel_bucket,
+        page_plan=page_plan,
+        stylized=stylized,
+        page_format=page_format,
+        dpi=default_dpi,
+    )
+    doc, composer_id = _compose_document(composer, request)
+    pub_key = _publication_object_key(message.workspace_id, message.project_id, message.job_id)
+    upload_json_document(
+        storage,
+        bucket=story_bucket,
+        object_key=pub_key,
+        document=publication_to_dict(doc),
+        work_dir=work_dir,
+    )
+    return _build_stage_result(doc, pub_key=pub_key, cache_key=cache_key, composer_id=composer_id)
+
+
 def run_compose_stage(
     message: StageMessage,
     *,
@@ -137,45 +186,15 @@ def run_compose_stage(
     plan_key = require_artifact_key(message, "page_plan_key", "page-plans")
     stylized_key = require_artifact_key(message, "stylized_key", "stylized")
     page_format = _resolve_page_format(message, default_page_format)
-
     with tempfile.TemporaryDirectory(prefix="cxl_compose_") as tmp:
-        work_dir = Path(tmp)
-        plan_path, styl_path, page_plan, stylized = _load_inputs(
-            storage,
-            story_bucket=story_bucket,
-            page_plan_key=plan_key,
-            stylized_key=stylized_key,
-            work_dir=work_dir,
-        )
-        _validate_tenant_ownership(message, page_plan, stylized)
-        cache_key = sha256_files(
-            (plan_path, styl_path), "compose", composer.composer_id, page_format, str(default_dpi)
-        )
-        request = ComposeRequest(
-            job_id=message.job_id,
-            workspace_id=message.workspace_id,
-            project_id=message.project_id,
-            page_plan_key=plan_key,
-            stylized_key=stylized_key,
-            cache_key=cache_key,
-            panel_bucket=panel_bucket,
-            page_plan=page_plan,
-            stylized=stylized,
+        return _compose_in_workdir(
+            message,
+            storage=storage,
+            composer=composer,
+            buckets=(story_bucket, panel_bucket),
+            keys=(plan_key, stylized_key),
             page_format=page_format,
-            dpi=default_dpi,
+            default_dpi=default_dpi,
+            work_dir=Path(tmp),
         )
-        doc, composer_id = _compose_document(composer, request)
-        pub_key = _publication_object_key(message.workspace_id, message.project_id, message.job_id)
-        upload_json_document(
-            storage,
-            bucket=story_bucket,
-            object_key=pub_key,
-            document=publication_to_dict(doc),
-            work_dir=work_dir,
-        )
-
-    return _build_stage_result(doc, pub_key=pub_key, cache_key=cache_key, composer_id=composer_id)
-
-
-
 
