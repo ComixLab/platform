@@ -1880,7 +1880,7 @@
     },
     "/readyz": {
       "get": {
-        "description": "Readiness probe reporting active environment.",
+        "description": "Readiness probe verifying database connectivity when configured.",
         "operationId": "readyz",
         "responses": {
           "200": {
