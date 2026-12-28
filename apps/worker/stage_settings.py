@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from packages.core.domain import StylePreset
+from packages.core.domain import StylePreset, DEFAULT_COMPOSER_DPI, DEFAULT_PAGE_FORMAT, PageFormatPreset
 
 
 @dataclasses.dataclass(frozen=True)
@@ -25,3 +25,5 @@ class StageSettings:
     stylizer_style: StylePreset = "comic_ink"
     stylizer_max_dimension: int = 1600
     stylizer_timeout_s: float = 600.0
+    composer_page_format: PageFormatPreset = DEFAULT_PAGE_FORMAT
+    composer_dpi: int = DEFAULT_COMPOSER_DPI
