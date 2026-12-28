@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import MutableMapping
 from typing import Any
+from urllib.parse import unquote
 
 import structlog
 
@@ -42,14 +43,19 @@ __all__ = [
 
 
 def parse_otlp_headers(raw_headers: str) -> dict[str, str]:
-    """Parse comma-separated `key=value` OTLP header pairs."""
+    """Parse comma-separated `key=value` OTLP header pairs.
+
+    Keys and values are percent-decoded per the OTel spec (`Basic%20<token>` becomes
+    `Basic <token>`); sending them raw makes Grafana Cloud reject the credentials with 401.
+    """
     headers: dict[str, str] = {}
     for pair in raw_headers.split(","):
         item = pair.strip()
         if not item or "=" not in item:
             continue
         key, value = item.split("=", 1)
-        clean_key, clean_value = key.strip(), value.strip()
+        # Decode first, then strip: `%20` at an edge must not leave stray whitespace.
+        clean_key, clean_value = unquote(key).strip(), unquote(value).strip()
         if clean_key and clean_value:
             headers[clean_key] = clean_value
     return headers
