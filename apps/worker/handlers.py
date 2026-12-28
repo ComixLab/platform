@@ -1,6 +1,7 @@
 """Per-stage handlers: run a stage function, checkpoint its result, and hand off to the next."""
 
 from __future__ import annotations
+
 from collections.abc import Callable
 
 from apps.worker.checkpoint import record_output
