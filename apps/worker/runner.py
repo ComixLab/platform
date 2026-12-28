@@ -22,6 +22,7 @@ from packages.core.ports import (
     PagePlannerPort,
     PanelStylizerPort,
     ProjectRepositoryPort,
+    PublicationComposerPort,
     SpeakerDiarizationPort,
     StoragePort,
     StoryBuilderPort,
@@ -31,7 +32,7 @@ from packages.core.ports import (
 
 # Last implemented pipeline stage; Stage 5 pauses in WAITING_FOR_USER until confirmed.
 # Move this when stages 9+ land (see docs/adr).
-TERMINAL_STAGE = StageName.STYLIZE
+TERMINAL_STAGE = StageName.COMPOSE
 
 
 def _trace_carrier(message: StageMessage) -> dict[str, str] | None:
@@ -57,6 +58,7 @@ class StageRunner:
         story_builder: StoryBuilderPort | None = None,
         page_planner: PagePlannerPort | None = None,
         stylizer: PanelStylizerPort | None = None,
+        publication_composer: PublicationComposerPort | None = None,
         projects: ProjectRepositoryPort | None = None,
         settings: StageSettings | None = None,
     ) -> None:
@@ -73,6 +75,7 @@ class StageRunner:
             story_builder=story_builder,
             page_planner=page_planner,
             stylizer=stylizer,
+            publication_composer=publication_composer,
             projects=projects,
             settings=settings or StageSettings(),
         )
