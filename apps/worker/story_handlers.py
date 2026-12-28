@@ -8,6 +8,7 @@ from apps.worker.handoff import StageHandoff
 from apps.worker.stage_settings import StageSettings
 from apps.worker.stages.build_story import run_build_story_stage
 from apps.worker.stages.common import payload_str
+from apps.worker.stages.compose import run_compose_stage
 from apps.worker.stages.plan_pages import run_plan_pages_stage
 from apps.worker.stages.stylize import run_stylize_stage
 from packages.core.domain import Job, JobState, StageMessage, StageRun
@@ -16,6 +17,7 @@ from packages.core.ports import (
     JobRepositoryPort,
     PagePlannerPort,
     PanelStylizerPort,
+    PublicationComposerPort,
     StoragePort,
     StoryBuilderPort,
 )
@@ -31,6 +33,7 @@ class StoryStageHandlers:
     _story_builder: StoryBuilderPort | None
     _page_planner: PagePlannerPort | None
     _stylizer: PanelStylizerPort | None
+    _publication_composer: PublicationComposerPort | None
 
     def _succeed(
         self, job: Job, stage_run: StageRun, *, job_state: JobState | None = JobState.RUNNING
@@ -92,6 +95,9 @@ class StoryStageHandlers:
     def _stylize(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
         if self._stylizer is None:
             raise RuntimeError("PanelStylizerPort is not configured")
+        page_plan_key = payload_str(message, "page_plan_key")
+        if not page_plan_key:
+            raise PermanentStageError("Missing page_plan_key in stylize payload")
         result = run_stylize_stage(
             message,
             storage=self._storage,
@@ -103,9 +109,11 @@ class StoryStageHandlers:
             max_dimension=self._cfg.stylizer_max_dimension,
             timeout_seconds=self._cfg.stylizer_timeout_s,
         )
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.stylized_key
-        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
+        stylized_key = record_output(
+            self._jobs, job, stage_run, output_key=result.stylized_key, cache_key=result.cache_key
+        )
+        self._handoff.compose(job, page_plan_key, stylized_key)
+        self._succeed(job, stage_run)
         log_event(
             message,
             "stage_succeeded",
@@ -115,4 +123,30 @@ class StoryStageHandlers:
             placeholder_count=result.placeholder_count,
             total_bytes=result.total_bytes,
             stylized_key=result.stylized_key,
+        )
+    def _compose(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._publication_composer is None:
+            raise RuntimeError("PublicationComposerPort is not configured")
+        result = run_compose_stage(
+            message,
+            storage=self._storage,
+            composer=self._publication_composer,
+            story_bucket=self._cfg.story_bucket,
+            panel_bucket=self._cfg.panel_bucket,
+            default_page_format=self._cfg.composer_page_format,
+            default_dpi=self._cfg.composer_dpi,
+        )
+        stage_run.cache_key = result.cache_key
+        stage_run.output_key = result.publication_key
+        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
+        log_event(
+            message,
+            "stage_succeeded",
+            composer_id=result.composer_id,
+            publication_id=result.publication_id,
+            page_format=result.page_format,
+            page_count=result.page_count,
+            panel_count=result.panel_count,
+            bubble_count=result.bubble_count,
+            publication_key=result.publication_key,
         )
