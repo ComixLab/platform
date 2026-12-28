@@ -8,6 +8,7 @@ from typing import Protocol
 from packages.core.domain import (
     AuthPrincipal,
     CompletedPart,
+    ComposeRequest,
     Job,
     JobState,
     MediaAnalysisDocument,
@@ -18,6 +19,7 @@ from packages.core.domain import (
     NormalizedRect,
     PagePlanResult,
     Project,
+    PublicationComposeResult,
     QueuedStageMessage,
     QueueReceipt,
     SourceAsset,
@@ -259,3 +261,12 @@ class PanelStylizerPort(Protocol):
         max_dimension: int = 1600,
         timeout_seconds: float | None = None,
     ) -> StylizedPanelAsset: ...
+
+
+class PublicationComposerPort(Protocol):
+    """Publication composer port fusing Stage 7 page plans and Stage 8 stylized panels."""
+
+    @property
+    def composer_id(self) -> str: ...
+
+    def compose(self, request: ComposeRequest) -> PublicationComposeResult: ...

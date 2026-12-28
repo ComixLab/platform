@@ -17,6 +17,7 @@ from apps.api.routers import (
     jobs_router,
     page_plan_router,
     projects_router,
+    publication_router,
     speakers_router,
     story_router,
     stylized_panels_router,
@@ -117,6 +118,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         story_router,
         page_plan_router,
         stylized_panels_router,
+        publication_router,
     ):
         application.include_router(router)
     return application

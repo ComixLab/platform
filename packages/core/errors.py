@@ -27,6 +27,10 @@ class PanelStylizationError(RuntimeError):
     """Retryable panel stylization failure raised by panel stylizer adapters."""
 
 
+class PublicationCompositionError(RuntimeError):
+    """Publication composition failure raised by publication composer adapters."""
+
+
 class JobNotFoundError(RuntimeError):
     """Queued message references a job that does not exist (poison message)."""
 

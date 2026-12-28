@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from packages.core.domain import BubbleAnchor, NormalizedRect
+from packages.core.domain import PAGE_MARGIN_RATIO, PANEL_GAP_RATIO, BubbleAnchor, NormalizedRect
 
 # Page grid: outer margin and gutter between panels, in normalized page units.
-PAGE_MARGIN = 0.03
-PANEL_GAP = 0.03
+PAGE_MARGIN = PAGE_MARGIN_RATIO
+PANEL_GAP = PANEL_GAP_RATIO
 # Gutters shrink so that all gaps in one direction never use more than this share of the page.
 MAX_GAP_BUDGET = 0.25
 # Smallest panel edge emitted. Gutters are budgeted (MAX_GAP_BUDGET), so cells never need a

@@ -22,6 +22,7 @@ from packages.core.ports import (
     PagePlannerPort,
     PanelStylizerPort,
     ProjectRepositoryPort,
+    PublicationComposerPort,
     QueueConsumerPort,
     SpeakerDiarizationPort,
     StoragePort,
@@ -31,7 +32,7 @@ from packages.core.ports import (
 )
 
 
-def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...]:
+def stages_for_pool(pool: Literal["media", "ai", "render", "all"]) -> tuple[StageName, ...]:
     """Return ordered stage queues drained by the given worker pool."""
     if pool == "media":
         return (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE, StageName.STYLIZE)
@@ -42,6 +43,8 @@ def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...
             StageName.BUILD_STORY,
             StageName.PLAN_PAGES,
         )
+    if pool == "render":
+        return (StageName.COMPOSE,)
     return (
         StageName.VALIDATE,
         StageName.NORMALIZE,
@@ -51,6 +54,7 @@ def stages_for_pool(pool: Literal["media", "ai", "all"]) -> tuple[StageName, ...
         StageName.BUILD_STORY,
         StageName.PLAN_PAGES,
         StageName.STYLIZE,
+        StageName.COMPOSE,
     )
 
 
@@ -173,6 +177,17 @@ def _build_stylizer(cfg: WorkerSettings) -> PanelStylizerPort:
     )
 
 
+def _build_publication_composer(cfg: WorkerSettings) -> PublicationComposerPort:
+    """Construct Stage 9 publication composer adapter from worker settings."""
+    from packages.adapters.publication_composer.adapter import build_publication_composer
+
+    return build_publication_composer(
+        cfg.composer_backend,
+        page_format=cfg.composer_page_format,
+        dpi=cfg.composer_dpi,
+    )
+
+
 def _stage_settings(cfg: WorkerSettings) -> StageSettings:
     return StageSettings(
         source_bucket=cfg.media_source_bucket,
@@ -189,6 +204,8 @@ def _stage_settings(cfg: WorkerSettings) -> StageSettings:
         stylizer_style=cfg.stylizer_style,
         stylizer_max_dimension=cfg.stylizer_max_dimension,
         stylizer_timeout_s=float(cfg.stylizer_timeout_s),
+        composer_page_format=cfg.composer_page_format,
+        composer_dpi=cfg.composer_dpi,
     )
 
 
@@ -197,6 +214,7 @@ def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
     stages = stages_for_pool(cfg.worker_pool)
     jobs, projects = _build_repositories(cfg)
     workflow, consumer = _build_workflow(cfg)
+    composer = _build_publication_composer(cfg) if StageName.COMPOSE in stages else None
     runner = StageRunner(
         jobs=jobs,
         projects=projects,
@@ -212,6 +230,7 @@ def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
         story_builder=_build_story_builder(cfg) if StageName.BUILD_STORY in stages else None,
         page_planner=_build_page_planner(cfg) if StageName.PLAN_PAGES in stages else None,
         stylizer=_build_stylizer(cfg) if StageName.STYLIZE in stages else None,
+        publication_composer=composer,
         settings=_stage_settings(cfg),
     )
     return runner, consumer

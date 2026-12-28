@@ -14,6 +14,7 @@ _FOLLOW_ON: dict[StageName, StageName] = {
     StageName.ANALYZE: StageName.IDENTIFY_SPEAKERS,
     StageName.BUILD_STORY: StageName.PLAN_PAGES,
     StageName.PLAN_PAGES: StageName.STYLIZE,
+    StageName.STYLIZE: StageName.COMPOSE,
 }
 
 
@@ -29,6 +30,7 @@ class StageHandoff:
             StageName.ANALYZE: ("transcript_key", self.identify_speakers),
             StageName.BUILD_STORY: ("analysis_key", self._plan_pages_from_story),
             StageName.PLAN_PAGES: (None, self._stylize_from_plan),
+            StageName.STYLIZE: ("page_plan_key", self.compose),
         }
 
     def _enqueue(self, job: Job, stage: StageName, slug: str, payload: dict[str, str]) -> None:
@@ -115,4 +117,12 @@ class StageHandoff:
             StageName.STYLIZE,
             "stylize",
             {"page_plan_key": page_plan_key},
+        )
+
+    def compose(self, job: Job, page_plan_key: str, stylized_key: str) -> None:
+        self._enqueue(
+            job,
+            StageName.COMPOSE,
+            "compose",
+            {"page_plan_key": page_plan_key, "stylized_key": stylized_key},
         )

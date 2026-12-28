@@ -190,8 +190,11 @@ def test_stage8_runner_completes_job_and_get_stylized_panels_endpoint() -> None:
         )
     )
     done = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
-    assert done is not None and done.state == JobState.SUCCEEDED
-    other = client.get(f"/v1/jobs/{JOB_ID}/stylized-panels", headers={"X-Workspace-Id": "ws_other"})
+    assert done is not None and done.state == JobState.RUNNING
+    assert len(container.workflow.receive_messages(StageName.COMPOSE, max_messages=1)) == 1
+    other = client.get(
+        f"/v1/jobs/{JOB_ID}/stylized-panels", headers={"X-Workspace-Id": "ws_other"}
+    )
     assert other.status_code == 404
     resp = client.get(f"/v1/jobs/{JOB_ID}/stylized-panels", headers=headers)
     assert resp.status_code == 200
@@ -199,7 +202,7 @@ def test_stage8_runner_completes_job_and_get_stylized_panels_endpoint() -> None:
 
 
 def test_terminal_stage_pool_routing_and_visibility_timeout_guard() -> None:
-    assert TERMINAL_STAGE == StageName.STYLIZE
+    assert TERMINAL_STAGE == StageName.COMPOSE
     assert StageName.STYLIZE in stages_for_pool("media")
     assert StageName.STYLIZE in stages_for_pool("all")
     assert StageName.STYLIZE not in stages_for_pool("ai")
