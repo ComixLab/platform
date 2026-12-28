@@ -1158,6 +1158,175 @@
         ],
         "title": "StoryTimeRangeDTO",
         "type": "object"
+      },
+      "StylizedPanelDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "minLength": 1,
+            "title": "Content Type",
+            "type": "string"
+          },
+          "crop_box": {
+            "$ref": "#/components/schemas/NormalizedRectDTO"
+          },
+          "height": {
+            "minimum": 1.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "is_placeholder": {
+            "title": "Is Placeholder",
+            "type": "boolean"
+          },
+          "object_key": {
+            "minLength": 1,
+            "title": "Object Key",
+            "type": "string"
+          },
+          "page_number": {
+            "minimum": 1.0,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "panel_id": {
+            "minLength": 1,
+            "title": "Panel Id",
+            "type": "string"
+          },
+          "reading_order": {
+            "minimum": 1.0,
+            "title": "Reading Order",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "minimum": 1.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "source_frame_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Frame Id"
+          },
+          "source_frame_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Frame Key"
+          },
+          "style_preset": {
+            "enum": [
+              "comic_ink",
+              "halftone_pop",
+              "clean"
+            ],
+            "title": "Style Preset",
+            "type": "string"
+          },
+          "width": {
+            "minimum": 1.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "panel_id",
+          "page_number",
+          "reading_order",
+          "source_frame_id",
+          "source_frame_key",
+          "object_key",
+          "content_type",
+          "width",
+          "height",
+          "size_bytes",
+          "crop_box",
+          "style_preset",
+          "is_placeholder"
+        ],
+        "title": "StylizedPanelDTO",
+        "type": "object"
+      },
+      "StylizedPanelsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "cache_key": {
+            "minLength": 1,
+            "title": "Cache Key",
+            "type": "string"
+          },
+          "job_id": {
+            "minLength": 1,
+            "title": "Job Id",
+            "type": "string"
+          },
+          "page_plan_key": {
+            "minLength": 1,
+            "title": "Page Plan Key",
+            "type": "string"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/StylizedPanelDTO"
+            },
+            "title": "Panels",
+            "type": "array"
+          },
+          "project_id": {
+            "minLength": 1,
+            "title": "Project Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "style_preset": {
+            "enum": [
+              "comic_ink",
+              "halftone_pop",
+              "clean"
+            ],
+            "title": "Style Preset",
+            "type": "string"
+          },
+          "stylizer_id": {
+            "minLength": 1,
+            "title": "Stylizer Id",
+            "type": "string"
+          },
+          "workspace_id": {
+            "minLength": 1,
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "job_id",
+          "workspace_id",
+          "project_id",
+          "page_plan_key",
+          "cache_key",
+          "stylizer_id",
+          "style_preset",
+          "panels"
+        ],
+        "title": "StylizedPanelsResponse",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -1586,6 +1755,78 @@
           }
         ],
         "summary": "Get Job Story",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/v1/jobs/{job_id}/stylized-panels": {
+      "get": {
+        "description": "Return the comic StylizedPanelsDocument v1.0 built by Stage 8 for a job.",
+        "operationId": "get_job_stylized_panels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StylizedPanelsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "409": {
+            "description": "Panels have not been stylized yet."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "500": {
+            "description": "Stored stylized panels manifest is corrupt or unavailable."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job Stylized Panels",
         "tags": [
           "jobs"
         ]
