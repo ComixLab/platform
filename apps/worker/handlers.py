@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from apps.worker.checkpoint import record_output
 from apps.worker.events import log_event
 from apps.worker.handoff import StageHandoff
 from apps.worker.stage_settings import StageSettings
@@ -43,26 +44,26 @@ class StageHandlers:
         storage: StoragePort,
         media: MediaProcessorPort,
         settings: StageSettings,
+        projects: ProjectRepositoryPort | None = None,
         transcriber: TranscriptionPort | None = None,
         analyzer: MediaAnalysisPort | None = None,
         diarizer: SpeakerDiarizationPort | None = None,
         story_builder: StoryBuilderPort | None = None,
         page_planner: PagePlannerPort | None = None,
         stylizer: PanelStylizerPort | None = None,
-        projects: ProjectRepositoryPort | None = None,
     ) -> None:
         self._jobs = jobs
         self._handoff = handoff
         self._storage = storage
         self._media = media
         self._cfg = settings
+        self._projects = projects
         self._transcriber = transcriber
         self._analyzer = analyzer
         self._diarizer = diarizer
         self._story_builder = story_builder
         self._page_planner = page_planner
         self._stylizer = stylizer
-        self._projects = projects
         self._dispatch = {
             StageName.VALIDATE: self._validate,
             StageName.NORMALIZE: self._normalize,
@@ -79,13 +80,21 @@ class StageHandlers:
         handler = self._dispatch.get(message.stage)
         if handler is None:
             raise NotImplementedError(f"Unsupported stage: {message.stage.value}")
+        if self._handoff.resume(job, stage_run, message):
+            # A previous attempt checkpointed its output before dying: re-publish that key.
+            self._succeed(job, stage_run)
+            log_event(message, "stage_handoff_resumed", output_key=str(stage_run.output_key))
+            return
         handler(job, stage_run, message)
 
-    def _succeed(self, job: Job, stage_run: StageRun, *, running: bool = True) -> None:
+    def _succeed(
+        self, job: Job, stage_run: StageRun, *, job_state: JobState | None = JobState.RUNNING
+    ) -> None:
+        """Mark the stage succeeded; set ``job_state`` (None leaves it) and persist."""
         stage_run.status = JobState.SUCCEEDED
         stage_run.error_code = None
-        if running:
-            job.state = JobState.RUNNING
+        if job_state is not None and job.state != JobState.SUCCEEDED:
+            job.state = job_state  # a replay never reopens a job a later stage already finished
         self._jobs.save(job)
 
     def _validate(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -104,7 +113,7 @@ class StageHandlers:
         self._handoff.normalize(job, result.object_key)
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.object_key
-        self._succeed(job, stage_run, running=False)
+        self._succeed(job, stage_run, job_state=None)
         log_event(
             message, "stage_succeeded", duration_ms=result.duration_ms, cache_key=result.cache_key
         )
@@ -138,18 +147,15 @@ class StageHandlers:
             story_bucket=self._cfg.story_bucket,
             language=self._cfg.asr_language,
         )
-        self._handoff.analyze(job, working_copy_key, result.transcript_key)
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.transcript_key
+        transcript_key = record_output(
+            self._jobs, job, stage_run, output_key=result.transcript_key, cache_key=result.cache_key
+        )
+        self._handoff.analyze(job, working_copy_key, transcript_key)
         self._succeed(job, stage_run)
         log_event(
-            message,
-            "stage_succeeded",
-            language=result.language,
-            segment_count=result.segment_count,
-            word_count=result.word_count,
-            duration_ms=result.duration_ms,
-            transcript_key=result.transcript_key,
+            message, "stage_succeeded", language=result.language,
+            segment_count=result.segment_count, word_count=result.word_count,
+            duration_ms=result.duration_ms, transcript_key=result.transcript_key,
         )
 
     def _analyze(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -167,18 +173,15 @@ class StageHandlers:
             story_bucket=self._cfg.story_bucket,
             max_frames=self._cfg.media_analyze_max_frames,
         )
-        self._handoff.identify_speakers(job, transcript_key, result.analysis_key)
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.analysis_key
+        analysis_key = record_output(
+            self._jobs, job, stage_run, output_key=result.analysis_key, cache_key=result.cache_key
+        )
+        self._handoff.identify_speakers(job, transcript_key, analysis_key)
         self._succeed(job, stage_run)
         log_event(
-            message,
-            "stage_succeeded",
-            analyzer_id=result.analyzer_id,
-            shot_count=result.shot_count,
-            frame_count=result.frame_count,
-            face_count=result.face_count,
-            duration_ms=result.duration_ms,
+            message, "stage_succeeded", analyzer_id=result.analyzer_id,
+            shot_count=result.shot_count, frame_count=result.frame_count,
+            face_count=result.face_count, duration_ms=result.duration_ms,
             analysis_key=result.analysis_key,
         )
 
@@ -205,11 +208,8 @@ class StageHandlers:
         job.state = JobState.WAITING_FOR_USER
         self._jobs.save(job)
         log_event(
-            message,
-            "stage_waiting_for_user",
-            diarizer_id=result.diarizer_id,
-            speaker_count=result.speaker_count,
-            turn_count=result.turn_count,
+            message, "stage_waiting_for_user", diarizer_id=result.diarizer_id,
+            speaker_count=result.speaker_count, turn_count=result.turn_count,
             speakers_key=result.speakers_key,
         )
 
@@ -225,18 +225,15 @@ class StageHandlers:
             story_builder=self._story_builder,
             story_bucket=self._cfg.story_bucket,
         )
-        self._handoff.plan_pages(job, result.story_key, analysis_key)
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.story_key
+        story_key = record_output(
+            self._jobs, job, stage_run, output_key=result.story_key, cache_key=result.cache_key
+        )
+        self._handoff.plan_pages(job, story_key, analysis_key)
         self._succeed(job, stage_run)
         log_event(
-            message,
-            "stage_succeeded",
-            builder_id=result.builder_id,
-            scene_count=result.scene_count,
-            beat_count=result.beat_count,
-            character_count=result.character_count,
-            story_key=result.story_key,
+            message, "stage_succeeded", builder_id=result.builder_id,
+            scene_count=result.scene_count, beat_count=result.beat_count,
+            character_count=result.character_count, story_key=result.story_key,
         )
 
     def _plan_pages(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -249,18 +246,15 @@ class StageHandlers:
             story_bucket=self._cfg.story_bucket,
             default_target_pages=self._cfg.page_planner_target_pages,
         )
-        self._handoff.stylize(job, result.page_plan_key)
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.page_plan_key
+        page_plan_key = record_output(
+            self._jobs, job, stage_run, output_key=result.page_plan_key, cache_key=result.cache_key
+        )
+        self._handoff.stylize(job, page_plan_key)
         self._succeed(job, stage_run)
         log_event(
-            message,
-            "stage_succeeded",
-            planner_id=result.planner_id,
-            page_count=result.page_count,
-            panel_count=result.panel_count,
-            bubble_count=result.bubble_count,
-            page_plan_key=result.page_plan_key,
+            message, "stage_succeeded", planner_id=result.planner_id,
+            page_count=result.page_count, panel_count=result.panel_count,
+            bubble_count=result.bubble_count, page_plan_key=result.page_plan_key,
         )
 
     def _stylize(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -283,12 +277,8 @@ class StageHandlers:
         job.state = JobState.SUCCEEDED
         self._jobs.save(job)
         log_event(
-            message,
-            "stage_succeeded",
-            stylizer_id=result.stylizer_id,
-            style_preset=result.style_preset,
-            panel_count=result.panel_count,
-            placeholder_count=result.placeholder_count,
-            total_bytes=result.total_bytes,
+            message, "stage_succeeded", stylizer_id=result.stylizer_id,
+            style_preset=result.style_preset, panel_count=result.panel_count,
+            placeholder_count=result.placeholder_count, total_bytes=result.total_bytes,
             stylized_key=result.stylized_key,
         )
