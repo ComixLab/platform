@@ -20,6 +20,8 @@ from packages.core.domain.page_plan import (
 from packages.core.domain.publication import DEFAULT_COMPOSER_DPI, DEFAULT_PAGE_FORMAT
 from packages.core.domain.story import DEFAULT_MAX_FRAMES_PER_BEAT, DEFAULT_SCENE_PAUSE_MS
 
+DEFAULT_EXPORTER_FONT_DIRS = "/usr/share/fonts:/usr/share/fonts-comic-neue:/opt/fonts"
+
 
 class WorkerSettings(BaseSettings):
     """Runtime settings for the ComixLab media worker."""
@@ -87,6 +89,9 @@ class WorkerSettings(BaseSettings):
     # Default stub: the shipped worker image has no Playwright/Chromium/fonts yet (ADR-0017).
     exporter_backend: Literal["stub", "playwright"] = "stub"
     exporter_target: ExportTarget = DEFAULT_EXPORT_TARGET
+    # os.pathsep-separated directories searched for the comic fonts embedded in exports.
+    exporter_font_dirs: str = DEFAULT_EXPORTER_FONT_DIRS
+    exporter_chromium_path: str = ""  # empty = Playwright's bundled Chromium
     exporter_timeout_s: int = Field(default=DEFAULT_EXPORTER_TIMEOUT_S, ge=10)
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3

@@ -33,9 +33,16 @@ Stage 9 (`comixlab.render.compose`, ADR-0016) produces a versioned, editable `Pu
 - All 10 pipeline stages (`validate` through `export`) are implemented end-to-end with resumable checkpoint handoffs and zero vendor coupling in `packages/core`.
 - Dev `worker_render` can run with `COMIXLAB_EXPORTER_BACKEND=stub` on the existing worker image and switch to `playwright` once a dedicated Playwright+Chromium render image is added.
 
-## Prerequisites to enable the `playwright` backend
+## Render image and embedded fonts (amendment)
 
-1. A dedicated render image with a pinned Playwright, Chromium and the fonts above, sized beyond the current 0.5 vCPU / 1Gi render job.
-2. Fonts embedded as base64 `@font-face` (and `document.fonts.ready` awaited) so Latin and Devanagari text does not fall back silently; `docs/LICENSES.md` entries moved from "Pending spike" to approved.
-3. A real-Chromium test run in CI (`tests/unit/test_export_adapter.py::test_real_chromium_pdf_has_one_sheet_per_publication_page` runs when `playwright` is installed).
-4. The render identity needs `Storage Queue Data Message Sender` (Stage 9 enqueues Stage 10); see the infrastructure README.
+- **Image:** `apps/worker/Dockerfile.render` (published as `ghcr.io/comixlab/comixlab-worker-render`) installs the pinned `playwright` (`render` dependency group, `uv sync --group render`), Chromium into `/opt/pw-browsers` at build time (no runtime downloads), and the fonts. Its defaults are `COMIXLAB_WORKER_POOL=render` and `COMIXLAB_EXPORTER_BACKEND=playwright`. Other images keep the `stub` default.
+- **Fonts:** Comic Neue, Inter and Noto Sans Devanagari come from Debian packages. Baloo 2 has no bookworm package, so the build fetches a pinned `google/fonts` commit and verifies each file's git blob SHA-1.
+- **Embedding:** `font_embed.py` finds each family used by the document typography and bubbles under `COMIXLAB_EXPORTER_FONT_DIRS` (default `/usr/share/fonts:/usr/share/fonts-comic-neue:/opt/fonts`) and inlines regular, bold, extra-bold, italic and variable faces as base64 `@font-face`, so `comic.html` in the ZIP is self-contained. The exporter awaits `document.fonts.ready` before rendering.
+- **Fail fast:** a missing required family raises `FontNotFoundError` (`retryable = False`), so a misconfigured image fails the job once instead of exporting boxes. The `stub` backend needs no fonts.
+- **Testing:** `COMIXLAB_EXPORTER_CHROMIUM_PATH` points Playwright at an existing Chrome/Chromium; the real-render test uses it (or macOS Chrome) and is skipped without one.
+
+## Remaining prerequisites to run `playwright` in dev
+
+1. Infra must run the render job from `ghcr.io/comixlab/comixlab-worker-render` with more than the current 0.5 vCPU / 1Gi (infrastructure repo, after this image is published) and set `COMIXLAB_EXPORTER_BACKEND=playwright`.
+2. The render identity needs `Storage Queue Data Message Sender` (Stage 9 enqueues Stage 10); granted in dev.
+3. A first real dev export must be eyeballed for Hindi/Devanagari shaping and page count.
