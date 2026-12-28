@@ -835,7 +835,7 @@
             "type": "string"
           },
           "box": {
-            "$ref": "#/components/schemas/NormalizedRectDTO"
+            "$ref": "#/components/schemas/PublicationRectDTO"
           },
           "font_family": {
             "minLength": 1,
@@ -968,6 +968,7 @@
         "properties": {
           "beat_ids": {
             "items": {
+              "minLength": 1,
               "type": "string"
             },
             "title": "Beat Ids",
@@ -984,7 +985,7 @@
             "type": "integer"
           },
           "box": {
-            "$ref": "#/components/schemas/NormalizedRectDTO"
+            "$ref": "#/components/schemas/PublicationRectDTO"
           },
           "bubbles": {
             "items": {
@@ -1075,6 +1076,44 @@
           "bubbles"
         ],
         "title": "PublicationPanelDTO",
+        "type": "object"
+      },
+      "PublicationRectDTO": {
+        "additionalProperties": false,
+        "description": "Normalized [0, 1] rectangle with strictly positive width and height.",
+        "properties": {
+          "h": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "H",
+            "type": "number"
+          },
+          "w": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "PublicationRectDTO",
         "type": "object"
       },
       "PublicationResponse": {
