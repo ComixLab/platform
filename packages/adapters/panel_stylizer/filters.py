@@ -74,7 +74,7 @@ def apply_halftone_pop(cv2: Any, image: Any) -> Any:
     h_ch, s_ch, v_ch = cv2.split(hsv)
     s_boost = cv2.convertScaleAbs(s_ch, alpha=1.35, beta=12)
     vivid = cv2.cvtColor(cv2.merge((h_ch, s_boost, v_ch)), cv2.COLOR_HSV2BGR)
-    poster = ((vivid // 48) * 48 + 24).astype(image.dtype)
+    poster = ((vivid.astype("int16") // 48) * 48 + 24).clip(0, 255).astype(image.dtype)
     gray = cv2.cvtColor(vivid, cv2.COLOR_BGR2GRAY)
     canny = cv2.Canny(gray, 90, 180)
     inv_edges = cv2.bitwise_not(canny)
