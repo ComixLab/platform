@@ -12,6 +12,7 @@ from packages.core.domain.page_plan import (
     MAX_PANELS_PER_PAGE_LIMIT,
     MIN_BUBBLE_CHARS,
 )
+from packages.core.domain.publication import DEFAULT_COMPOSER_DPI, DEFAULT_PAGE_FORMAT
 from packages.core.domain.story import DEFAULT_MAX_FRAMES_PER_BEAT, DEFAULT_SCENE_PAUSE_MS
 
 
@@ -29,7 +30,7 @@ class WorkerSettings(BaseSettings):
     storage_r2_secret_access_key: SecretStr = SecretStr("")
     workflow_backend: Literal["in_memory", "azure_queue"] = "in_memory"
     workflow_azure_queue_account_url: str = ""
-    worker_pool: Literal["media", "ai", "all"] = "media"
+    worker_pool: Literal["media", "ai", "render", "all"] = "media"
     media_source_bucket: str = "cxl-source-videos-dev"
     media_working_bucket: str = "cxl-working-media-dev"
     media_story_bucket: str = "cxl-story-documents-dev"
@@ -72,6 +73,11 @@ class WorkerSettings(BaseSettings):
     stylizer_style: Literal["comic_ink", "halftone_pop", "clean"] = "comic_ink"
     stylizer_max_dimension: int = Field(default=1600, ge=256, le=4096)
     stylizer_timeout_s: int = Field(default=600, ge=10)
+    composer_backend: Literal["stub", "comic"] = "comic"
+    composer_page_format: Literal["a4_portrait", "us_comic", "square", "webtoon_strip"] = (
+        DEFAULT_PAGE_FORMAT
+    )
+    composer_dpi: int = Field(default=DEFAULT_COMPOSER_DPI, ge=72, le=600)
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
