@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.api.page_plan_dto import NormalizedRectDTO
 from apps.api.stylized_panels_dto import StylePresetDTO
 
 BubbleKindDTO = Literal["speech", "thought", "shout", "whisper", "caption", "sfx"]
@@ -22,6 +21,17 @@ PageFormatPresetDTO = Literal["a4_portrait", "us_comic", "square", "webtoon_stri
 TextScriptDTO = Literal["latin", "devanagari", "mixed"]
 BubbleTailDirectionDTO = Literal["none", "bottom_left", "bottom_right", "top_left", "top_right"]
 ReadingDirectionDTO = Literal["ltr", "rtl"]
+
+
+class PublicationRectDTO(BaseModel):
+    """Normalized [0, 1] rectangle with strictly positive width and height."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+    w: float = Field(gt=0.0, le=1.0)
+    h: float = Field(gt=0.0, le=1.0)
 
 
 class PixelRectDTO(BaseModel):
@@ -67,7 +77,7 @@ class PublicationBubbleDTO(BaseModel):
     language: str = Field(min_length=1)
     script: TextScriptDTO
     anchor: BubbleAnchorDTO
-    box: NormalizedRectDTO
+    box: PublicationRectDTO
     tail_direction: BubbleTailDirectionDTO
     font_family: str = Field(min_length=1)
 
@@ -77,9 +87,9 @@ class PublicationPanelDTO(BaseModel):
 
     panel_id: str = Field(min_length=1)
     scene_id: str = Field(min_length=1)
-    beat_ids: list[str]
+    beat_ids: list[Annotated[str, Field(min_length=1)]]
     reading_order: int = Field(ge=1)
-    box: NormalizedRectDTO
+    box: PublicationRectDTO
     frame: PixelRectDTO
     image_key: str = Field(min_length=1)
     image_bucket: str = Field(min_length=1)
