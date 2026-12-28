@@ -24,3 +24,4 @@ class StageSettings:
     page_planner_target_pages: int | None = None
     stylizer_style: StylePreset = "comic_ink"
     stylizer_max_dimension: int = 1600
+    stylizer_timeout_s: float = 600.0
