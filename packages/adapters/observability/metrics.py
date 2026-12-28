@@ -36,6 +36,15 @@ def inject_trace_context() -> dict[str, str]:
     return carrier
 
 
+def with_trace_context(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return the queue payload plus the active W3C trace carrier under `_trace` (if any).
+
+    Lets the consumer continue the producer's trace, so API request and worker stages link.
+    """
+    carrier = inject_trace_context()
+    return {**payload, "_trace": carrier} if carrier else payload
+
+
 def _extract_parent_context(carrier: dict[str, str] | None) -> Any:
     if not carrier:
         return None
