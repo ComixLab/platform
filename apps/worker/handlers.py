@@ -1,6 +1,7 @@
 """Per-stage handlers: run a stage function, checkpoint its result, and hand off to the next."""
 
 from __future__ import annotations
+from collections.abc import Callable
 
 from apps.worker.checkpoint import record_output
 from apps.worker.events import log_event
@@ -22,6 +23,7 @@ from packages.core.ports import (
     PagePlannerPort,
     PanelStylizerPort,
     ProjectRepositoryPort,
+    PublicationComposerPort,
     SpeakerDiarizationPort,
     StoragePort,
     StoryBuilderPort,
@@ -29,6 +31,8 @@ from packages.core.ports import (
 )
 
 __all__ = ["StageHandlers", "StageSettings"]
+
+_HandlerFn = Callable[[Job, StageRun, StageMessage], None]
 
 
 class StageHandlers(StoryStageHandlers):
@@ -49,6 +53,7 @@ class StageHandlers(StoryStageHandlers):
         story_builder: StoryBuilderPort | None = None,
         page_planner: PagePlannerPort | None = None,
         stylizer: PanelStylizerPort | None = None,
+        publication_composer: PublicationComposerPort | None = None,
     ) -> None:
         self._jobs = jobs
         self._handoff = handoff
@@ -62,7 +67,11 @@ class StageHandlers(StoryStageHandlers):
         self._story_builder = story_builder
         self._page_planner = page_planner
         self._stylizer = stylizer
-        self._dispatch = {
+        self._publication_composer = publication_composer
+        self._dispatch = self._build_dispatch()
+
+    def _build_dispatch(self) -> dict[StageName, _HandlerFn]:
+        return {
             StageName.VALIDATE: self._validate,
             StageName.NORMALIZE: self._normalize,
             StageName.TRANSCRIBE: self._transcribe,
@@ -71,6 +80,7 @@ class StageHandlers(StoryStageHandlers):
             StageName.BUILD_STORY: self._build_story,
             StageName.PLAN_PAGES: self._plan_pages,
             StageName.STYLIZE: self._stylize,
+            StageName.COMPOSE: self._compose,
         }
 
     def execute(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
