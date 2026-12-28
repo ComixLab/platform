@@ -32,7 +32,7 @@ from packages.core.ports import (
 )
 
 # Last implemented pipeline stage; Stage 5 pauses in WAITING_FOR_USER until confirmed.
-# Move this when stages 9+ land (see docs/adr).
+# Move this only when a stage is added after EXPORT (see docs/adr).
 TERMINAL_STAGE = StageName.EXPORT
 
 

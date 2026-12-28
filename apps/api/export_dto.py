@@ -1,4 +1,4 @@
-"""Pydantic DTOs for Stage 10 export manifest retrieval and on-demand export triggers."""
+"""Pydantic DTOs for Stage 10 export manifest retrieval."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from packages.core.domain import (
-    DEFAULT_EXPORT_FORMATS,
-    DEFAULT_EXPORT_TARGET,
     ExportFormat,
     ExportTarget,
     PageFormatPreset,
@@ -47,28 +45,3 @@ class ExportResponse(BaseModel):
     page_count: int = Field(..., ge=1)
     artifacts: list[ExportArtifactDTO] = Field(..., min_length=1)
     created_at: str = Field(..., min_length=1)
-
-
-class ExportTriggerRequest(BaseModel):
-    """Request body for POST /v1/publications/{job_id}/exports."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    formats: list[ExportFormat] = Field(
-        default_factory=lambda: list(DEFAULT_EXPORT_FORMATS),
-        min_length=1,
-        max_length=3,
-    )
-    target: ExportTarget = DEFAULT_EXPORT_TARGET
-
-
-class ExportTriggerResponse(BaseModel):
-    """202 Accepted response for an enqueued on-demand Stage 10 export."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    job_id: str
-    publication_key: str
-    formats: list[ExportFormat]
-    target: ExportTarget
-    status: Literal["queued"] = "queued"

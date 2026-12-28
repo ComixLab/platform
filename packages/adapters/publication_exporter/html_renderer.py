@@ -21,6 +21,7 @@ from packages.core.domain import (
 )
 
 _MM_PER_INCH = 25.4
+_CSS_DPI = 96.0  # Chromium maps one CSS px to 1/96 inch when printing
 _PCT = 100.0
 _SVG_VIEW = 100.0
 
@@ -56,6 +57,9 @@ def _build_stylesheet(doc: PublicationDocument, target: ExportTarget) -> str:
             f".comic-page {{ position: relative; overflow: hidden;"
             f" box-shadow: {shadow}; break-after: page; page-break-after: always; }}",
             ".comic-page:last-child { break-after: auto; page-break-after: auto; }",
+            # Pages are laid out in composer pixels (dpi-dependent) but @page is physical:
+            # zoom the whole page (borders, fonts, boxes) to CSS-px scale for print only.
+            f"@media print {{ .comic-page {{ zoom: {_CSS_DPI / spec.dpi:.6f}; }} }}",
             ".comic-panel { position: absolute; overflow: hidden; background: #e9ecef; }",
             ".comic-panel img { width: 100%; height: 100%; object-fit: cover; display: block; }",
             ".panel-placeholder { width: 100%; height: 100%; display: flex; align-items: center;"

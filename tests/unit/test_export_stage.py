@@ -25,7 +25,6 @@ from packages.core.domain import (
     Project,
     StageMessage,
     StageName,
-    StageRun,
 )
 from packages.core.errors import PermanentStageError
 from tests.unit.compose_fixtures import (
@@ -188,39 +187,6 @@ def test_stage9_hands_off_to_stage10_completes_job_and_serves_api(tmp_path: Path
     resp = client.get(f"/v1/jobs/{JOB_ID}/export", headers=headers)
     assert resp.status_code == 200
     assert_matches_export_schema(resp.json())
-
-
-def test_post_publications_exports_enqueues_on_demand_export(tmp_path: Path) -> None:
-    container, _, client, pub_key = _build_env(tmp_path)
-    headers = {"X-Workspace-Id": WS_ID}
-    resp_409 = client.post(
-        f"/v1/publications/{JOB_ID}/exports",
-        headers=headers,
-        json={"formats": ["pdf"], "target": "print"},
-    )
-    assert resp_409.status_code == 409
-
-    job = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
-    assert job is not None
-    job.stages.append(
-        StageRun(stage=StageName.COMPOSE, status=JobState.SUCCEEDED, output_key=pub_key)
-    )
-    container.jobs.save(job)
-
-    resp_202 = client.post(
-        f"/v1/publications/{JOB_ID}/exports",
-        headers=headers,
-        json={"formats": ["pdf", "zip"], "target": "print"},
-    )
-    assert resp_202.status_code == 202
-    body = resp_202.json()
-    assert body["status"] == "queued"
-    assert body["formats"] == ["pdf", "zip"]
-    assert body["target"] == "print"
-    queued = container.workflow.receive_messages(StageName.EXPORT, max_messages=1)
-    assert len(queued) == 1
-    assert queued[0].message.payload["publication_key"] == pub_key
-    assert queued[0].message.payload["formats"] == ["pdf", "zip"]
 
 
 def test_terminal_stage_and_render_pool_include_export() -> None:

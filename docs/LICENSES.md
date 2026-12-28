@@ -8,6 +8,10 @@ Every AI model, font, or system binary used in ComixLab MUST be verified for com
 | faster-whisper | Speech Model | MIT | Allowed | Approved | Verify model weights license per checkpoint |
 | Comic Neue | Font | SIL OFL 1.1 | Allowed | Pending spike | Verify embedding in Playwright PDF export |
 | Baloo 2 | Font | SIL OFL 1.1 | Allowed | Pending spike | Verify Devanagari conjunct rendering in Playwright PDF export |
+| Inter | Font | SIL OFL 1.1 | Allowed | Pending spike | Named in the Stage 10 font stack; must be embedded (base64 `@font-face`) before the `playwright` exporter is enabled |
+| Noto Sans Devanagari | Font | SIL OFL 1.1 | Allowed | Pending spike | Hindi fallback in the Stage 10 font stack; must be embedded before the `playwright` exporter is enabled |
+| Playwright (Python) | Python Library | Apache-2.0 | Allowed | Not shipped | Lazy import in `packages/adapters/publication_exporter/adapter.py`; not in `pyproject.toml` or any image yet (ADR-0017) |
+| Chromium (via Playwright) | System Binary | BSD-3-Clause + bundled third-party notices | Allowed | Not shipped | Required by the `playwright` exporter backend; ships only in a dedicated render image once published. Review bundled notices at that point |
 | CTranslate2 | Inference Engine | MIT | Allowed | Approved | Transitive dependency of `faster-whisper==1.1.1` in `apps/worker/Dockerfile.ai` |
 | PyAV (`av`) | Python Library + bundled FFmpeg | LGPL-2.1+ wrapper; wheels bundle FFmpeg built with `libx264`/`libx265` (GPL) | Redistributed in `ghcr.io/comixlab/comixlab-worker-ai` for R1-Alpha | Launch Gate: GPL/LGPL review | Hard dependency of `faster-whisper`; only decodes audio. Pinned to `av==14.2.0` (`ai` dependency group). Presence of `libx264`/`libx265` confirmed on the macOS wheel; the linux manylinux wheel is assumed to match and must be confirmed in the built image before launch. Same posture as Debian ffmpeg above |
 | onnxruntime | Inference Engine | MIT | Allowed | Approved | Runs Silero VAD inside `faster-whisper` |

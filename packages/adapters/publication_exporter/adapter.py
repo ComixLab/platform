@@ -67,7 +67,11 @@ class StubPublicationExporter:
                     publication=request.publication,
                     page_pngs=page_pngs,
                 )
-            rendered.append(build_rendered_file(fmt, out_path, page_count=page_count))
+            rendered.append(
+                build_rendered_file(
+                    fmt, out_path, page_count=1 if fmt == "png" else page_count
+                )
+            )
         return ExportRenderResult(exporter_id=self._exporter_id, files=tuple(rendered))
 
 
@@ -124,7 +128,11 @@ class PlaywrightPublicationExporter:
                     publication=request.publication,
                     page_pngs=page_pngs,
                 )
-            rendered.append(build_rendered_file(fmt, out_path, page_count=page_count))
+            rendered.append(
+                build_rendered_file(
+                    fmt, out_path, page_count=1 if fmt == "png" else page_count
+                )
+            )
         return tuple(rendered)
 
     def export(self, request: ExportRequest) -> ExportRenderResult:

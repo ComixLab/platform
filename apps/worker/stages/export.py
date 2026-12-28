@@ -102,7 +102,8 @@ def _download_panel_images(
     panel_images: dict[str, Path] = {}
     for page in publication.pages:
         for panel in page.panels:
-            dest = img_dir / f"{panel.panel_id}.jpg"
+            # Index-based name: panel_id comes from the document and must not shape a path.
+            dest = img_dir / f"panel_{len(panel_images):05d}.jpg"
             try:
                 storage.download_file(
                     bucket=panel.image_bucket or panel_bucket,

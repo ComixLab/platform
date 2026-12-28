@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.util
+import re
 import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -134,3 +136,24 @@ def test_playwright_exporter_invokes_chromium_pdf_and_screenshots(tmp_path: Path
     assert result.exporter_id == "playwright/chromium-v1"
     assert len(result.files) == 3
     fake_browser.close.assert_called_once()
+
+
+def test_print_stylesheet_zooms_pages_to_css_pixel_scale() -> None:
+    pub = build_sample_publication()
+    html_doc = render_publication_html(pub, {}, target="print")
+    expected = f"zoom: {96.0 / pub.page_spec.dpi:.6f}"
+    assert f"@media print {{ .comic-page {{ {expected}; }} }}" in html_doc
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("playwright") is None, reason="playwright not installed"
+)
+def test_real_chromium_pdf_has_one_sheet_per_publication_page(tmp_path: Path) -> None:
+    pub = build_sample_publication()
+    exporter = build_publication_exporter("playwright", timeout_seconds=60.0)
+    result = exporter.export(
+        ExportRequest(publication=pub, panel_images={}, output_dir=tmp_path, formats=("pdf",))
+    )
+    pdf_bytes = result.files[0].local_path.read_bytes()
+    sheets = len(re.findall(rb"/Type\s*/Page[^s]", pdf_bytes))
+    assert sheets == len(pub.pages)

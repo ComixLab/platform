@@ -93,13 +93,13 @@ Interactive docs are served by the API itself: `/docs` (Swagger UI), `/redoc`, `
 - `COMIXLAB_API_DOCS_ENABLED` forces docs on/off; unset means on everywhere except `COMIXLAB_ENV=prod`.
 - The committed spec is `packages/schemas/generated/openapi.v1.json` (exported from the app by `make codegen`; CI fails on drift). See ADR-0007.
 
-## Worker Pools & Stages 1–9 Pipeline
+## Worker Pools & Stages 1–10 Pipeline
 
 The background worker (`apps/worker/`) supports all 10 pipeline stages — Stage 1 (validate) through Stage 10 (export) — routed by `COMIXLAB_WORKER_POOL`:
 
 - `COMIXLAB_WORKER_POOL=media`: Runs Stages 1, 2, 4, and 8 (`VALIDATE`, `NORMALIZE`, `ANALYZE`, `STYLIZE`) using `apps/worker/Dockerfile` (FFmpeg + `media` dependency group with OpenCV and pinned YuNet ONNX).
 - `COMIXLAB_WORKER_POOL=ai`: Runs Stages 3, 5, 6, and 7 (`TRANSCRIBE`, `IDENTIFY_SPEAKERS`, `BUILD_STORY`, `PLAN_PAGES`) using `apps/worker/Dockerfile.ai`, `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`), `packages/adapters/speaker_diarization/`, `packages/adapters/story_builder/`, and `packages/adapters/page_planner/`.
-- `COMIXLAB_WORKER_POOL=render`: Runs Stages 9 and 10 (`COMPOSE`, `EXPORT`) draining `comixlab-render-compose` and `comixlab-render-export`, marking the job `succeeded` after Stage 10 export and serving manifests via `GET /v1/jobs/{id}/publication`, `GET /v1/jobs/{id}/export`, and `POST /v1/publications/{id}/exports`.
+- `COMIXLAB_WORKER_POOL=render`: Runs Stages 9 and 10 (`COMPOSE`, `EXPORT`) draining `comixlab-render-compose` and `comixlab-render-export`, marking the job `succeeded` after Stage 10 export and serving manifests via `GET /v1/jobs/{id}/publication`, `GET /v1/jobs/{id}/export`. Needs `Storage Queue Data Message Sender` on the render identity (Stage 9 enqueues Stage 10).
 - `COMIXLAB_WORKER_POOL=all`: Runs all configured stages in a single worker process (useful for local development and tests).
 
 Retry semantics: workers receive one queue message at a time. A transient failure leaves the job `running` and re-delivers the message after `COMIXLAB_WORKER_RETRY_DELAY_SECONDS` (default 60); the job becomes `failed` on a permanent error (unsupported or corrupt media) or when `COMIXLAB_WORKER_MAX_DEQUEUE_COUNT` is reached. Cancelled jobs are never revived.
@@ -120,7 +120,7 @@ Stage 8 (`packages/adapters/panel_stylizer/`, ADR-0014) smart-crops candidate fr
 
 Stage 9 (`packages/adapters/publication_composer/`, ADR-0016) fuses the Stage 7 page plan and Stage 8 stylized panels into an immutable `PublicationDocument` v1.0 (`packages/schemas/publication.v1.json`), hands off to Stage 10 (`comixlab.render.export`), and serves it via `GET /v1/jobs/{job_id}/publication`.
 
-Stage 10 (`packages/adapters/publication_exporter/`, ADR-0017) renders `PublicationDocument` v1.0 via the shared HTML5/CSS/SVG comic renderer behind `PublicationExporterPort` (`COMIXLAB_EXPORTER_BACKEND=playwright|stub`, default `playwright`) into PDF, PNG, and ZIP artifacts in `cxl-exports-<env>`, writes an immutable `ExportDocument` v1.0 (`packages/schemas/export.v1.json`), marks the job `succeeded`, and serves `GET /v1/jobs/{job_id}/export` plus on-demand `POST /v1/publications/{job_id}/exports`.
+Stage 10 (`packages/adapters/publication_exporter/`, ADR-0017) renders `PublicationDocument` v1.0 via the shared HTML5/CSS/SVG comic renderer behind `PublicationExporterPort` (`COMIXLAB_EXPORTER_BACKEND=stub|playwright`, default `stub`: the worker image has no Chromium yet, so `stub` writes placeholder bytes; see ADR-0017 prerequisites) into PDF, PNG, and ZIP artifacts in `cxl-exports-<env>`, writes an immutable `ExportDocument` v1.0 (`packages/schemas/export.v1.json`), marks the job `succeeded`, and serves `GET /v1/jobs/{job_id}/export`.
 
 ## Automated Gemini Review
 - **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; CI fails if they differ); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
