@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from apps.api.dependencies import Container
 from apps.api.dto import ConfirmSpeakersRequest
 from apps.api.story_dto import StorySignalsDTO
+from packages.adapters.observability import with_trace_context
 from packages.core.domain import (
     Job,
     JobState,
@@ -198,7 +199,7 @@ def enqueue_build_story(
         project_id=job.project_id,
         stage=StageName.BUILD_STORY,
         idempotency_key=f"{job.id}:build-story",
-        payload=payload,
+        payload=with_trace_context(payload),
     )
     try:
         container.workflow.enqueue_stage(msg)

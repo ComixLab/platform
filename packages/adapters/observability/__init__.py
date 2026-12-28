@@ -15,6 +15,7 @@ from packages.adapters.observability.metrics import (
     record_drain_metric,
     record_stage_metric,
     stage_span,
+    with_trace_context,
 )
 from packages.adapters.observability.queue_metrics import (
     record_job_outcome,
@@ -39,6 +40,7 @@ __all__ = [
     "record_queue_wait",
     "record_stage_metric",
     "stage_span",
+    "with_trace_context",
 ]
 
 

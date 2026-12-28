@@ -8,7 +8,7 @@ ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces and metrics, 
 - **API (`comixlab-api`):** Auto-instrumented via `FastAPIInstrumentor` (`apps/api/main.py`).
 - **Workers (`comixlab-worker-media`, `comixlab-worker-ai`):** Every stage execution runs inside a `CONSUMER` span named `comixlab.stage.<stage>` with attributes:
   - `comixlab.stage`, `comixlab.workspace_id`, `comixlab.project_id`, `comixlab.job_id`, `comixlab.attempt`
-- **Cross-queue propagation:** `StageHandoff` injects the active W3C `traceparent`/`tracestate` carrier into `_trace` on outgoing queue payloads so downstream worker stages link to upstream spans.
+- **Cross-queue propagation:** every enqueue site (API job start, API confirm-speakers, `StageHandoff`) injects the active W3C `traceparent`/`tracestate` carrier into `_trace` on the queue payload via `with_trace_context`, so worker stages join the API request trace.
 - **Short-lived job flush:** `apps/worker/main.py` calls `flush_observability()` in a `finally:` block so Container App Jobs flush spans, metrics, and Sentry events before exiting.
 
 ### 2. Metrics (OTLP `/v1/metrics`)
