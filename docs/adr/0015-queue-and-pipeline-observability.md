@@ -59,3 +59,6 @@ when their queues are empty, so there is no long-lived process that can poll que
   `api -> worker` edge is not drawn for slow handoffs because the generator pairs producer and consumer
   spans only within a short window and a queued message waits about a minute for KEDA to start the
   worker; the trace view is the authoritative call chain.
+- Trace boundary: stages 1-5 share the job-start request's trace. After Stage 5 the job waits for speaker
+  confirmation; the separate `confirm-speakers` request creates a new carrier for `BUILD_STORY`, so stages
+  6-8 form a second trace. Correlate the two by `job_id`.
