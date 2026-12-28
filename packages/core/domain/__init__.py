@@ -58,6 +58,8 @@ from packages.core.domain.projects import (
 from packages.core.domain.publication import (
     DEFAULT_COMPOSER_DPI,
     DEFAULT_PAGE_FORMAT,
+    PAGE_MARGIN_RATIO,
+    PANEL_GAP_RATIO,
     VALID_PAGE_FORMATS,
     BubbleTailDirection,
     ComposeRequest,
@@ -112,6 +114,8 @@ __all__ = [
     "DEFAULT_PAGE_FORMAT",
     "MAX_FILENAME_LENGTH",
     "MAX_OBJECT_KEY_LENGTH",
+    "PAGE_MARGIN_RATIO",
+    "PANEL_GAP_RATIO",
     "VALID_PAGE_FORMATS",
     "VALID_STYLE_PRESETS",
     "WORKSPACE_ID_PATTERN",

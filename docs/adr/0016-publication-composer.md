@@ -1,4 +1,4 @@
-# ADR-0014: Stage 9 Publication Composer (`comixlab.render.compose`)
+# ADR-0016: Stage 9 Publication Composer (`comixlab.render.compose`)
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
@@ -18,7 +18,7 @@ Before Stage 10 (`comixlab.render.export`) can render print/screen PDFs, PNGs, a
    - Defined in `packages/core/ports.py` and implemented in `packages/adapters/publication_composer/` (`ComicPublicationComposer` for production/dev, `StubPublicationComposer` for tests).
    - Pure Python, deterministic, and independent of Playwright or browser runtimes so Stage 9 runs quickly and cheaply in the `render` worker pool (`COMIXLAB_WORKER_POOL=render`).
 2. **Versioned Contract (`PublicationDocument` v1.0 / `packages/schemas/publication.v1.json`)**:
-   - Carries `publication_id` (`pub_<job_id>`), `revision_id` (`rev_1`), `format: "comic"`, `page_spec` (`a4_portrait`, `us_comic`, `square`, `webtoon_strip` with pixel dimensions, DPI, margins, gutters, and bleed), `typography` (`Comic Neue` for Latin, `Baloo 2` for Devanagari/Hinglish, `Inter` for captions), and `pages` with pixel-resolved panel `frame` rectangles (`PixelRect`) and per-bubble `script` (`latin | devanagari | mixed`), `tail_direction`, and `font_family`.
+   - Carries `publication_id` (`pub_<job_id>`), `revision_id` (`rev_1`), `format: "comic"`, `page_spec` (`a4_portrait`, `us_comic`, `square`, `webtoon_strip` with pixel dimensions, DPI, margins, gutters, and bleed; margin and gutter are the Stage 7 grid ratios `PAGE_MARGIN_RATIO`/`PANEL_GAP_RATIO`, and panel `frame` is the Stage 7 `box` projected straight onto the page pixels without re-applying them), `typography` (`Comic Neue` for Latin, `Baloo 2` for Devanagari/Hinglish, `Inter` for captions), and `pages` with pixel-resolved panel `frame` rectangles (`PixelRect`) and per-bubble `script` (`latin | devanagari | mixed`), `tail_direction`, and `font_family`.
    - Stored in `cxl-story-documents-dev` under `<workspace_id>/<project_id>/publications/<job_id>/publication.<token>.v1.json`.
 3. **Pipeline Handoff & Terminal Stage**:
    - Stage 8 (`_stylize`) checkpoints `stylized_key` and hands off `(page_plan_key, stylized_key)` to `StageName.COMPOSE` (`comixlab-render-compose`), with resume support registered in `apps/worker/handoff.py`.

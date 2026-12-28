@@ -24,6 +24,10 @@ VALID_PAGE_FORMATS: frozenset[str] = frozenset(
 )
 DEFAULT_PAGE_FORMAT: PageFormatPreset = "a4_portrait"
 DEFAULT_COMPOSER_DPI = 300
+# Page grid shared by Stage 7 (its boxes already include these) and Stage 9 (PageSpec px values),
+# as fractions of the page edge (width for margin_px/gutter_px): `frame`, `box`, `page_spec` agree.
+PAGE_MARGIN_RATIO = 0.03
+PANEL_GAP_RATIO = 0.03
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,8 @@ from typing import Literal
 from packages.core.domain import (
     DEFAULT_COMPOSER_DPI,
     DEFAULT_PAGE_FORMAT,
+    PAGE_MARGIN_RATIO,
+    PANEL_GAP_RATIO,
     VALID_PAGE_FORMATS,
     BubbleAnchor,
     BubbleKind,
@@ -105,8 +107,9 @@ def build_page_spec(format_preset: PageFormatPreset, dpi: int) -> PageSpec:
     w_in, h_in = _INCHES_BY_PRESET[format_preset]
     width_px = max(1, round(w_in * dpi))
     height_px = max(1, round(h_in * dpi))
-    margin_px = max(8, round(min(width_px, height_px) * 0.04))
-    gutter_px = max(4, round(min(width_px, height_px) * 0.012))
+    # Horizontal px values: the planner applies the same ratios to page width and page height.
+    margin_px = round(width_px * PAGE_MARGIN_RATIO)
+    gutter_px = round(width_px * PANEL_GAP_RATIO)
     bleed_px = max(0, round(dpi * 0.125)) if format_preset != "webtoon_strip" else 0
     return PageSpec(
         format_preset=format_preset, width_px=width_px, height_px=height_px,
@@ -115,18 +118,15 @@ def build_page_spec(format_preset: PageFormatPreset, dpi: int) -> PageSpec:
 
 
 def resolve_panel_frame(box: NormalizedRect, spec: PageSpec) -> PixelRect:
-    """Project a normalized [0, 1] panel box into the page's printable safe area."""
-    safe_w = max(1, spec.width_px - (2 * spec.margin_px))
-    safe_h = max(1, spec.height_px - (2 * spec.margin_px))
-    half_gutter = spec.gutter_px // 2
-    raw_x = spec.margin_px + round(box.x * safe_w) + half_gutter
-    raw_y = spec.margin_px + round(box.y * safe_h) + half_gutter
-    raw_w = max(1, round(box.w * safe_w) - spec.gutter_px)
-    raw_h = max(1, round(box.h * safe_h) - spec.gutter_px)
-    x = min(max(0, raw_x), spec.width_px - 1)
-    y = min(max(0, raw_y), spec.height_px - 1)
-    w = max(1, min(raw_w, spec.width_px - x))
-    h = max(1, min(raw_h, spec.height_px - y))
+    """Project a Stage 7 page-relative box onto the page's pixel grid.
+
+    Stage 7 boxes already include the outer margin and panel gap (``PAGE_MARGIN_RATIO`` /
+    ``PANEL_GAP_RATIO``), so applying margins again would contradict ``page_spec`` and ``box``.
+    """
+    x = min(max(0, round(box.x * spec.width_px)), spec.width_px - 1)
+    y = min(max(0, round(box.y * spec.height_px)), spec.height_px - 1)
+    w = max(1, min(round(box.w * spec.width_px), spec.width_px - x))
+    h = max(1, min(round(box.h * spec.height_px), spec.height_px - y))
     return PixelRect(x=x, y=y, w=w, h=h)
 
 

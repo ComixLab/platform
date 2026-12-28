@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from apps.api.publication_dto import PublicationResponse
+from packages.adapters.page_planner.layout import page_layout
 from packages.adapters.publication_composer import (
     ComicPublicationComposer,
     StubPublicationComposer,
@@ -19,6 +20,7 @@ from packages.adapters.publication_composer.adapter import (
     resolve_panel_frame,
 )
 from packages.core.domain import (
+    PANEL_GAP_RATIO,
     ComposeRequest,
     NormalizedRect,
     StylizedPanelsDocument,
@@ -73,14 +75,19 @@ def test_build_page_spec_dimensions_and_validation() -> None:
         build_page_spec("a4_portrait", 50)
 
 
-def test_resolve_panel_frame_stays_inside_page_bounds() -> None:
-    spec = build_page_spec("us_comic", 300)
-    left = resolve_panel_frame(NormalizedRect(x=0.0, y=0.0, w=0.5, h=1.0), spec)
-    right = resolve_panel_frame(NormalizedRect(x=0.5, y=0.0, w=0.5, h=1.0), spec)
-    assert left.x >= spec.margin_px and left.y >= spec.margin_px
-    assert left.x + left.w < right.x  # gutter separates adjacent panels
-    assert right.x + right.w <= spec.width_px
-    assert right.y + right.h <= spec.height_px
+def test_resolve_panel_frame_agrees_with_page_spec_for_real_planner_boxes() -> None:
+    spec = build_page_spec("a4_portrait", 300)
+    _, boxes = page_layout(2)
+    first, second = (resolve_panel_frame(b, spec) for b in boxes)
+    # The planner box already carries margin and gap: they must appear once, not twice.
+    assert abs(first.x - spec.margin_px) <= 1
+    assert abs(spec.width_px - (first.x + first.w) - spec.margin_px) <= 1
+    vertical_gap = second.y - (first.y + first.h)
+    assert abs(vertical_gap - round(spec.height_px * PANEL_GAP_RATIO)) <= 1
+    _, splash = page_layout(1)
+    full = resolve_panel_frame(splash[0], spec)
+    assert abs(full.x - spec.margin_px) <= 1
+    assert abs(spec.width_px - (full.x + full.w) - spec.margin_px) <= 1
 
 
 def test_comic_composer_fuses_plan_and_stylized_into_valid_schema() -> None:
