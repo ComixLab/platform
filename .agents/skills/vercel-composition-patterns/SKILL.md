@@ -70,20 +70,9 @@ Reference these guidelines when:
 
 ## How to Use
 
-Read individual rule files for detailed explanations and code examples:
+The individual `rules/*.md` files are not vendored. `REFERENCE.md` (next to this file) holds every rule expanded: search it for the rule name above (for example `architecture-avoid-boolean-props`). Each rule has:
 
-```
-rules/architecture-avoid-boolean-props.md
-rules/state-context-interface.md
-```
-
-Each rule file contains:
-
-- Brief explanation of why it matters
-- Incorrect code example with explanation
-- Correct code example with explanation
+- A brief explanation of why it matters
+- An incorrect code example with explanation
+- A correct code example with explanation
 - Additional context and references
-
-## Full Compiled Document
-
-For the complete guide with all rules expanded: `REFERENCE.md`

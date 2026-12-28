@@ -55,7 +55,7 @@ Every AI coding agent and human contributor MUST read and follow this file befor
 
 ## 5. Repo Agent Skills (`.agents/skills/`)
 
-Cross-agent `SKILL.md` playbooks live under `.agents/skills/` (following the open `agentskills.io` convention discovered by Gemini CLI, Claude Code, Codex, Cursor, and Copilot). Before building or reviewing `apps/web`:
+Cross-agent `SKILL.md` playbooks live under `.agents/skills/` (following the open `agentskills.io` convention discovered natively by Gemini CLI and Codex; `.claude/skills` is a symlink to `.agents/skills` so Claude Code finds the same files). Before building or reviewing `apps/web`:
 
 - `.agents/skills/comixlab-web/SKILL.md` — ComixLab web architecture (OpenAPI-generated client, HTML5/CSS/SVG comic editor parity with Stage 10, Devanagari typography, optimistic locking, tenant auth, and repo quality gates).
 - `.agents/skills/frontend-design/SKILL.md` — Distinctive visual direction and typography (Anthropic, Apache-2.0).

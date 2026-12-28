@@ -65,7 +65,7 @@ function Composer({
   isForwarding,
 }: Props) {
   return (
-    &lt;form&gt;
+    <form>
       <Header />
       <Input />
       {isDMThread ? (
@@ -81,7 +81,7 @@ function Composer({
         <DefaultActions />
       )}
       <Footer onSubmit={onSubmit} />
-    &lt;/form&gt;
+    </form>
   )
 }
 ```
@@ -163,7 +163,7 @@ function Composer({
   showEmojis,
 }: Props) {
   return (
-    &lt;form&gt;
+    <form>
       {renderHeader?.()}
       <Input />
       {showAttachments && <Attachments />}
@@ -176,7 +176,7 @@ function Composer({
           {renderActions?.()}
         </Footer>
       )}
-    &lt;/form&gt;
+    </form>
   )
 }
 ```
@@ -190,12 +190,12 @@ function ComposerProvider({ children, state, actions, meta }: ProviderProps) {
   return (
     <ComposerContext value={{ state, actions, meta }}>
       {children}
-    &lt;/ComposerContext&gt;
+    </ComposerContext>
   )
 }
 
 function ComposerFrame({ children }: { children: React.ReactNode }) {
-  return &lt;form&gt;{children}&lt;/form&gt;
+  return <form>{children}</form>
 }
 
 function ComposerInput() {
@@ -217,7 +217,7 @@ function ComposerSubmit() {
   const {
     actions: { submit },
   } = use(ComposerContext)
-  return &lt;Button onPress={submit}&gt;Send&lt;/Button&gt;
+  return <Button onPress={submit}>Send</Button>
 }
 
 // Export as compound component
@@ -331,9 +331,9 @@ function ChannelComposer() {
 // Usage
 function Channel({ channelId }: { channelId: string }) {
   return (
-    &lt;ChannelProvider channelId={channelId}&gt;
+    <ChannelProvider channelId={channelId}>
       <ChannelComposer />
-    &lt;/ChannelProvider&gt;
+    </ChannelProvider>
   )
 }
 ```
@@ -394,7 +394,7 @@ dependency-injectable.
 function ComposerInput() {
   // Tightly coupled to a specific hook
   const { input, setInput } = useChannelComposerState()
-  return &lt;TextInput value={input} onChangeText={setInput} /&gt;
+  return <TextInput value={input} onChangeText={setInput} />
 }
 ```
 
@@ -414,7 +414,7 @@ interface ComposerActions {
 }
 
 interface ComposerMeta {
-  inputRef: React.RefObject&lt;TextInput&gt;
+  inputRef: React.RefObject<TextInput>
 }
 
 interface ComposerContextValue {
@@ -465,7 +465,7 @@ function ForwardMessageProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-    &lt;/ComposerContext&gt;
+    </ComposerContext>
   )
 }
 
@@ -483,7 +483,7 @@ function ChannelProvider({ channelId, children }: Props) {
       }}
     >
       {children}
-    &lt;/ComposerContext&gt;
+    </ComposerContext>
   )
 }
 ```
@@ -492,20 +492,20 @@ function ChannelProvider({ channelId, children }: Props) {
 
 ```tsx
 // Works with ForwardMessageProvider (local state)
-&lt;ForwardMessageProvider&gt;
+<ForwardMessageProvider>
   <Composer.Frame>
     <Composer.Input />
     <Composer.Submit />
   </Composer.Frame>
-&lt;/ForwardMessageProvider&gt;
+</ForwardMessageProvider>
 
 // Works with ChannelProvider (global synced state)
-&lt;ChannelProvider channelId=&quot;abc&quot;&gt;
+<ChannelProvider channelId=&quot;abc&quot;>
   <Composer.Frame>
     <Composer.Input />
     <Composer.Submit />
   </Composer.Frame>
-&lt;/ChannelProvider&gt;
+</ChannelProvider>
 ```
 
 **Custom UI outside the component can access state and actions:**
@@ -513,7 +513,7 @@ function ChannelProvider({ channelId, children }: Props) {
 ```tsx
 function ForwardMessageDialog() {
   return (
-    &lt;ForwardMessageProvider&gt;
+    <ForwardMessageProvider>
       <Dialog>
         {/* The composer UI */}
         <Composer.Frame>
@@ -533,7 +533,7 @@ function ForwardMessageDialog() {
           <ForwardButton />
         </DialogActions>
       </Dialog>
-    &lt;/ForwardMessageProvider&gt;
+    </ForwardMessageProvider>
   )
 }
 
@@ -542,13 +542,13 @@ function ForwardButton() {
   const {
     actions: { submit },
   } = use(ComposerContext)
-  return &lt;Button onPress={submit}&gt;Forward&lt;/Button&gt;
+  return <Button onPress={submit}>Forward</Button>
 }
 
 // This preview lives OUTSIDE Composer.Frame but can read composer's state!
 function MessagePreview() {
   const { state } = use(ComposerContext)
-  return &lt;Preview message={state.input} attachments={state.attachments} /&gt;
+  return <Preview message={state.input} attachments={state.attachments} />
 }
 ```
 
@@ -596,14 +596,14 @@ function ForwardMessageComposer() {
 // Problem: How does this button access composer state?
 function ForwardMessageDialog() {
   return (
-    &lt;Dialog&gt;
+    <Dialog>
       <ForwardMessageComposer />
       <MessagePreview /> {/* Needs composer state */}
       <DialogActions>
         <CancelButton />
         <ForwardButton /> {/* Needs to call submit */}
       </DialogActions>
-    &lt;/Dialog&gt;
+    </Dialog>
   )
 }
 ```
@@ -614,10 +614,10 @@ function ForwardMessageDialog() {
 function ForwardMessageDialog() {
   const [input, setInput] = useState('')
   return (
-    &lt;Dialog&gt;
+    <Dialog>
       <ForwardMessageComposer onInputChange={setInput} />
       <MessagePreview input={input} />
-    &lt;/Dialog&gt;
+    </Dialog>
   )
 }
 
@@ -635,10 +635,10 @@ function ForwardMessageComposer({ onInputChange }) {
 function ForwardMessageDialog() {
   const stateRef = useRef(null)
   return (
-    &lt;Dialog&gt;
+    <Dialog>
       <ForwardMessageComposer stateRef={stateRef} />
       <ForwardButton onPress={() => submit(stateRef.current)} />
-    &lt;/Dialog&gt;
+    </Dialog>
   )
 }
 ```
@@ -664,7 +664,7 @@ function ForwardMessageProvider({ children }: { children: React.ReactNode }) {
 
 function ForwardMessageDialog() {
   return (
-    &lt;ForwardMessageProvider&gt;
+    <ForwardMessageProvider>
       <Dialog>
         <ForwardMessageComposer />
         <MessagePreview /> {/* Custom components can access state and actions */}
@@ -673,13 +673,13 @@ function ForwardMessageDialog() {
           <ForwardButton /> {/* Custom components can access state and actions */}
         </DialogActions>
       </Dialog>
-    &lt;/ForwardMessageProvider&gt;
+    </ForwardMessageProvider>
   )
 }
 
 function ForwardButton() {
   const { actions } = use(Composer.Context)
-  return &lt;Button onPress={actions.submit}&gt;Forward&lt;/Button&gt;
+  return <Button onPress={actions.submit}>Forward</Button>
 }
 ```
 
@@ -749,7 +749,7 @@ use shared parts.
 ```tsx
 function ThreadComposer({ channelId }: { channelId: string }) {
   return (
-    &lt;ThreadProvider channelId={channelId}&gt;
+    <ThreadProvider channelId={channelId}>
       <Composer.Frame>
         <Composer.Input />
         <AlsoSendToChannelField channelId={channelId} />
@@ -759,13 +759,13 @@ function ThreadComposer({ channelId }: { channelId: string }) {
           <Composer.Submit />
         </Composer.Footer>
       </Composer.Frame>
-    &lt;/ThreadProvider&gt;
+    </ThreadProvider>
   )
 }
 
 function EditMessageComposer({ messageId }: { messageId: string }) {
   return (
-    &lt;EditMessageProvider messageId={messageId}&gt;
+    <EditMessageProvider messageId={messageId}>
       <Composer.Frame>
         <Composer.Input />
         <Composer.Footer>
@@ -775,13 +775,13 @@ function EditMessageComposer({ messageId }: { messageId: string }) {
           <Composer.SaveEdit />
         </Composer.Footer>
       </Composer.Frame>
-    &lt;/EditMessageProvider&gt;
+    </EditMessageProvider>
   )
 }
 
 function ForwardMessageComposer({ messageId }: { messageId: string }) {
   return (
-    &lt;ForwardMessageProvider messageId={messageId}&gt;
+    <ForwardMessageProvider messageId={messageId}>
       <Composer.Frame>
         <Composer.Input placeholder="Add a message, if you'd like." />
         <Composer.Footer>
@@ -790,7 +790,7 @@ function ForwardMessageComposer({ messageId }: { messageId: string }) {
           <Composer.Mentions />
         </Composer.Footer>
       </Composer.Frame>
-    &lt;/ForwardMessageProvider&gt;
+    </ForwardMessageProvider>
   )
 }
 ```
@@ -828,26 +828,26 @@ function Composer({
   renderActions?: () => React.ReactNode
 }) {
   return (
-    &lt;form&gt;
+    <form>
       {renderHeader?.()}
       <Input />
       {renderFooter ? renderFooter() : <DefaultFooter />}
       {renderActions?.()}
-    &lt;/form&gt;
+    </form>
   )
 }
 
 // Usage is awkward and inflexible
 return (
   <Composer
-    renderHeader={() => &lt;CustomHeader /&gt;}
+    renderHeader={() => <CustomHeader />}
     renderFooter={() => (
       <>
         <Formatting />
         <Emojis />
       </>
     )}
-    renderActions={() => &lt;SubmitButton /&gt;}
+    renderActions={() => <SubmitButton />}
   />
 )
 ```
@@ -856,17 +856,17 @@ return (
 
 ```tsx
 function ComposerFrame({ children }: { children: React.ReactNode }) {
-  return &lt;form&gt;{children}&lt;/form&gt;
+  return <form>{children}</form>
 }
 
 function ComposerFooter({ children }: { children: React.ReactNode }) {
-  return &lt;footer className=&#39;flex&#39;&gt;{children}&lt;/footer&gt;
+  return <footer className=&#39;flex&#39;>{children}</footer>
 }
 
 // Usage is flexible
 return (
   <Composer.Frame>
-    &lt;CustomHeader /&gt;
+    <CustomHeader />
     <Composer.Input />
     <Composer.Footer>
       <Composer.Formatting />
@@ -883,7 +883,7 @@ return (
 // Render props work well when you need to pass data back
 <List
   data={items}
-  renderItem={({ item, index }) => &lt;Item item={item} index={index} /&gt;}
+  renderItem={({ item, index }) => <Item item={item} index={index} />}
 />
 ```
 
@@ -918,7 +918,7 @@ const ComposerInput = forwardRef<TextInput, Props>((props, ref) => {
 **Correct: ref as a regular prop**
 
 ```tsx
-function ComposerInput({ ref, ...props }: Props & { ref?: React.Ref&lt;TextInput&gt; }) {
+function ComposerInput({ ref, ...props }: Props & { ref?: React.Ref<TextInput> }) {
   return <TextInput ref={ref} {...props} />
 }
 ```

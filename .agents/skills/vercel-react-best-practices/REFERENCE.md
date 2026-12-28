@@ -113,7 +113,7 @@ Waterfalls are the #1 performance killer. Each sequential await adds full networ
 
 When a branch uses `await` for a flag or remote value and also requires a **cheap synchronous** condition (local props, request metadata, already-loaded state), evaluate the cheap condition **first**. Otherwise you pay for the async call even when the compound condition can never be true.
 
-This is a specialization of [Defer Await Until Needed](https://www.google.com/search?q=.%2Fasync-defer-await.md) for `flag && cheapCondition` style checks.
+This is a specialization of [Defer Await Until Needed](./async-defer-await.md) for `flag && cheapCondition` style checks.
 
 **Incorrect:**
 
@@ -216,7 +216,7 @@ async function updateResource(resourceId: string, userId: string) {
 
 This optimization is especially valuable when the skipped branch is frequently taken, or when the deferred operation is expensive.
 
-For `await getFlag()` combined with a cheap synchronous guard (`flag && someCondition`), see [Check Cheap Conditions Before Async Flags](https://www.google.com/search?q=.%2Fasync-cheap-condition-before-await.md).
+For `await getFlag()` combined with a cheap synchronous guard (`flag && someCondition`), see [Check Cheap Conditions Before Async Flags](./async-cheap-condition-before-await.md).
 
 ### 1.3 Dependency-Based Parallelization
 
@@ -336,14 +336,14 @@ async function Page() {
   const data = await fetchData() // Blocks entire page
   
   return (
-    &lt;div&gt;
+    <div>
       <div>Sidebar</div>
       <div>Header</div>
       <div>
         <DataDisplay data={data} />
       </div>
       <div>Footer</div>
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -355,7 +355,7 @@ The entire layout waits for data even though only the middle section needs it.
 ```tsx
 function Page() {
   return (
-    &lt;div&gt;
+    <div>
       <div>Sidebar</div>
       <div>Header</div>
       <div>
@@ -364,13 +364,13 @@ function Page() {
         </Suspense>
       </div>
       <div>Footer</div>
-    &lt;/div&gt;
+    </div>
   )
 }
 
 async function DataDisplay() {
   const data = await fetchData() // Only blocks this component
-  return &lt;div&gt;{data.content}&lt;/div&gt;
+  return <div>{data.content}</div>
 }
 ```
 
@@ -384,7 +384,7 @@ function Page() {
   const dataPromise = fetchData()
   
   return (
-    &lt;div&gt;
+    <div>
       <div>Sidebar</div>
       <div>Header</div>
       <Suspense fallback={<Skeleton />}>
@@ -392,18 +392,18 @@ function Page() {
         <DataSummary dataPromise={dataPromise} />
       </Suspense>
       <div>Footer</div>
-    &lt;/div&gt;
+    </div>
   )
 }
 
-function DataDisplay({ dataPromise }: { dataPromise: Promise&lt;Data&gt; }) {
+function DataDisplay({ dataPromise }: { dataPromise: Promise<Data> }) {
   const data = use(dataPromise) // Unwraps the promise
-  return &lt;div&gt;{data.content}&lt;/div&gt;
+  return <div>{data.content}</div>
 }
 
-function DataSummary({ dataPromise }: { dataPromise: Promise&lt;Data&gt; }) {
+function DataSummary({ dataPromise }: { dataPromise: Promise<Data> }) {
   const data = use(dataPromise) // Reuses the same promise
-  return &lt;div&gt;{data.summary}&lt;/div&gt;
+  return <div>{data.summary}</div>
 }
 ```
 
@@ -485,7 +485,7 @@ Load large data or modules only when a feature is activated.
 **Example: lazy-load animation frames**
 
 ```tsx
-function AnimationPlayer({ enabled, setEnabled }: { enabled: boolean; setEnabled: React.Dispatch<React.SetStateAction&lt;boolean&gt;> }) {
+function AnimationPlayer({ enabled, setEnabled }: { enabled: boolean; setEnabled: React.Dispatch<React.SetStateAction<boolean>> }) {
   const [frames, setFrames] = useState<Frame[] | null>(null)
 
   useEffect(() => {
@@ -496,8 +496,8 @@ function AnimationPlayer({ enabled, setEnabled }: { enabled: boolean; setEnabled
     }
   }, [enabled, frames, setEnabled])
 
-  if (!frames) return &lt;Skeleton /&gt;
-  return &lt;Canvas frames={frames} /&gt;
+  if (!frames) return <Skeleton />
+  return <Canvas frames={frames} />
 }
 ```
 
@@ -516,12 +516,12 @@ import { Analytics } from '@vercel/analytics/react'
 
 export default function RootLayout({ children }) {
   return (
-    &lt;html&gt;
+    <html>
       <body>
         {children}
         <Analytics />
       </body>
-    &lt;/html&gt;
+    </html>
   )
 }
 ```
@@ -538,12 +538,12 @@ const Analytics = dynamic(
 
 export default function RootLayout({ children }) {
   return (
-    &lt;html&gt;
+    <html>
       <body>
         {children}
         <Analytics />
       </body>
-    &lt;/html&gt;
+    </html>
   )
 }
 ```
@@ -560,7 +560,7 @@ Use `next/dynamic` to lazy-load large components not needed on initial render.
 import { MonacoEditor } from './monaco-editor'
 
 function CodePanel({ code }: { code: string }) {
-  return &lt;MonacoEditor value={code} /&gt;
+  return <MonacoEditor value={code} />
 }
 ```
 
@@ -575,7 +575,7 @@ const MonacoEditor = dynamic(
 )
 
 function CodePanel({ code }: { code: string }) {
-  return &lt;MonacoEditor value={code} /&gt;
+  return <MonacoEditor value={code} />
 }
 ```
 
@@ -661,7 +661,7 @@ function EditorButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
     >
       Open Editor
-    &lt;/button&gt;
+    </button>
   )
 }
 ```
@@ -858,11 +858,11 @@ let currentUser: User | null = null
 
 export default async function Page() {
   currentUser = await auth()
-  return &lt;Dashboard /&gt;
+  return <Dashboard />
 }
 
 async function Dashboard() {
-  return &lt;div&gt;{currentUser?.name}&lt;/div&gt;
+  return <div>{currentUser?.name}</div>
 }
 ```
 
@@ -873,11 +873,11 @@ If two requests overlap, request A can set `currentUser`, then request B overwri
 ```tsx
 export default async function Page() {
   const user = await auth()
-  return &lt;Dashboard user={user} /&gt;
+  return <Dashboard user={user} />
 }
 
 function Dashboard({ user }: { user: User | null }) {
-  return &lt;div&gt;{user?.name}&lt;/div&gt;
+  return <div>{user?.name}</div>
 }
 ```
 
@@ -889,7 +889,7 @@ Safe exceptions:
 
 - Process-wide singletons that do not store request- or user-specific mutable data
 
-For static assets and config, see [Hoist Static I/O to Module Level](https://www.google.com/search?q=.%2Fserver-hoist-static-io.md).
+For static assets and config, see [Hoist Static I/O to Module Level](./server-hoist-static-io.md).
 
 ### 3.4 Cross-Request LRU Caching
 
@@ -951,10 +951,10 @@ export async function GET(request: Request) {
   ).then(res => res.arrayBuffer())
 
   return new ImageResponse(
-    &lt;div style={{ fontFamily: &#39;Inter&#39; }}&gt;
+    <div style={{ fontFamily: &#39;Inter&#39; }}>
       <img src={logoData} />
       Hello World
-    &lt;/div&gt;,
+    </div>,
     { fonts: [{ name: 'Inter', data: fontData }] }
   )
 }
@@ -980,10 +980,10 @@ export async function GET(request: Request) {
   const [font, logo] = await Promise.all([fontData, logoData])
 
   return new ImageResponse(
-    &lt;div style={{ fontFamily: &#39;Inter&#39; }}&gt;
+    <div style={{ fontFamily: &#39;Inter&#39; }}>
       <img src={logo} />
       Hello World
-    &lt;/div&gt;,
+    </div>,
     { fonts: [{ name: 'Inter', data: font }] }
   )
 }
@@ -1008,10 +1008,10 @@ const logoData = readFileSync(
 
 export async function GET(request: Request) {
   return new ImageResponse(
-    &lt;div style={{ fontFamily: &#39;Inter&#39; }}&gt;
+    <div style={{ fontFamily: &#39;Inter&#39; }}>
       <img src={logoData} />
       Hello World
-    &lt;/div&gt;,
+    </div>,
     { fonts: [{ name: 'Inter', data: fontData }] }
   )
 }
@@ -1089,12 +1089,12 @@ The React Server/Client boundary serializes all object properties into strings a
 ```tsx
 async function Page() {
   const user = await fetchUser()  // 50 fields
-  return &lt;Profile user={user} /&gt;
+  return <Profile user={user} />
 }
 
 'use client'
 function Profile({ user }: { user: User }) {
-  return &lt;div&gt;{user.name}&lt;/div&gt;  // uses 1 field
+  return <div>{user.name}</div>  // uses 1 field
 }
 ```
 
@@ -1103,12 +1103,12 @@ function Profile({ user }: { user: User }) {
 ```tsx
 async function Page() {
   const user = await fetchUser()
-  return &lt;Profile name={user.name} /&gt;
+  return <Profile name={user.name} />
 }
 
 'use client'
 function Profile({ name }: { name: string }) {
-  return &lt;div&gt;{name}&lt;/div&gt;
+  return <div>{name}</div>
 }
 ```
 
@@ -1124,16 +1124,16 @@ React Server Components execute sequentially within a tree. Restructure with com
 export default async function Page() {
   const header = await fetchHeader()
   return (
-    &lt;div&gt;
+    <div>
       <div>{header}</div>
       <Sidebar />
-    &lt;/div&gt;
+    </div>
   )
 }
 
 async function Sidebar() {
   const items = await fetchSidebarItems()
-  return &lt;nav&gt;{items.map(renderItem)}&lt;/nav&gt;
+  return <nav>{items.map(renderItem)}</nav>
 }
 ```
 
@@ -1142,20 +1142,20 @@ async function Sidebar() {
 ```tsx
 async function Header() {
   const data = await fetchHeader()
-  return &lt;div&gt;{data}&lt;/div&gt;
+  return <div>{data}</div>
 }
 
 async function Sidebar() {
   const items = await fetchSidebarItems()
-  return &lt;nav&gt;{items.map(renderItem)}&lt;/nav&gt;
+  return <nav>{items.map(renderItem)}</nav>
 }
 
 export default function Page() {
   return (
-    &lt;div&gt;
+    <div>
       <Header />
       <Sidebar />
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -1165,28 +1165,28 @@ export default function Page() {
 ```tsx
 async function Header() {
   const data = await fetchHeader()
-  return &lt;div&gt;{data}&lt;/div&gt;
+  return <div>{data}</div>
 }
 
 async function Sidebar() {
   const items = await fetchSidebarItems()
-  return &lt;nav&gt;{items.map(renderItem)}&lt;/nav&gt;
+  return <nav>{items.map(renderItem)}</nav>
 }
 
 function Layout({ children }: { children: ReactNode }) {
   return (
-    &lt;div&gt;
+    <div>
       <Header />
       {children}
-    &lt;/div&gt;
+    </div>
   )
 }
 
 export default function Page() {
   return (
-    &lt;Layout&gt;
+    <Layout>
       <Sidebar />
-    &lt;/Layout&gt;
+    </Layout>
   )
 }
 ```
@@ -1529,7 +1529,7 @@ import { useSWRMutation } from 'swr/mutation'
 
 function UpdateButton() {
   const { trigger } = useSWRMutation('/api/user', updateUser)
-  return <button onClick={() => trigger()}>Update&lt;/button&gt;
+  return <button onClick={() => trigger()}>Update</button>
 }
 ```
 
@@ -1628,7 +1628,7 @@ function Form() {
     setFullName(firstName + ' ' + lastName)
   }, [firstName, lastName])
 
-  return &lt;p&gt;{fullName}&lt;/p&gt;
+  return <p>{fullName}</p>
 }
 ```
 
@@ -1640,7 +1640,7 @@ function Form() {
   const [lastName, setLastName] = useState('Last')
   const fullName = firstName + ' ' + lastName
 
-  return &lt;p&gt;{fullName}&lt;/p&gt;
+  return <p>{fullName}</p>
 }
 ```
 
@@ -1663,7 +1663,7 @@ function ShareButton({ chatId }: { chatId: string }) {
     shareChat(chatId, { ref })
   }
 
-  return &lt;button onClick={handleShare}&gt;Share&lt;/button&gt;
+  return <button onClick={handleShare}>Share</button>
 }
 ```
 
@@ -1677,7 +1677,7 @@ function ShareButton({ chatId }: { chatId: string }) {
     shareChat(chatId, { ref })
   }
 
-  return &lt;button onClick={handleShare}&gt;Share&lt;/button&gt;
+  return <button onClick={handleShare}>Share</button>
 }
 ```
 
@@ -1697,7 +1697,7 @@ function Header({ user, notifications }: Props) {
     return user.isLoading || notifications.isLoading
   }, [user.isLoading, notifications.isLoading])
 
-  if (isLoading) return &lt;Skeleton /&gt;
+  if (isLoading) return <Skeleton />
   // return some markup
 }
 ```
@@ -1708,7 +1708,7 @@ function Header({ user, notifications }: Props) {
 function Header({ user, notifications }: Props) {
   const isLoading = user.isLoading || notifications.isLoading
 
-  if (isLoading) return &lt;Skeleton /&gt;
+  if (isLoading) return <Skeleton />
   // return some markup
 }
 ```
@@ -1735,17 +1735,17 @@ function UserProfile({ user, theme }) {
 
   // Defined inside to access `user` - BAD
   const Stats = () => (
-    &lt;div&gt;
+    <div>
       <span>{user.followers} followers</span>
       <span>{user.posts} posts</span>
-    &lt;/div&gt;
+    </div>
   )
 
   return (
-    &lt;div&gt;
+    <div>
       <Avatar />
       <Stats />
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -1766,19 +1766,19 @@ function Avatar({ src, theme }: { src: string; theme: string }) {
 
 function Stats({ followers, posts }: { followers: number; posts: number }) {
   return (
-    &lt;div&gt;
+    <div>
       <span>{followers} followers</span>
       <span>{posts} posts</span>
-    &lt;/div&gt;
+    </div>
   )
 }
 
 function UserProfile({ user, theme }) {
   return (
-    &lt;div&gt;
+    <div>
       <Avatar src={user.avatarUrl} theme={theme} />
       <Stats followers={user.followers} posts={user.posts} />
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -1809,7 +1809,7 @@ const UserAvatar = memo(function UserAvatar({ onClick = () => {} }: { onClick?: 
 })
 
 // Used without optional onClick
-&lt;UserAvatar /&gt;
+<UserAvatar />
 ```
 
 **Correct: stable default value**
@@ -1822,7 +1822,7 @@ const UserAvatar = memo(function UserAvatar({ onClick = NOOP }: { onClick?: () =
 })
 
 // Used without optional onClick
-&lt;UserAvatar /&gt;
+<UserAvatar />
 ```
 
 ### 5.6 Extract to Memoized Components
@@ -1837,11 +1837,11 @@ Extract expensive work into memoized components to enable early returns before c
 function Profile({ user, loading }: Props) {
   const avatar = useMemo(() => {
     const id = computeAvatarId(user)
-    return &lt;Avatar id={id} /&gt;
+    return <Avatar id={id} />
   }, [user])
 
-  if (loading) return &lt;Skeleton /&gt;
-  return &lt;div&gt;{avatar}&lt;/div&gt;
+  if (loading) return <Skeleton />
+  return <div>{avatar}</div>
 }
 ```
 
@@ -1850,20 +1850,20 @@ function Profile({ user, loading }: Props) {
 ```tsx
 const UserAvatar = memo(function UserAvatar({ user }: { user: User }) {
   const id = useMemo(() => computeAvatarId(user), [user])
-  return &lt;Avatar id={id} /&gt;
+  return <Avatar id={id} />
 })
 
 function Profile({ user, loading }: Props) {
-  if (loading) return &lt;Skeleton /&gt;
+  if (loading) return <Skeleton />
   return (
-    &lt;div&gt;
+    <div>
       <UserAvatar user={user} />
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
 
-**Note:** If your project has [React Compiler](https://www.google.com/search?q=https%3A%2F%2Freact.dev%2Flearn%2Freact-compiler) enabled, manual memoization with `memo()` and `useMemo()` is not necessary. The compiler automatically optimizes re-renders.
+**Note:** If your project has [React Compiler](https://react.dev/learn/react-compiler) enabled, manual memoization with `memo()` and `useMemo()` is not necessary. The compiler automatically optimizes re-renders.
 
 ### 5.7 Narrow Effect Dependencies
 
@@ -1926,7 +1926,7 @@ function Form() {
     }
   }, [submitted, theme])
 
-  return <button onClick={() => setSubmitted(true)}>Submit&lt;/button&gt;
+  return <button onClick={() => setSubmitted(true)}>Submit</button>
 }
 ```
 
@@ -1941,7 +1941,7 @@ function Form() {
     showToast('Registered', theme)
   }
 
-  return &lt;button onClick={handleSubmit}&gt;Submit&lt;/button&gt;
+  return <button onClick={handleSubmit}>Submit</button>
 }
 ```
 
@@ -2005,7 +2005,7 @@ useEffect(() => {
 }, [pageTitle])
 ```
 
-**Note:** If your project has [React Compiler](https://www.google.com/search?q=https%3A%2F%2Freact.dev%2Flearn%2Freact-compiler) enabled, it automatically optimizes dependency tracking and may handle some of these cases for you.
+**Note:** If your project has [React Compiler](https://react.dev/learn/react-compiler) enabled, it automatically optimizes dependency tracking and may handle some of these cases for you.
 
 ### 5.10 Subscribe to Derived State
 
@@ -2054,7 +2054,7 @@ function TodoList() {
     setItems(items.filter(item => item.id !== id))
   }, [])  // ❌ Missing items dependency - will use stale items!
   
-  return &lt;ItemsEditor items={items} onAdd={addItems} onRemove={removeItem} /&gt;
+  return <ItemsEditor items={items} onAdd={addItems} onRemove={removeItem} />
 }
 ```
 
@@ -2076,7 +2076,7 @@ function TodoList() {
     setItems(curr => curr.filter(item => item.id !== id))
   }, [])  // ✅ Safe and stable
   
-  return &lt;ItemsEditor items={items} onAdd={addItems} onRemove={removeItem} /&gt;
+  return <ItemsEditor items={items} onAdd={addItems} onRemove={removeItem} />
 }
 ```
 
@@ -2108,7 +2108,7 @@ function TodoList() {
 
 - State doesn't depend on previous value
 
-**Note:** If your project has [React Compiler](https://www.google.com/search?q=https%3A%2F%2Freact.dev%2Flearn%2Freact-compiler) enabled, the compiler can automatically optimize some cases, but functional updates are still recommended for correctness and to prevent stale closure bugs.
+**Note:** If your project has [React Compiler](https://react.dev/learn/react-compiler) enabled, the compiler can automatically optimize some cases, but functional updates are still recommended for correctness and to prevent stale closure bugs.
 
 ### 5.12 Use Lazy State Initialization
 
@@ -2125,7 +2125,7 @@ function FilteredList({ items }: { items: Item[] }) {
   const [query, setQuery] = useState('')
   
   // When query changes, buildSearchIndex runs again unnecessarily
-  return &lt;SearchResults index={searchIndex} query={query} /&gt;
+  return <SearchResults index={searchIndex} query={query} />
 }
 
 function UserProfile() {
@@ -2134,7 +2134,7 @@ function UserProfile() {
     JSON.parse(localStorage.getItem('settings') || '{}')
   )
   
-  return &lt;SettingsForm settings={settings} onChange={setSettings} /&gt;
+  return <SettingsForm settings={settings} onChange={setSettings} />
 }
 ```
 
@@ -2146,7 +2146,7 @@ function FilteredList({ items }: { items: Item[] }) {
   const [searchIndex, setSearchIndex] = useState(() => buildSearchIndex(items))
   const [query, setQuery] = useState('')
   
-  return &lt;SearchResults index={searchIndex} query={query} /&gt;
+  return <SearchResults index={searchIndex} query={query} />
 }
 
 function UserProfile() {
@@ -2156,7 +2156,7 @@ function UserProfile() {
     return stored ? JSON.parse(stored) : {}
   })
   
-  return &lt;SettingsForm settings={settings} onChange={setSettings} /&gt;
+  return <SettingsForm settings={settings} onChange={setSettings} />
 }
 ```
 
@@ -2276,7 +2276,7 @@ function Tracker() {
   }, [])
 
   return (
-    &lt;div
+    <div
       style={{
         position: 'fixed',
         top: 0,
@@ -2295,7 +2295,7 @@ function Tracker() {
 ```tsx
 function Tracker() {
   const lastXRef = useRef(0)
-  const dotRef = useRef&lt;HTMLDivElement&gt;(null)
+  const dotRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -2310,7 +2310,7 @@ function Tracker() {
   }, [])
 
   return (
-    &lt;div
+    <div
       ref={dotRef}
       style={{
         position: 'fixed',
@@ -2352,7 +2352,7 @@ function LoadingSpinner() {
       viewBox="0 0 24 24"
     >
       <circle cx="12" cy="12" r="10" stroke="currentColor" />
-    &lt;/svg&gt;
+    </svg>
   )
 }
 ```
@@ -2362,7 +2362,7 @@ function LoadingSpinner() {
 ```tsx
 function LoadingSpinner() {
   return (
-    &lt;div className=&quot;animate-spin&quot;&gt;
+    <div className=&quot;animate-spin&quot;>
       <svg 
         width="24" 
         height="24" 
@@ -2370,7 +2370,7 @@ function LoadingSpinner() {
       >
         <circle cx="12" cy="12" r="10" stroke="currentColor" />
       </svg>
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -2397,14 +2397,14 @@ Apply `content-visibility: auto` to defer off-screen rendering.
 ```tsx
 function MessageList({ messages }: { messages: Message[] }) {
   return (
-    &lt;div className=&quot;overflow-y-auto h-screen&quot;&gt;
+    <div className=&quot;overflow-y-auto h-screen&quot;>
       {messages.map(msg => (
         <div key={msg.id} className="message-item">
           <Avatar user={msg.author} />
           <div>{msg.content}</div>
         </div>
       ))}
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -2421,14 +2421,14 @@ Extract static JSX outside components to avoid re-creation.
 
 ```tsx
 function LoadingSkeleton() {
-  return &lt;div className=&quot;animate-pulse h-20 bg-gray-200&quot; /&gt;
+  return <div className=&quot;animate-pulse h-20 bg-gray-200&quot; />
 }
 
 function Container() {
   return (
-    &lt;div&gt;
+    <div>
       {loading && <LoadingSkeleton />}
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -2437,21 +2437,21 @@ function Container() {
 
 ```tsx
 const loadingSkeleton = (
-  &lt;div className=&quot;animate-pulse h-20 bg-gray-200&quot; /&gt;
+  <div className=&quot;animate-pulse h-20 bg-gray-200&quot; />
 )
 
 function Container() {
   return (
-    &lt;div&gt;
+    <div>
       {loading && loadingSkeleton}
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
 
 This is especially helpful for large and static SVG nodes, which can be expensive to recreate on every render.
 
-**Note:** If your project has [React Compiler](https://www.google.com/search?q=https%3A%2F%2Freact.dev%2Flearn%2Freact-compiler) enabled, the compiler automatically hoists static JSX elements and optimizes component re-renders, making manual hoisting unnecessary.
+**Note:** If your project has [React Compiler](https://react.dev/learn/react-compiler) enabled, the compiler automatically hoists static JSX elements and optimizes component re-renders, making manual hoisting unnecessary.
 
 ### 6.4 Optimize SVG Precision
 
@@ -2491,9 +2491,9 @@ function ThemeWrapper({ children }: { children: ReactNode }) {
   const theme = localStorage.getItem('theme') || 'light'
   
   return (
-    &lt;div className={theme}&gt;
+    <div className={theme}>
       {children}
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -2515,9 +2515,9 @@ function ThemeWrapper({ children }: { children: ReactNode }) {
   }, [])
   
   return (
-    &lt;div className={theme}&gt;
+    <div className={theme}>
       {children}
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -2565,7 +2565,7 @@ In SSR frameworks (e.g., Next.js), some values are intentionally different on se
 
 ```tsx
 function Timestamp() {
-  return &lt;span&gt;{new Date().toLocaleString()}&lt;/span&gt;
+  return <span>{new Date().toLocaleString()}</span>
 }
 ```
 
@@ -2574,9 +2574,9 @@ function Timestamp() {
 ```tsx
 function Timestamp() {
   return (
-    &lt;span suppressHydrationWarning&gt;
+    <span suppressHydrationWarning>
       {new Date().toLocaleString()}
-    &lt;/span&gt;
+    </span>
   )
 }
 ```
@@ -2596,7 +2596,7 @@ function Dropdown({ isOpen }: Props) {
   return (
     <Activity mode={isOpen ? 'visible' : 'hidden'}>
       <ExpensiveMenu />
-    &lt;/Activity&gt;
+    </Activity>
   )
 }
 ```
@@ -2620,13 +2620,13 @@ Use `defer` for scripts that depend on DOM or other scripts. Use `async` for ind
 ```tsx
 export default function Document() {
   return (
-    &lt;html&gt;
+    <html>
       <head>
         <script src="https://example.com/analytics.js" />
         <script src="/scripts/utils.js" />
       </head>
       <body>{/* content */}</body>
-    &lt;/html&gt;
+    </html>
   )
 }
 ```
@@ -2661,14 +2661,14 @@ Use explicit ternary operators (`? :`) instead of `&&` for conditional rendering
 ```tsx
 function Badge({ count }: { count: number }) {
   return (
-    &lt;div&gt;
+    <div>
       {count && <span className="badge">{count}</span>}
-    &lt;/div&gt;
+    </div>
   )
 }
 
-// When count = 0, renders: &lt;div&gt;0&lt;/div&gt;
-// When count = 5, renders: &lt;div&gt;&lt;span class=&quot;badge&quot;&gt;5&lt;/span&gt;&lt;/div&gt;
+// When count = 0, renders: <div>0</div>
+// When count = 5, renders: <div><span class=&quot;badge&quot;>5</span></div>
 ```
 
 **Correct: renders nothing when count is 0**
@@ -2676,14 +2676,14 @@ function Badge({ count }: { count: number }) {
 ```tsx
 function Badge({ count }: { count: number }) {
   return (
-    &lt;div&gt;
+    <div>
       {count > 0 ? <span className="badge">{count}</span> : null}
-    &lt;/div&gt;
+    </div>
   )
 }
 
-// When count = 0, renders: &lt;div&gt;&lt;/div&gt;
-// When count = 5, renders: &lt;div&gt;&lt;span class=&quot;badge&quot;&gt;5&lt;/span&gt;&lt;/div&gt;
+// When count = 0, renders: <div></div>
+// When count = 5, renders: <div><span class=&quot;badge&quot;>5</span></div>
 ```
 
 ### 6.10 Use React DOM Resource Hints
@@ -2713,7 +2713,7 @@ export default function App() {
   prefetchDNS('https://analytics.example.com')
   preconnect('https://api.example.com')
 
-  return &lt;main&gt;{/* content */}&lt;/main&gt;
+  return <main>{/* content */}</main>
 }
 ```
 
@@ -2730,9 +2730,9 @@ export default function RootLayout({ children }) {
   preinit('/styles/critical.css', { as: 'style' })
 
   return (
-    &lt;html&gt;
+    <html>
       <body>{children}</body>
-    &lt;/html&gt;
+    </html>
   )
 }
 ```
@@ -2748,11 +2748,11 @@ function Navigation() {
   }
 
   return (
-    &lt;nav&gt;
+    <nav>
       <a href="/dashboard" onMouseEnter={preloadDashboard}>
         Dashboard
       </a>
-    &lt;/nav&gt;
+    </nav>
   )
 }
 ```
@@ -2920,7 +2920,7 @@ function updateElementStyles(element: HTMLElement) {
 ```tsx
 // Incorrect: interleaving style changes with layout queries
 function Box({ isHighlighted }: { isHighlighted: boolean }) {
-  const ref = useRef&lt;HTMLDivElement&gt;(null)
+  const ref = useRef<HTMLDivElement>(null)
   
   useEffect(() => {
     if (ref.current && isHighlighted) {
@@ -2930,22 +2930,22 @@ function Box({ isHighlighted }: { isHighlighted: boolean }) {
     }
   }, [isHighlighted])
   
-  return &lt;div ref={ref}&gt;Content&lt;/div&gt;
+  return <div ref={ref}>Content</div>
 }
 
 // Correct: toggle class
 function Box({ isHighlighted }: { isHighlighted: boolean }) {
   return (
-    &lt;div className={isHighlighted ? &#39;highlighted-box&#39; : &#39;&#39;}&gt;
+    <div className={isHighlighted ? &#39;highlighted-box&#39; : &#39;&#39;}>
       Content
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
 
 Prefer CSS classes over inline styles when possible. CSS files are cached by the browser, and classes provide better separation of concerns and are easier to maintain.
 
-See [this gist](https://www.google.com/search?q=https%3A%2F%2Fgist.github.com%2Fpaulirish%2F5d52fb081b3570c81e3a) and [CSS Triggers](https://www.google.com/search?q=https%3A%2F%2Fcsstriggers.com%2F) for more information on layout-forcing operations.
+See [this gist](https://gist.github.com/paulirish/5d52fb081b3570c81e3a) and [CSS Triggers](https://csstriggers.com/) for more information on layout-forcing operations.
 
 ### 7.2 Build Index Maps for Repeated Lookups
 
@@ -3016,14 +3016,14 @@ Use a module-level Map to cache function results when the same function is calle
 ```typescript
 function ProjectList({ projects }: { projects: Project[] }) {
   return (
-    &lt;div&gt;
+    <div>
       {projects.map(project => {
         // slugify() called 100+ times for same project names
         const slug = slugify(project.name)
         
         return <ProjectCard key={project.id} slug={slug} />
       })}
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -3045,14 +3045,14 @@ function cachedSlugify(text: string): string {
 
 function ProjectList({ projects }: { projects: Project[] }) {
   return (
-    &lt;div&gt;
+    <div>
       {projects.map(project => {
         // Computed only once per unique project name
         const slug = cachedSlugify(project.name)
         
         return <ProjectCard key={project.id} slug={slug} />
       })}
-    &lt;/div&gt;
+    </div>
   )
 }
 ```
@@ -3079,7 +3079,7 @@ function onAuthChange() {
 
 Use a Map (not a hook) so it works everywhere: utilities, event handlers, not just React components.
 
-Reference: [https://vercel.com/blog/how-we-made-the-vercel-dashboard-twice-as-fast](https://www.google.com/search?q=https%3A%2F%2Fvercel.com%2Fblog%2Fhow-we-made-the-vercel-dashboard-twice-as-fast)
+Reference: [https://vercel.com/blog/how-we-made-the-vercel-dashboard-twice-as-fast](https://vercel.com/blog/how-we-made-the-vercel-dashboard-twice-as-fast)
 
 ### 7.5 Cache Storage API Calls
 
@@ -3549,7 +3549,7 @@ const min = Math.min(...numbers)
 const max = Math.max(...numbers)
 ```
 
-This works for small arrays, but can be slower or just throw an error for very large arrays due to spread operator limitations. Maximal array length is approximately 124000 in Chrome 143 and 638000 in Safari 18; exact numbers may vary - see [the fiddle](https://www.google.com/search?q=https%3A%2F%2Fjsfiddle.net%2Fqw1jabsx%2F4%2F). Use the loop approach for reliability.
+This works for small arrays, but can be slower or just throw an error for very large arrays due to spread operator limitations. Maximal array length is approximately 124000 in Chrome 143 and 638000 in Safari 18; exact numbers may vary - see [the fiddle](https://jsfiddle.net/qw1jabsx/4/). Use the loop approach for reliability.
 
 ### 7.13 Use Set/Map for O(1) Lookups
 
@@ -3586,7 +3586,7 @@ function UserList({ users }: { users: User[] }) {
     () => users.sort((a, b) => a.name.localeCompare(b.name)),
     [users]
   )
-  return &lt;div&gt;{sorted.map(renderUser)}&lt;/div&gt;
+  return <div>{sorted.map(renderUser)}</div>
 }
 ```
 
@@ -3599,7 +3599,7 @@ function UserList({ users }: { users: User[] }) {
     () => users.toSorted((a, b) => a.name.localeCompare(b.name)),
     [users]
   )
-  return &lt;div&gt;{sorted.map(renderUser)}&lt;/div&gt;
+  return <div>{sorted.map(renderUser)}</div>
 }
 ```
 
@@ -3686,7 +3686,7 @@ function ChatRoom({ roomId, onConnected }: {
 }
 ```
 
-Reference: [https://react.dev/reference/react/useEffectEvent#effect-event-in-deps](https://www.google.com/search?q=https%3A%2F%2Freact.dev%2Freference%2Freact%2FuseEffectEvent%23effect-event-in-deps)
+Reference: [https://react.dev/reference/react/useEffectEvent#effect-event-in-deps](https://react.dev/reference/react/useEffectEvent#effect-event-in-deps)
 
 ### 8.2 Initialize App Once, Not Per Mount
 
@@ -3724,7 +3724,7 @@ function Comp() {
 }
 ```
 
-Reference: [https://react.dev/learn/you-might-not-need-an-effect#initializing-the-application](https://www.google.com/search?q=https%3A%2F%2Freact.dev%2Flearn%2Fyou-might-not-need-an-effect%23initializing-the-application)
+Reference: [https://react.dev/learn/you-might-not-need-an-effect#initializing-the-application](https://react.dev/learn/you-might-not-need-an-effect#initializing-the-application)
 
 ### 8.3 Store Event Handlers in Refs
 
@@ -3802,9 +3802,9 @@ function SearchInput({ onSearch }: { onSearch: (q: string) => void }) {
 ## References
 
 1. [https://react.dev](https://react.dev)
-2. [https://nextjs.org](https://www.google.com/search?q=https%3A%2F%2Fnextjs.org)
+2. [https://nextjs.org](https://nextjs.org)
 3. [https://swr.vercel.app](https://swr.vercel.app)
 4. [https://github.com/shuding/better-all](https://github.com/shuding/better-all)
 5. [https://github.com/isaacs/node-lru-cache](https://github.com/isaacs/node-lru-cache)
 6. [https://vercel.com/blog/how-we-optimized-package-imports-in-next-js](https://vercel.com/blog/how-we-optimized-package-imports-in-next-js)
-7. [https://vercel.com/blog/how-we-made-the-vercel-dashboard-twice-as-fast](https://www.google.com/search?q=https%3A%2F%2Fvercel.com%2Fblog%2Fhow-we-made-the-vercel-dashboard-twice-as-fast)
+7. [https://vercel.com/blog/how-we-made-the-vercel-dashboard-twice-as-fast](https://vercel.com/blog/how-we-made-the-vercel-dashboard-twice-as-fast)

@@ -4,7 +4,7 @@ description: Review UI code for Web Interface Guidelines compliance. Use when as
 metadata:
   author: vercel
   version: "1.1.0"
-  argument-hint: &lt;file-or-pattern&gt;
+  argument-hint: <file-or-pattern>
 ---
 
 # Web Interface Guidelines
@@ -13,14 +13,14 @@ Review files for compliance with Web Interface Guidelines.
 
 ## How It Works
 
-1. Read the bundled guidelines at [references/command.md](https://www.google.com/search?q=references%2Fcommand.md)
+1. Read the bundled guidelines at [references/command.md](references/command.md)
 2. Read the specified files (or prompt user for files/pattern)
 3. Check against all rules in the guidelines
 4. Output findings in the terse `file:line` format
 
 ## Guidelines Source
 
-The rules are bundled with this skill in the [references/command.md](https://www.google.com/search?q=references%2Fcommand.md) file. Read that file before each review. Do not fetch rules from the network.
+The rules are bundled with this skill in the [references/command.md](references/command.md) file. Read that file before each review. Do not fetch rules from the network.
 
 The snapshot is pinned to a specific upstream commit:
 
@@ -43,7 +43,7 @@ To update the snapshot to a newer upstream version:
 ## Usage
 
 When a user provides a file or pattern argument:
-1. Read [references/command.md](https://www.google.com/search?q=references%2Fcommand.md)
+1. Read [references/command.md](references/command.md)
 2. Read the specified files
 3. Apply all rules from the guidelines
 4. Output findings using the format specified in the guidelines

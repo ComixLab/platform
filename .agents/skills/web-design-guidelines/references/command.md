@@ -1,6 +1,6 @@
 ---
 description: Review UI code for Vercel Web Interface Guidelines compliance
-argument-hint: &lt;file-or-pattern&gt;
+argument-hint: <file-or-pattern>
 ---
 
 # Web Interface Guidelines
