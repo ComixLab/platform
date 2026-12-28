@@ -23,6 +23,10 @@ class MediaAnalysisError(RuntimeError):
     """Retryable visual analysis failure raised by media analysis adapters."""
 
 
+class PanelStylizationError(RuntimeError):
+    """Retryable panel stylization failure raised by panel stylizer adapters."""
+
+
 class JobNotFoundError(RuntimeError):
     """Queued message references a job that does not exist (poison message)."""
 

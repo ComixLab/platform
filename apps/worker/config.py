@@ -33,6 +33,7 @@ class WorkerSettings(BaseSettings):
     media_source_bucket: str = "cxl-source-videos-dev"
     media_working_bucket: str = "cxl-working-media-dev"
     media_story_bucket: str = "cxl-story-documents-dev"
+    media_panel_bucket: str = "cxl-panel-assets-dev"
     media_min_duration_ms: int = 1_000
     media_max_duration_ms: int = 1_800_000  # 30 minutes max guardrail
     media_max_dimension: int = 4096
@@ -67,6 +68,10 @@ class WorkerSettings(BaseSettings):
     page_planner_max_bubble_chars: int = Field(
         default=DEFAULT_MAX_BUBBLE_CHARS, ge=MIN_BUBBLE_CHARS, le=MAX_BUBBLE_CHARS_LIMIT
     )
+    stylizer_backend: Literal["stub", "opencv"] = "opencv"
+    stylizer_style: Literal["comic_ink", "halftone_pop", "clean"] = "comic_ink"
+    stylizer_max_dimension: int = Field(default=1600, ge=256, le=4096)
+    stylizer_timeout_s: int = Field(default=600, ge=10)
     worker_max_messages_per_run: int = 10
     worker_max_dequeue_count: int = 3
     worker_visibility_timeout_seconds: int = 2100
@@ -83,6 +88,7 @@ class WorkerSettings(BaseSettings):
                 self.media_probe_timeout_s + (2 * self.media_normalize_timeout_s),
                 self.media_analyze_timeout_s,
                 self.asr_timeout_s,
+                self.stylizer_timeout_s,
             )
             + 60
         )
@@ -91,6 +97,6 @@ class WorkerSettings(BaseSettings):
                 "worker_visibility_timeout_seconds "
                 f"({self.worker_visibility_timeout_seconds}) must be >= "
                 f"{min_required} (max(media_probe_timeout_s + 2 * media_normalize_timeout_s, "
-                "media_analyze_timeout_s, asr_timeout_s) + 60)"
+                "media_analyze_timeout_s, asr_timeout_s, stylizer_timeout_s) + 60)"
             )
         return self

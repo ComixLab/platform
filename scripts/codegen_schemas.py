@@ -11,6 +11,7 @@ GENERATED_DIR = SCHEMAS_DIR / "generated" / "python"
 REQUIRED_SCHEMA_TITLES = {
     "story_document.v1.schema.json": "StoryDocumentV1",
     "speakers.v1.json": "SpeakersDocumentV1",
+    "stylized_panels.v1.json": "StylizedPanelsDocument",
 }
 
 

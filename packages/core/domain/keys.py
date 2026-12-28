@@ -88,6 +88,16 @@ def is_tenant_working_key(
     return name is not None and _is_safe_leaf(name)
 
 
+def is_tenant_working_frame_key(
+    workspace_id: str,
+    project_id: str,
+    job_id: str,
+    object_key: str,
+) -> bool:
+    """Return True only if ``object_key`` lives under <ws>/<prj>/working/<job>/frames/<file>."""
+    name = _leaf_under(f"{working_prefix(workspace_id, project_id, job_id)}/frames/", object_key)
+    return name is not None and _is_safe_leaf(name)
+
 def is_tenant_job_artifact_key(
     workspace_id: str,
     project_id: str,

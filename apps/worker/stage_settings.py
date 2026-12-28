@@ -1,0 +1,27 @@
+"""Shared bucket and guardrail settings passed into worker stage handlers."""
+
+from __future__ import annotations
+
+import dataclasses
+
+from packages.core.domain import StylePreset
+
+
+@dataclasses.dataclass(frozen=True)
+class StageSettings:
+    """Buckets and media guardrails shared by stage handlers."""
+
+    source_bucket: str = "cxl-source-videos-dev"
+    working_bucket: str = "cxl-working-media-dev"
+    story_bucket: str = "cxl-story-documents-dev"
+    panel_bucket: str = "cxl-panel-assets-dev"
+    asr_language: str | None = None
+    media_analyze_max_frames: int = 120
+    min_duration_ms: int = 1_000
+    max_duration_ms: int = 1_800_000
+    max_dimension: int = 4096
+    target_fps: int = 30
+    page_planner_target_pages: int | None = None
+    stylizer_style: StylePreset = "comic_ink"
+    stylizer_max_dimension: int = 1600
+    stylizer_timeout_s: float = 600.0

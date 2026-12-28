@@ -22,7 +22,7 @@ E2E_API=https://api-dev.comixlab.dpdns.org E2E_PROJECT=prj_... \
 E2E_TOKEN_CMD='<program + args printing a fresh Clerk JWT>' uv run scripts/e2e_smoke.py
 ```
 
-Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call (without a shell: a program and arguments, no pipes). The script PUTs to the presigned part URLs from `uploads/init`, so no storage credentials are needed. Last verified: 2026-12-27, Stages 1–5 (see below). The script ends non-zero unless Stages 5, 6, and 7 succeed and `GET /story` + `GET /page-plan` return 200.
+Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call (without a shell: a program and arguments, no pipes). The script PUTs to the presigned part URLs from `uploads/init`, so no storage credentials are needed. Last verified: 2026-12-27, Stages 1–5 (see below). The script ends non-zero unless Stages 5–8 succeed and `GET /story`, `GET /page-plan`, and `GET /stylized-panels` return 200.
 
 ### By hand through Swagger (no script)
 
@@ -31,7 +31,7 @@ Clerk tokens live about 60 s, so `E2E_TOKEN_CMD` is run before every API call (w
 3. Sign in to Cloudflare Access, open `https://api-dev.comixlab.dpdns.org/docs`, click Authorize, paste the token.
 4. `POST /v1/projects`, then `POST .../uploads/init`. Copy `parts[0].upload_url` and upload the clip: `curl -i -X PUT --data-binary @tests/fixtures/smoke_en.mp4 "<upload_url>"` (R2 CORS only allows the web origin, so the browser cannot PUT). Keep the `ETag` header.
 5. `POST .../uploads/{upload_id}/complete` with the `object_key` and `{"part_number":1,"etag":"<ETag>"}`. A repeat returns the original job (idempotent).
-6. Poll `GET /v1/jobs/{job_id}` until `waiting_for_user`, read `GET /v1/jobs/{job_id}/speakers`, then `POST /v1/jobs/{job_id}/confirm-speakers` (optionally with `signals`). That moves the job to `running`, Stage 6 builds `StoryDocumentV1` (`GET /v1/jobs/{job_id}/story`), Stage 7 plans comic pages (`GET /v1/jobs/{job_id}/page-plan`), and the job ends `succeeded`.
+6. Poll `GET /v1/jobs/{job_id}` until `waiting_for_user`, read `GET /v1/jobs/{job_id}/speakers`, then `POST /v1/jobs/{job_id}/confirm-speakers` (optionally with `signals`). That moves the job to `running`, Stage 6 builds `StoryDocumentV1` (`GET /v1/jobs/{job_id}/story`), Stage 7 plans comic pages (`GET /v1/jobs/{job_id}/page-plan`), Stage 8 stylizes panels (`GET /v1/jobs/{job_id}/stylized-panels`), and the job ends `succeeded`.
 
 Verified 2026-12-27: all five stages succeeded in dev, started unattended by KEDA (validate, normalize, transcribe, analyze, identify-speakers), and confirm ended the job `succeeded`.
 
@@ -51,6 +51,7 @@ Update this table in the same PR that changes a row. "Dev" means the deployed st
 | Confirm speakers | Yes, dev, job ended `succeeded` | Same job | Repeating the confirm call (expect 409); wrong speaker or character mappings; corrupt artifact (expect 500 "Speakers artifact is corrupt") |
 | Stage 6 (build-story + `GET /story`) | Unit tests (`tests/unit/test_build_story_stage.py`) | CI | Dev E2E after `api`/`worker-ai` redeploy; real Hinglish/multi-speaker clip |
 | Stage 7 (plan-pages + `GET /page-plan`) | Unit tests (`tests/unit/test_plan_pages_stage.py`) | CI | Dev E2E after infra queue `comixlab-ai-plan-pages` is applied and `api`/`worker-ai` redeployed; real multi-scene clip |
+| Stage 8 (stylize + `GET /stylized-panels`) | Unit tests (`tests/unit/test_stylize_adapter.py`, `tests/unit/test_stylize_stage.py`) | CI | Dev E2E after infra queue `comixlab-media-stylize` is applied and `api`/`worker-media` (Stage 8 consumer) and `worker-ai` (Stage 7 producer) are redeployed; visual check of `comic_ink`/`halftone_pop`/`clean` presets |
 | Upload init and complete | Yes, dev | Same job | Repeat `complete` (idempotent after PR #40; redeploy, then retest); multi-part uploads above 10 MB; abort upload |
 | KEDA unattended start (media and AI queues) | Yes, dev | All E2E runs | Cold start after a long idle; two jobs at once |
 | Retry, backoff, max-dequeue | Fakes only (`tests/unit`) | CI | Real Azure queues: force a stage failure, confirm backoff and `MaxDequeueExceeded` fail the job |

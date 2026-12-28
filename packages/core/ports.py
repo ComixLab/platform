@@ -15,6 +15,7 @@ from packages.core.domain import (
     MediaNormalizeOutput,
     MediaProbe,
     MultipartUploadInit,
+    NormalizedRect,
     PagePlanResult,
     Project,
     QueuedStageMessage,
@@ -27,6 +28,8 @@ from packages.core.domain import (
     StoryBuildResult,
     StoryDocument,
     StorySignals,
+    StylePreset,
+    StylizedPanelAsset,
     TranscriptDocument,
     TranscriptResult,
 )
@@ -233,3 +236,22 @@ class PagePlannerPort(Protocol):
         analysis: MediaAnalysisDocument,
         target_pages: int | None = None,
     ) -> PagePlanResult: ...
+
+
+class PanelStylizerPort(Protocol):
+    """Panel stylizer port applying smart crops and comic filters to candidate frames."""
+
+    @property
+    def stylizer_id(self) -> str: ...
+
+    def stylize_panel(
+        self,
+        *,
+        panel_id: str,
+        src_path: Path | None,
+        dest_path: Path,
+        crop_box: NormalizedRect,
+        style_preset: StylePreset = "comic_ink",
+        max_dimension: int = 1600,
+        timeout_seconds: float | None = None,
+    ) -> StylizedPanelAsset: ...

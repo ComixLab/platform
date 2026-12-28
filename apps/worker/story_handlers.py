@@ -1,0 +1,118 @@
+"""Story-to-panel stage handlers (Stages 6-8), mixed into ``StageHandlers``."""
+
+from __future__ import annotations
+
+from apps.worker.checkpoint import record_output
+from apps.worker.events import log_event
+from apps.worker.handoff import StageHandoff
+from apps.worker.stage_settings import StageSettings
+from apps.worker.stages.build_story import run_build_story_stage
+from apps.worker.stages.common import payload_str
+from apps.worker.stages.plan_pages import run_plan_pages_stage
+from apps.worker.stages.stylize import run_stylize_stage
+from packages.core.domain import Job, JobState, StageMessage, StageRun
+from packages.core.errors import PermanentStageError
+from packages.core.ports import (
+    JobRepositoryPort,
+    PagePlannerPort,
+    PanelStylizerPort,
+    StoragePort,
+    StoryBuilderPort,
+)
+
+
+class StoryStageHandlers:
+    """Handlers for build-story, plan-pages and stylize; state is provided by StageHandlers."""
+
+    _jobs: JobRepositoryPort
+    _handoff: StageHandoff
+    _storage: StoragePort
+    _cfg: StageSettings
+    _story_builder: StoryBuilderPort | None
+    _page_planner: PagePlannerPort | None
+    _stylizer: PanelStylizerPort | None
+
+    def _succeed(
+        self, job: Job, stage_run: StageRun, *, job_state: JobState | None = JobState.RUNNING
+    ) -> None:
+        raise NotImplementedError
+
+    def _build_story(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._story_builder is None:
+            raise RuntimeError("StoryBuilderPort is not configured")
+        analysis_key = payload_str(message, "analysis_key")
+        if not analysis_key:
+            raise PermanentStageError("Missing analysis_key in build-story payload")
+        result = run_build_story_stage(
+            message,
+            storage=self._storage,
+            story_builder=self._story_builder,
+            story_bucket=self._cfg.story_bucket,
+        )
+        story_key = record_output(
+            self._jobs, job, stage_run, output_key=result.story_key, cache_key=result.cache_key
+        )
+        self._handoff.plan_pages(job, story_key, analysis_key)
+        self._succeed(job, stage_run)
+        log_event(
+            message,
+            "stage_succeeded",
+            builder_id=result.builder_id,
+            scene_count=result.scene_count,
+            beat_count=result.beat_count,
+            character_count=result.character_count,
+            story_key=result.story_key,
+        )
+
+    def _plan_pages(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._page_planner is None:
+            raise RuntimeError("PagePlannerPort is not configured")
+        result = run_plan_pages_stage(
+            message,
+            storage=self._storage,
+            page_planner=self._page_planner,
+            story_bucket=self._cfg.story_bucket,
+            default_target_pages=self._cfg.page_planner_target_pages,
+        )
+        page_plan_key = record_output(
+            self._jobs, job, stage_run, output_key=result.page_plan_key, cache_key=result.cache_key
+        )
+        self._handoff.stylize(job, page_plan_key)
+        self._succeed(job, stage_run)
+        log_event(
+            message,
+            "stage_succeeded",
+            planner_id=result.planner_id,
+            page_count=result.page_count,
+            panel_count=result.panel_count,
+            bubble_count=result.bubble_count,
+            page_plan_key=result.page_plan_key,
+        )
+
+    def _stylize(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._stylizer is None:
+            raise RuntimeError("PanelStylizerPort is not configured")
+        result = run_stylize_stage(
+            message,
+            storage=self._storage,
+            stylizer=self._stylizer,
+            working_bucket=self._cfg.working_bucket,
+            story_bucket=self._cfg.story_bucket,
+            panel_bucket=self._cfg.panel_bucket,
+            default_style=self._cfg.stylizer_style,
+            max_dimension=self._cfg.stylizer_max_dimension,
+            timeout_seconds=self._cfg.stylizer_timeout_s,
+        )
+        stage_run.cache_key = result.cache_key
+        stage_run.output_key = result.stylized_key
+        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
+        log_event(
+            message,
+            "stage_succeeded",
+            stylizer_id=result.stylizer_id,
+            style_preset=result.style_preset,
+            panel_count=result.panel_count,
+            placeholder_count=result.placeholder_count,
+            total_bytes=result.total_bytes,
+            stylized_key=result.stylized_key,
+        )

@@ -12,6 +12,7 @@ _FOLLOW_ON: dict[StageName, StageName] = {
     StageName.TRANSCRIBE: StageName.ANALYZE,
     StageName.ANALYZE: StageName.IDENTIFY_SPEAKERS,
     StageName.BUILD_STORY: StageName.PLAN_PAGES,
+    StageName.PLAN_PAGES: StageName.STYLIZE,
 }
 
 
@@ -22,10 +23,11 @@ class StageHandoff:
         self._workflow = workflow
         # Stages whose output key is a per-attempt artifact: stage -> (carried payload field,
         # publisher). A replay must re-publish the checkpointed key, never build a new artifact.
-        self._resumers: dict[StageName, tuple[str, Callable[[Job, str, str], None]]] = {
+        self._resumers: dict[StageName, tuple[str | None, Callable[[Job, str, str], None]]] = {
             StageName.TRANSCRIBE: ("working_copy_key", self.analyze),
             StageName.ANALYZE: ("transcript_key", self.identify_speakers),
             StageName.BUILD_STORY: ("analysis_key", self._plan_pages_from_story),
+            StageName.PLAN_PAGES: (None, self._stylize_from_plan),
         }
 
     def _enqueue(self, job: Job, stage: StageName, slug: str, payload: dict[str, str]) -> None:
@@ -83,6 +85,9 @@ class StageHandoff:
     def _plan_pages_from_story(self, job: Job, analysis_key: str, story_key: str) -> None:
         self.plan_pages(job, story_key, analysis_key)
 
+    def _stylize_from_plan(self, job: Job, _unused: str, page_plan_key: str) -> None:
+        self.stylize(job, page_plan_key)
+
     def resume(self, job: Job, stage_run: StageRun, message: StageMessage) -> bool:
         """Re-publish the follow-on message from a durable checkpoint (``output_key``).
 
@@ -94,8 +99,19 @@ class StageHandoff:
         if resumer is None or not stage_run.output_key:
             return False
         field, publish = resumer
+        if field is None:
+            publish(job, "", stage_run.output_key)
+            return True
         carried = payload_str(message, field)
         if not carried:
             return False
         publish(job, carried, stage_run.output_key)
         return True
+
+    def stylize(self, job: Job, page_plan_key: str) -> None:
+        self._enqueue(
+            job,
+            StageName.STYLIZE,
+            "stylize",
+            {"page_plan_key": page_plan_key},
+        )

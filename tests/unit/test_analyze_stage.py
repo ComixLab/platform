@@ -337,7 +337,7 @@ def test_analyze_stage_skips_idempotently_and_heals_job_state() -> None:
 @pytest.mark.parametrize(
     ("pool", "expected"),
     [
-        ("media", (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)),
+        ("media", (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE, StageName.STYLIZE)),
         (
             "ai",
             (
@@ -357,6 +357,7 @@ def test_analyze_stage_skips_idempotently_and_heals_job_state() -> None:
                 StageName.IDENTIFY_SPEAKERS,
                 StageName.BUILD_STORY,
                 StageName.PLAN_PAGES,
+                StageName.STYLIZE,
             ),
         ),
     ],
