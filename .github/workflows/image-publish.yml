@@ -21,7 +21,9 @@ jobs:
   build-and-push:
     name: Build linux/amd64 images
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A cold per-image build cache (first run after changing the cache scope, or a cache
+    # eviction) rebuilds the heavy ML/Chromium layers, which exceeds 20 minutes.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
