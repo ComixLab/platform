@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -197,6 +198,8 @@ def _build_publication_exporter(cfg: WorkerSettings) -> PublicationExporterPort:
     return build_publication_exporter(
         cfg.exporter_backend,
         timeout_seconds=float(cfg.exporter_timeout_s),
+        font_dirs=tuple(Path(d) for d in cfg.exporter_font_dirs.split(os.pathsep) if d),
+        chromium_executable_path=cfg.exporter_chromium_path or None,
     )
 
 

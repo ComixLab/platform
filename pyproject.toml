@@ -40,6 +40,10 @@ dev = [
   "pytest>=8.3.0",
   "ruff>=0.8.0",
 ]
+# Installed only in apps/worker/Dockerfile.render (`uv sync --group render`); Chromium is fetched at image build time.
+render = [
+  "playwright==1.66.1",
+]
 
 [tool.ruff]
 target-version = "py312"

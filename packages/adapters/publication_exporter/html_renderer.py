@@ -187,8 +187,13 @@ def render_publication_html(
     panel_images: dict[str, Path],
     *,
     target: ExportTarget = "screen",
+    font_css: str = "",
 ) -> str:
-    """Render a PublicationDocument v1.0 into a self-contained HTML5/CSS/SVG document."""
+    """Render a PublicationDocument v1.0 into a self-contained HTML5/CSS/SVG document.
+
+    ``font_css`` carries base64 ``@font-face`` rules so the output renders identically
+    without the fonts installed on the viewing machine.
+    """
     title = html.escape(f"ComixLab {publication.publication_id}")
     direction = "rtl" if publication.reading_direction == "rtl" else "ltr"
     css = _build_stylesheet(publication, target)
@@ -199,5 +204,5 @@ def render_publication_html(
     return (
         f'<!DOCTYPE html><html lang="en" dir="{direction}"><head>'
         f'<meta charset="utf-8" /><title>{title}</title>'
-        f"<style>{css}</style></head><body>{pages_html}</body></html>"
+        f"<style>{font_css}\n{css}</style></head><body>{pages_html}</body></html>"
     )

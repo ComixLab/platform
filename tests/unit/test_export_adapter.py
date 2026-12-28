@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import zipfile
 from pathlib import Path
@@ -19,6 +20,7 @@ from packages.adapters.publication_exporter import (
 from packages.core.domain import ExportRequest
 from packages.core.errors import PublicationExportError
 from tests.unit.export_fixtures import build_sample_publication, write_sample_panel_jpegs
+from tests.unit.font_fixtures import write_fake_fonts
 
 
 def test_html_renderer_embeds_panels_svg_bubbles_and_devanagari(tmp_path: Path) -> None:
@@ -88,7 +90,9 @@ def test_stub_exporter_rejects_empty_formats(tmp_path: Path) -> None:
 
 def test_playwright_exporter_raises_clear_error_when_playwright_missing(tmp_path: Path) -> None:
     pub = build_sample_publication()
-    exporter = PlaywrightPublicationExporter(timeout_seconds=15.0)
+    exporter = PlaywrightPublicationExporter(
+        timeout_seconds=15.0, font_dirs=(write_fake_fonts(tmp_path / "fonts"),)
+    )
     with (
         patch("importlib.import_module", side_effect=ImportError("no playwright")),
         pytest.raises(PublicationExportError, match="Playwright is not installed"),
@@ -105,7 +109,9 @@ def test_playwright_exporter_raises_clear_error_when_playwright_missing(tmp_path
 
 def test_playwright_exporter_invokes_chromium_pdf_and_screenshots(tmp_path: Path) -> None:
     pub = build_sample_publication()
-    exporter = build_publication_exporter("playwright", timeout_seconds=30.0)
+    exporter = build_publication_exporter(
+        "playwright", timeout_seconds=30.0, font_dirs=(write_fake_fonts(tmp_path / "fonts"),)
+    )
     fake_page = MagicMock()
     fake_locator = MagicMock()
     fake_locator.nth.return_value.screenshot.return_value = b"\x89PNG\r\n\x1a\nfake"
@@ -145,14 +151,33 @@ def test_print_stylesheet_zooms_pages_to_css_pixel_scale() -> None:
     assert f"@media print {{ .comic-page {{ {expected}; }} }}" in html_doc
 
 
+_MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+
+def _local_chromium() -> str | None:
+    """Chromium for the real-render test: env override, else macOS Chrome, else none."""
+    configured = os.environ.get("COMIXLAB_EXPORTER_CHROMIUM_PATH", "")
+    if configured:
+        return configured
+    return _MAC_CHROME if Path(_MAC_CHROME).is_file() else None
+
+
 @pytest.mark.skipif(
-    importlib.util.find_spec("playwright") is None, reason="playwright not installed"
+    importlib.util.find_spec("playwright") is None or _local_chromium() is None,
+    reason="needs the playwright package and a local Chromium/Chrome",
 )
 def test_real_chromium_pdf_has_one_sheet_per_publication_page(tmp_path: Path) -> None:
     pub = build_sample_publication()
-    exporter = build_publication_exporter("playwright", timeout_seconds=60.0)
+    exporter = build_publication_exporter(
+        "playwright",
+        timeout_seconds=60.0,
+        font_dirs=(write_fake_fonts(tmp_path / "fonts"),),
+        chromium_executable_path=_local_chromium(),
+    )
     result = exporter.export(
-        ExportRequest(publication=pub, panel_images={}, output_dir=tmp_path, formats=("pdf",))
+        ExportRequest(
+            publication=pub, panel_images={}, output_dir=tmp_path / "out", formats=("pdf",)
+        )
     )
     pdf_bytes = result.files[0].local_path.read_bytes()
     sheets = len(re.findall(rb"/Type\s*/Page[^s]", pdf_bytes))

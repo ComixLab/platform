@@ -6,6 +6,11 @@ import importlib
 from pathlib import Path
 from typing import Any, Literal
 
+from packages.adapters.publication_exporter.font_embed import (
+    font_face_css,
+    required_font_families,
+    resolve_font_faces,
+)
 from packages.adapters.publication_exporter.html_renderer import render_publication_html
 from packages.adapters.publication_exporter.stub_bytes import (
     build_export_zip,
@@ -83,9 +88,13 @@ class PlaywrightPublicationExporter:
         *,
         timeout_seconds: float = 300.0,
         exporter_id: str = "playwright/chromium-v1",
+        font_dirs: tuple[Path, ...] = (),
+        chromium_executable_path: str | None = None,
     ) -> None:
         self._timeout_ms = int(timeout_seconds * 1000)
         self._exporter_id = exporter_id
+        self._font_dirs = font_dirs
+        self._chromium_path = chromium_executable_path or None
 
     @property
     def exporter_id(self) -> str:
@@ -137,8 +146,12 @@ class PlaywrightPublicationExporter:
 
     def export(self, request: ExportRequest) -> ExportRenderResult:
         formats = _validate_request(request)
+        faces = resolve_font_faces(required_font_families(request.publication), self._font_dirs)
         html_content = render_publication_html(
-            request.publication, request.panel_images, target=request.target
+            request.publication,
+            request.panel_images,
+            target=request.target,
+            font_css=font_face_css(faces),
         )
         html_path: Path = request.output_dir / "comic.html"
         html_path.write_text(html_content, encoding="utf-8")
@@ -146,12 +159,17 @@ class PlaywrightPublicationExporter:
         spec = request.publication.page_spec
         try:
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(headless=True, args=list(_CHROMIUM_ARGS))
+                browser = pw.chromium.launch(
+                    headless=True,
+                    args=list(_CHROMIUM_ARGS),
+                    executable_path=self._chromium_path,
+                )
                 try:
                     page = browser.new_page(
                         viewport={"width": spec.width_px, "height": spec.height_px}
                     )
                     page.goto(html_path.as_uri(), wait_until="load", timeout=self._timeout_ms)
+                    page.evaluate("document.fonts.ready.then(() => true)")
                     files = self._render_with_page(page, request, formats, html_content)
                 finally:
                     browser.close()
@@ -166,10 +184,16 @@ def build_publication_exporter(
     backend: Literal["stub", "playwright"],
     *,
     timeout_seconds: float = 300.0,
+    font_dirs: tuple[Path, ...] = (),
+    chromium_executable_path: str | None = None,
 ) -> PublicationExporterPort:
     """Build the configured Stage 10 publication exporter adapter."""
     if backend == "stub":
         return StubPublicationExporter()
     if backend == "playwright":
-        return PlaywrightPublicationExporter(timeout_seconds=timeout_seconds)
+        return PlaywrightPublicationExporter(
+            timeout_seconds=timeout_seconds,
+            font_dirs=font_dirs,
+            chromium_executable_path=chromium_executable_path,
+        )
     raise ValueError(f"Unsupported publication exporter backend: {backend}")
