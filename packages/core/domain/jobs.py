@@ -58,6 +58,8 @@ class StageRun:
     cache_key: str | None = None
     output_key: str | None = None
     error_code: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
 
 
 @dataclass
