@@ -176,8 +176,14 @@ def seed_stage9_inputs(storage: InMemoryStorageAdapter) -> tuple[str, str]:
     return plan_key, stylized_key
 
 
+def _assert_rect_schema(rect: dict[str, Any], rect_schema: dict[str, Any]) -> None:
+    assert set(rect.keys()) == set(rect_schema["required"])
+    assert 0.0 <= rect["x"] <= 1.0 and 0.0 <= rect["y"] <= 1.0
+    assert 0.0 < rect["w"] <= 1.0 and 0.0 < rect["h"] <= 1.0
+
+
 def assert_matches_publication_schema(payload: dict[str, Any]) -> None:
-    """Validate payload keys against publication.v1.json and PublicationResponse."""
+    """Validate payload directly against publication.v1.json bounds and PublicationResponse DTO."""
     defs = PUBLICATION_SCHEMA["$defs"]
     assert set(payload.keys()) == set(PUBLICATION_SCHEMA["required"])
     assert set(payload["page_spec"].keys()) == set(defs["PageSpec"]["required"])
@@ -186,6 +192,10 @@ def assert_matches_publication_schema(payload: dict[str, Any]) -> None:
         assert set(page.keys()) == set(defs["PublicationPage"]["required"])
         for panel in page["panels"]:
             assert set(panel.keys()) == set(defs["PublicationPanel"]["required"])
+            _assert_rect_schema(panel["box"], defs["NormalizedRect"])
+            assert all(isinstance(b, str) and len(b) >= 1 for b in panel["beat_ids"])
             for bubble in panel["bubbles"]:
                 assert set(bubble.keys()) == set(defs["PublicationBubble"]["required"])
+                _assert_rect_schema(bubble["box"], defs["NormalizedRect"])
+                assert isinstance(bubble["language"], str) and len(bubble["language"]) >= 1
     PublicationResponse.model_validate(payload)
