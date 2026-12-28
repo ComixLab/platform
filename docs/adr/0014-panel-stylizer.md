@@ -1,4 +1,4 @@
-# ADR-0013: Stage 8 Panel Stylizer (`comixlab.media.stylize`)
+# ADR-0014: Stage 8 Panel Stylizer (`comixlab.media.stylize`)
 
 - **Status:** Accepted
 - **Date:** 2026-12-27

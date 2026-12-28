@@ -17,7 +17,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | 5 `comixlab.ai.identify-speakers` | Done | ADR-0009; `SpeakerDiarizationPort` (`pause_heuristic` default, `single_speaker` baseline), `waiting_for_user`, `GET /v1/jobs/{id}/speakers`, `POST /v1/jobs/{id}/confirm-speakers`; E2E in dev through confirm (2026-12-27) |
 | 6 `comixlab.ai.build-story` | Built | ADR-0011; `StoryBuilderPort` (`heuristic` default, `single_scene`/`stub`), `StoryDocumentV1` (`stories/<job_id>/story.<token>.v1.json`), `GET /v1/jobs/{id}/story`, hands off to Stage 7; dev E2E pending image deploy |
 | 7 `comixlab.ai.plan-pages` | Built | ADR-0012; `PagePlannerPort` (`heuristic` default, `single_page`/`stub`), `PagePlanDocumentV1` (`page-plans/<job_id>/page_plan.<token>.v1.json`), `GET /v1/jobs/{id}/page-plan`, hands off to Stage 8; dev E2E pending deploy |
-| 8 `comixlab.media.stylize` | Built | ADR-0013; `PanelStylizerPort` (`opencv` default with `comic_ink`/`halftone_pop`/`clean` presets, `stub`), `StylizedPanelsDocument` v1.0 (`stylized/<job_id>/stylized.<token>.v1.json` + panel JPEGs in `cxl-panel-assets-<env>`), `GET /v1/jobs/{id}/stylized-panels`; companion infra queue `comixlab-media-stylize` required for dev E2E |
+| 8 `comixlab.media.stylize` | Built | ADR-0014; `PanelStylizerPort` (`opencv` default with `comic_ink`/`halftone_pop`/`clean` presets, `stub`), `StylizedPanelsDocument` v1.0 (`stylized/<job_id>/stylized.<token>.v1.json` + panel JPEGs in `cxl-panel-assets-<env>`), `GET /v1/jobs/{id}/stylized-panels`; companion infra queue `comixlab-media-stylize` required for dev E2E |
 | 9–10 `compose` / `export` | Open | No page compositor, editor, or web app yet |
 
 ## Platform capabilities
