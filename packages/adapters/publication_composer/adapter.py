@@ -43,6 +43,8 @@ _INCHES_BY_PRESET: dict[PageFormatPreset, tuple[float, float]] = {
 
 _DEVANAGARI_START = 0x0900
 _DEVANAGARI_END = 0x097F
+_MIN_DPI = 72
+_MAX_DPI = 600
 
 
 def detect_script(text: str) -> TextScript:
@@ -86,7 +88,7 @@ def build_page_spec(format_preset: PageFormatPreset, dpi: int) -> PageSpec:
     """Compute pixel page dimensions, margins, gutters, and bleed for a preset and DPI."""
     if format_preset not in VALID_PAGE_FORMATS:
         raise PublicationCompositionError(f"Unsupported page format preset: {format_preset!r}")
-    if dpi < 72 or dpi > 600:
+    if dpi < _MIN_DPI or dpi > _MAX_DPI:
         raise PublicationCompositionError(f"DPI must be between 72 and 600, got {dpi}")
     w_in, h_in = _INCHES_BY_PRESET[format_preset]
     width_px = max(1, round(w_in * dpi))
