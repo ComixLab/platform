@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from packages.core.domain import DEFAULT_DOWNLOAD_URL_TTL_S
+
 
 class Settings(BaseSettings):
     """Runtime settings loaded exclusively from COMIXLAB_* environment variables."""
@@ -16,6 +18,8 @@ class Settings(BaseSettings):
     env: str = "local"
     media_source_bucket: str = "cxl-source-videos-dev"
     media_story_bucket: str = "cxl-story-documents-dev"
+    media_exports_bucket: str = "cxl-exports-dev"
+    export_download_url_ttl_s: int = DEFAULT_DOWNLOAD_URL_TTL_S
     media_max_upload_mb: int = 2048
     # Swagger UI / ReDoc / openapi.json. None = on everywhere except env == "prod".
     api_docs_enabled: bool | None = None

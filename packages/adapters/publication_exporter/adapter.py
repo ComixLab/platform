@@ -19,7 +19,7 @@ from packages.core.domain import (
     ExportRequest,
     RenderedExportFile,
 )
-from packages.core.errors import PublicationExportError
+from packages.core.errors import PublicationExportConfigError, PublicationExportError
 from packages.core.ports import PublicationExporterPort
 
 _CHROMIUM_ARGS = ("--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu")
@@ -27,9 +27,9 @@ _CHROMIUM_ARGS = ("--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu")
 
 def _validate_request(request: ExportRequest) -> tuple[ExportFormat, ...]:
     if not request.publication.pages:
-        raise PublicationExportError("Publication has no pages to export")
+        raise PublicationExportConfigError("Publication has no pages to export")
     if not request.formats:
-        raise PublicationExportError("At least one export format is required")
+        raise PublicationExportConfigError("At least one export format is required")
     request.output_dir.mkdir(parents=True, exist_ok=True)
     return tuple(dict.fromkeys(request.formats))
 
@@ -96,7 +96,7 @@ class PlaywrightPublicationExporter:
             module = importlib.import_module("playwright.sync_api")
             return module.sync_playwright
         except (ImportError, AttributeError) as exc:
-            raise PublicationExportError(
+            raise PublicationExportConfigError(
                 "Playwright is not installed; install playwright+chromium or use stub backend"
             ) from exc
 

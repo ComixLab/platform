@@ -32,7 +32,19 @@ class PublicationCompositionError(RuntimeError):
 
 
 class PublicationExportError(RuntimeError):
-    """Publication export failure raised by publication exporter adapters."""
+    """Publication export failure raised by publication exporter adapters.
+
+    ``retryable`` False marks deterministic failures (bad request, missing dependency) that a
+    queue redelivery cannot fix; the export stage maps those to a permanent stage failure.
+    """
+
+    retryable: bool = True
+
+
+class PublicationExportConfigError(PublicationExportError):
+    """Deterministic export failure: invalid request or exporter backend not usable."""
+
+    retryable = False
 
 
 class JobNotFoundError(RuntimeError):

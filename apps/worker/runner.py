@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import time
 
-from apps.worker.events import log_event
+from apps.worker.events import log_event, trace_carrier
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
+from apps.worker.stages.export_request import is_on_demand_export
 from packages.adapters.observability import (
     capture_stage_exception,
     record_job_outcome,
@@ -34,13 +35,6 @@ from packages.core.ports import (
 # Last implemented pipeline stage; Stage 5 pauses in WAITING_FOR_USER until confirmed.
 # Move this only when a stage is added after EXPORT (see docs/adr).
 TERMINAL_STAGE = StageName.EXPORT
-
-
-def _trace_carrier(message: StageMessage) -> dict[str, str] | None:
-    raw = message.payload.get("_trace")
-    if not isinstance(raw, dict):
-        return None
-    return {str(k): str(v) for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
 
 
 class StageRunner:
@@ -96,6 +90,10 @@ class StageRunner:
             log_event(message, "stage_skipped_job_cancelled")
             return
 
+        if is_on_demand_export(message):
+            self._handlers.export_on_demand(message)
+            return
+
         stage_run = self._get_or_create_stage(job.stages, message.stage)
         if self._skip_if_settled(job, stage_run, message):
             return
@@ -123,7 +121,7 @@ class StageRunner:
             project_id=message.project_id,
             job_id=message.job_id,
             attempt=stage_run.attempt,
-            carrier=_trace_carrier(message),
+            carrier=trace_carrier(message),
         ):
             try:
                 self._handlers.execute(job, stage_run, message)
@@ -228,6 +226,9 @@ class StageRunner:
         job = self._jobs.get(workspace_id=message.workspace_id, job_id=message.job_id)
         if job is None or job.state == JobState.CANCELLED:
             return
+        if is_on_demand_export(message):
+            log_event(message, "on_demand_export_abandoned", error_code=error_code)
+            return  # a lost re-export must not fail a job whose pipeline already succeeded
         stage_run = self._get_or_create_stage(job.stages, message.stage)
         if self._settle_checkpointed(job, stage_run, message, republish=True):
             return

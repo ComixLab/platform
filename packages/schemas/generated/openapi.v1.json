@@ -253,6 +253,53 @@
         "title": "ExportArtifactDTO",
         "type": "object"
       },
+      "ExportDownloadResponse": {
+        "additionalProperties": false,
+        "description": "Time-limited presigned GET URL for one export artifact.",
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "expires_in_seconds": {
+            "minimum": 1.0,
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "pdf",
+              "png",
+              "zip"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 1.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_in_seconds",
+          "format",
+          "content_type",
+          "size_bytes",
+          "filename"
+        ],
+        "title": "ExportDownloadResponse",
+        "type": "object"
+      },
       "ExportResponse": {
         "additionalProperties": false,
         "description": "Stage 10 ExportDocument v1.0 manifest returned by GET /v1/jobs/{job_id}/export.",
@@ -357,6 +404,90 @@
           "created_at"
         ],
         "title": "ExportResponse",
+        "type": "object"
+      },
+      "ExportTriggerRequest": {
+        "additionalProperties": false,
+        "description": "Request body for POST /v1/publications/{job_id}/exports.",
+        "properties": {
+          "formats": {
+            "items": {
+              "enum": [
+                "pdf",
+                "png",
+                "zip"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Formats",
+            "type": "array"
+          },
+          "target": {
+            "default": "screen",
+            "enum": [
+              "print",
+              "screen"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "title": "ExportTriggerRequest",
+        "type": "object"
+      },
+      "ExportTriggerResponse": {
+        "additionalProperties": false,
+        "description": "202 Accepted response; poll GET /v1/jobs/{job_id}/exports/{export_id} for the manifest.",
+        "properties": {
+          "export_id": {
+            "title": "Export Id",
+            "type": "string"
+          },
+          "formats": {
+            "items": {
+              "enum": [
+                "pdf",
+                "png",
+                "zip"
+              ],
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "publication_key": {
+            "title": "Publication Key",
+            "type": "string"
+          },
+          "status": {
+            "const": "queued",
+            "default": "queued",
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "print",
+              "screen"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "export_id",
+          "publication_key",
+          "formats",
+          "target"
+        ],
+        "title": "ExportTriggerResponse",
         "type": "object"
       },
       "InitUploadRequest": {
@@ -2326,6 +2457,176 @@
         ]
       }
     },
+    "/v1/jobs/{job_id}/exports/{export_id}": {
+      "get": {
+        "description": "Return the ExportDocument v1.0 manifest for one export id (409 until it is ready).",
+        "operationId": "get_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "title": "Export Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job or export id not found."
+          },
+          "409": {
+            "description": "Export is queued or still rendering."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Export",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/v1/jobs/{job_id}/exports/{export_id}/files/{fmt}": {
+      "get": {
+        "description": "Return a short-lived presigned URL for one artifact (the API never proxies bytes).",
+        "operationId": "get_export_download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "title": "Export Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fmt",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pdf",
+                "png",
+                "zip"
+              ],
+              "title": "Fmt",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDownloadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job, export or format not found."
+          },
+          "409": {
+            "description": "Export is queued or still rendering."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Export Download",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/v1/jobs/{job_id}/page-plan": {
       "get": {
         "description": "Return the comic PagePlanDocument v1.0 built by Stage 7 for a job.",
@@ -3066,6 +3367,85 @@
         "summary": "Complete Upload",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/v1/publications/{job_id}/exports": {
+      "post": {
+        "description": "Queue an on-demand Stage 10 export tracked by its own id, independent of the pipeline.",
+        "operationId": "request_publication_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportTriggerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportTriggerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "409": {
+            "description": "Publication not composed yet, or job cancelled."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "503": {
+            "description": "Could not enqueue the export."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Publication Export",
+        "tags": [
+          "jobs"
         ]
       }
     }

@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from apps.worker.checkpoint import record_output
-from apps.worker.events import log_event
+from apps.worker.events import log_event, trace_carrier
 from apps.worker.handoff import StageHandoff
 from apps.worker.stage_settings import StageSettings
 from apps.worker.stages.build_story import run_build_story_stage
 from apps.worker.stages.common import payload_str
 from apps.worker.stages.compose import run_compose_stage
-from apps.worker.stages.export import run_export_stage
+from apps.worker.stages.export import ExportStageResult, run_export_stage
 from apps.worker.stages.plan_pages import run_plan_pages_stage
 from apps.worker.stages.stylize import run_stylize_stage
+from packages.adapters.observability import stage_span
 from packages.core.domain import Job, JobState, StageMessage, StageRun
 from packages.core.errors import PermanentStageError
 from packages.core.ports import (
@@ -160,10 +161,31 @@ class StoryStageHandlers:
             publication_key=result.publication_key,
         )
 
-    def _export(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+    def export_on_demand(self, message: StageMessage) -> None:
+        """Render an API-requested export; never touches the job or its pipeline StageRun."""
+        with stage_span(
+            message.stage.value,
+            workspace_id=message.workspace_id,
+            project_id=message.project_id,
+            job_id=message.job_id,
+            attempt=0,
+            carrier=trace_carrier(message),
+        ):
+            result = self._run_export(message)
+        log_event(
+            message,
+            "on_demand_export_succeeded",
+            exporter_id=result.exporter_id,
+            export_id=result.export_id,
+            target=result.target,
+            artifact_count=result.artifact_count,
+            export_key=result.export_key,
+        )
+
+    def _run_export(self, message: StageMessage) -> ExportStageResult:
         if self._publication_exporter is None:
             raise RuntimeError("PublicationExporterPort is not configured")
-        result = run_export_stage(
+        return run_export_stage(
             message,
             storage=self._storage,
             exporter=self._publication_exporter,
@@ -174,6 +196,9 @@ class StoryStageHandlers:
             default_target=self._cfg.exporter_target,
             timeout_seconds=self._cfg.exporter_timeout_s,
         )
+
+    def _export(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        result = self._run_export(message)
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.export_key
         self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)

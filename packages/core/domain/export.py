@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import re
+import uuid
 from pathlib import Path
 from typing import Any, Literal
 
@@ -18,6 +20,21 @@ VALID_EXPORT_TARGETS: frozenset[str] = frozenset({"print", "screen"})
 DEFAULT_EXPORT_FORMATS: tuple[ExportFormat, ...] = ("pdf", "png", "zip")
 DEFAULT_EXPORT_TARGET: ExportTarget = "screen"
 DEFAULT_EXPORTER_TIMEOUT_S = 300
+
+EXPORT_ID_PATTERN = re.compile(r"^exp_[0-9a-f]{12}$")
+_EXPORT_ID_HEX_CHARS = 12
+DEFAULT_DOWNLOAD_URL_TTL_S = 900
+
+
+def new_export_id() -> str:
+    """Return a fresh export id (``exp_`` + 12 hex chars), matching ``EXPORT_ID_PATTERN``."""
+    return f"exp_{uuid.uuid4().hex[:_EXPORT_ID_HEX_CHARS]}"
+
+
+def export_manifest_key(workspace_id: str, project_id: str, job_id: str, export_id: str) -> str:
+    """Deterministic ExportDocument manifest key, so a replay overwrites instead of forking."""
+    return f"{workspace_id}/{project_id}/exports/{job_id}/export.{export_id}.v1.json"
+
 
 EXPORT_CONTENT_TYPES: dict[ExportFormat, str] = {
     "pdf": "application/pdf",

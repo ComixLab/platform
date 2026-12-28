@@ -79,6 +79,12 @@ class StoragePort(Protocol):
         self, *, bucket: str, object_key: str, src_path: Path, content_type: str
     ) -> int: ...
 
+    def presign_download(
+        self, *, bucket: str, object_key: str, expires_in_seconds: int, filename: str
+    ) -> str:
+        """Return a time-limited GET URL that downloads the object as ``filename``."""
+        ...
+
 
 class WorkflowPort(Protocol):
     """Pipeline orchestration port (Dev: Azure Storage Queues | Prod: Temporal)."""
