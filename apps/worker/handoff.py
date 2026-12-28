@@ -39,7 +39,7 @@ class StageHandoff:
                 project_id=job.project_id,
                 stage=stage,
                 idempotency_key=f"{job.id}:{slug}",
-                payload=with_trace_context(payload),
+                payload=with_trace_context(payload, queue=stage.value),
             )
         )
 

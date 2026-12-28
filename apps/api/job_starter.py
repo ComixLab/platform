@@ -37,7 +37,7 @@ def create_initial_job(
             project_id=project_id,
             stage=StageName.VALIDATE,
             idempotency_key=f"{job.id}:validate",
-            payload=with_trace_context(payload or {}),
+            payload=with_trace_context(payload or {}, queue=StageName.VALIDATE.value),
         )
     )
     return job

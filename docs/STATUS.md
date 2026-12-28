@@ -32,7 +32,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | Code-quality gates: size limits, duplicate-block check, Ruff PLR2004/PLR0913 | Done | `scripts/check_code_size.py`, `scripts/check_duplicates.py`, `pyproject.toml`; AI reviewers told to check cross-file DRY and magic values |
 | Checkpointed stage handoff (output key saved before publishing; replay reuses it) | Done | ADR-0013; `StageHandoff.resume`, `StageHandlers._checkpoint` |
 | Queue backlog, wait-time, delivery-outcome and job-outcome metrics; Grafana dashboard and alert rules | Done | ADR-0015; `comixlab.queue.*`, `comixlab.job.outcomes`, `docs/observability/` |
-| OTLP logs export (API + workers), per-pool worker service names, API-to-worker trace propagation | Built (verify logs and service map in Grafana from dev) | ADR-0015 addendum; `packages/adapters/observability/otel_logs.py` |
+| OTLP logs export (API + workers), per-pool worker service names, API-to-worker trace propagation, producer/consumer spans for the service graph, Grafana logs/service-map/trace panels | Done (logs verified in Grafana from dev 2026-12-28) | ADR-0015 addendum; `packages/adapters/observability/otel_logs.py` |
 | ASR eval (`evals/asr`) | Built | English and Hindi (FLEURS). Hinglish loader open |
 | API docs (Swagger `/docs`, exported OpenAPI spec) | Built | ADR-0007; PR #34 |
 | Web app, editor, export | Open | |
