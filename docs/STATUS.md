@@ -51,7 +51,7 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 | 10/30-minute clip timing (normalize 900 s, ASR 2400 s limits); PRD IN2 requires 30 min for R1-Alpha | Before alpha users |
 | Larger ASR model for Hindi (`small` WER 0.524) | Before Hindi launch |
 | Hinglish eval loader (CS-FLEURS, non-commercial licence) | Before Hinglish launch |
-| `stage_runs` timestamps, Sentry/OTel startup, import-linter beyond `packages.core` | Before alpha users |
+| `import-linter` beyond `packages.core` | Before alpha users |
 | Prune losing Stage 4 face detector (`yunet` vs `haar` strategy) after eval | After Stage 4 eval |
 | Prune losing Stage 5 diarizer (`pause_heuristic` vs `single_speaker`) or upgrade to audio diarizer | R1-Beta / after alpha eval |
 | Prune losing Stage 6 story builder (`heuristic` vs `single_scene`) or add LLM strategy after eval | R1-Beta / after alpha eval |
