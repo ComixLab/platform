@@ -64,6 +64,18 @@ def detect_script(text: str) -> TextScript:
     return "latin"
 
 
+def _normalize_language(language: str, script: TextScript) -> str:
+    return language.strip() or ("hi" if script == "devanagari" else "und")
+
+
+def _require_positive_rect(rect: NormalizedRect, label: str) -> NormalizedRect:
+    if not (0.0 <= rect.x <= 1.0 and 0.0 <= rect.y <= 1.0):
+        raise PublicationCompositionError(f"Out-of-bounds origin for {label}: {rect}")
+    if not (0.0 < rect.w <= 1.0 and 0.0 < rect.h <= 1.0):
+        raise PublicationCompositionError(f"Degenerate box dimensions for {label}: {rect}")
+    return rect
+
+
 def _tail_for_bubble(kind: BubbleKind, anchor: BubbleAnchor) -> BubbleTailDirection:
     if kind in ("caption", "sfx"):
         return "none"
@@ -97,13 +109,8 @@ def build_page_spec(format_preset: PageFormatPreset, dpi: int) -> PageSpec:
     gutter_px = max(4, round(min(width_px, height_px) * 0.012))
     bleed_px = max(0, round(dpi * 0.125)) if format_preset != "webtoon_strip" else 0
     return PageSpec(
-        format_preset=format_preset,
-        width_px=width_px,
-        height_px=height_px,
-        dpi=dpi,
-        margin_px=margin_px,
-        gutter_px=gutter_px,
-        bleed_px=bleed_px,
+        format_preset=format_preset, width_px=width_px, height_px=height_px,
+        dpi=dpi, margin_px=margin_px, gutter_px=gutter_px, bleed_px=bleed_px,
     )
 
 
@@ -124,6 +131,7 @@ def resolve_panel_frame(box: NormalizedRect, spec: PageSpec) -> PixelRect:
 
 
 def _compose_bubble(bubble: PlannedBubble, typo: TypographySpec) -> PublicationBubble:
+    box = _require_positive_rect(bubble.box, f"bubble {bubble.id!r}")
     script = detect_script(bubble.text)
     return PublicationBubble(
         id=bubble.id,
@@ -131,10 +139,10 @@ def _compose_bubble(bubble: PlannedBubble, typo: TypographySpec) -> PublicationB
         speaker=bubble.speaker,
         kind=bubble.kind,
         text=bubble.text,
-        language=bubble.language,
+        language=_normalize_language(bubble.language, script),
         script=script,
         anchor=bubble.anchor,
-        box=bubble.box,
+        box=box,
         tail_direction=_tail_for_bubble(bubble.kind, bubble.anchor),
         font_family=_font_for_bubble(bubble.kind, script, typo),
     )
@@ -149,14 +157,17 @@ def _compose_panel(
     typo: TypographySpec,
     border_width_px: int,
 ) -> PublicationPanel:
+    box = _require_positive_rect(panel.box, f"panel {panel.id!r}")
+    if any(not beat_id for beat_id in panel.beat_ids):
+        raise PublicationCompositionError(f"Empty beat_id in panel {panel.id!r}")
     bubbles = tuple(_compose_bubble(b, typo) for b in panel.bubbles)
     return PublicationPanel(
         panel_id=panel.id,
         scene_id=panel.scene_id,
         beat_ids=panel.beat_ids,
         reading_order=panel.reading_order,
-        box=panel.box,
-        frame=resolve_panel_frame(panel.box, spec),
+        box=box,
+        frame=resolve_panel_frame(box, spec),
         image_key=stylized.object_key,
         image_bucket=panel_bucket,
         content_type=stylized.content_type,
@@ -187,12 +198,8 @@ def _compose_page(
             )
         panels.append(
             _compose_panel(
-                planned,
-                matched,
-                panel_bucket=panel_bucket,
-                spec=spec,
-                typo=typo,
-                border_width_px=border_width_px,
+                planned, matched, panel_bucket=panel_bucket,
+                spec=spec, typo=typo, border_width_px=border_width_px,
             )
         )
     return PublicationPage(
@@ -264,8 +271,17 @@ class ComicPublicationComposer:
 class StubPublicationComposer(ComicPublicationComposer):
     """Lightweight deterministic stub composer for tests and local runs."""
 
-    def __init__(self) -> None:
-        super().__init__(composer_id="stub-composer-v1")
+    def __init__(
+        self,
+        *,
+        default_page_format: PageFormatPreset = DEFAULT_PAGE_FORMAT,
+        default_dpi: int = DEFAULT_COMPOSER_DPI,
+    ) -> None:
+        super().__init__(
+            composer_id="stub-composer-v1",
+            default_page_format=default_page_format,
+            default_dpi=default_dpi,
+        )
 
 
 def build_publication_composer(
@@ -276,5 +292,5 @@ def build_publication_composer(
 ) -> PublicationComposerPort:
     """Factory constructing the configured PublicationComposerPort adapter."""
     if backend == "stub":
-        return StubPublicationComposer()
+        return StubPublicationComposer(default_page_format=page_format, default_dpi=dpi)
     return ComicPublicationComposer(default_page_format=page_format, default_dpi=dpi)
