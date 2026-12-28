@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
+from packages.adapters.observability import current_trace_fields
 from packages.core.domain import StageMessage
 
 logger = logging.getLogger("comixlab.worker")
@@ -12,12 +13,13 @@ logger = logging.getLogger("comixlab.worker")
 
 def log_event(message: StageMessage, event: str, **extra: object) -> None:
     """Emit one JSON log line scoped to the message's workspace, project, job, and stage."""
-    record = {
+    record: dict[str, object] = {
         "event": event,
         "workspace_id": message.workspace_id,
         "project_id": message.project_id,
         "job_id": message.job_id,
         "stage": message.stage.value,
+        **current_trace_fields(),
         **extra,
     }
     logger.info(json.dumps(record))
