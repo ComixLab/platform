@@ -12,7 +12,7 @@ Stage 7 (`comixlab.ai.plan-pages`, ADR-0012) produces an immutable `PagePlanDocu
    - `packages/adapters/panel_stylizer/` provides `OpenCVPanelStylizer` (default, lazy `cv2`/`numpy` import matching Stage 4 so the API and AI images remain OpenCV-free) and `StubPanelStylizer` (zero-dependency minimal JPEG for local tests).
 2. **Deterministic CPU Style Presets (PRD CO6):**
    - `comic_ink` (default): bilateral cel-shading + adaptive-threshold ink outlines.
-   - `halftone_pop`: HSV saturation boost + 4-level posterization + crisp Canny edges.
+   - `halftone_pop`: HSV saturation boost + 6-level posterization + crisp Canny edges.
    - `clean`: face-preserving smart-crop and bounded resize baseline.
    - Panels with `frame_object_key=None` render a deterministic light-paper placeholder canvas (`is_placeholder=True`) so downstream compositing never fails on missing visual frames.
 3. **Worker Pool & Storage Layout:**

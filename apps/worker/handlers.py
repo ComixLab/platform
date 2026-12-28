@@ -7,14 +7,12 @@ from apps.worker.events import log_event
 from apps.worker.handoff import StageHandoff
 from apps.worker.stage_settings import StageSettings
 from apps.worker.stages.analyze import run_analyze_stage
-from apps.worker.stages.build_story import run_build_story_stage
 from apps.worker.stages.common import payload_str
 from apps.worker.stages.identify_speakers import run_identify_speakers_stage
 from apps.worker.stages.normalize import run_normalize_stage
-from apps.worker.stages.plan_pages import run_plan_pages_stage
-from apps.worker.stages.stylize import run_stylize_stage
 from apps.worker.stages.transcribe import run_transcribe_stage
 from apps.worker.stages.validate import run_validate_stage
+from apps.worker.story_handlers import StoryStageHandlers
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
 from packages.core.errors import PermanentStageError
 from packages.core.ports import (
@@ -33,7 +31,7 @@ from packages.core.ports import (
 __all__ = ["StageHandlers", "StageSettings"]
 
 
-class StageHandlers:
+class StageHandlers(StoryStageHandlers):
     """Dispatches a StageMessage to the matching handler; each handler checkpoints its stage."""
 
     def __init__(
@@ -153,9 +151,13 @@ class StageHandlers:
         self._handoff.analyze(job, working_copy_key, transcript_key)
         self._succeed(job, stage_run)
         log_event(
-            message, "stage_succeeded", language=result.language,
-            segment_count=result.segment_count, word_count=result.word_count,
-            duration_ms=result.duration_ms, transcript_key=result.transcript_key,
+            message,
+            "stage_succeeded",
+            language=result.language,
+            segment_count=result.segment_count,
+            word_count=result.word_count,
+            duration_ms=result.duration_ms,
+            transcript_key=result.transcript_key,
         )
 
     def _analyze(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
@@ -179,9 +181,13 @@ class StageHandlers:
         self._handoff.identify_speakers(job, transcript_key, analysis_key)
         self._succeed(job, stage_run)
         log_event(
-            message, "stage_succeeded", analyzer_id=result.analyzer_id,
-            shot_count=result.shot_count, frame_count=result.frame_count,
-            face_count=result.face_count, duration_ms=result.duration_ms,
+            message,
+            "stage_succeeded",
+            analyzer_id=result.analyzer_id,
+            shot_count=result.shot_count,
+            frame_count=result.frame_count,
+            face_count=result.face_count,
+            duration_ms=result.duration_ms,
             analysis_key=result.analysis_key,
         )
 
@@ -208,78 +214,10 @@ class StageHandlers:
         job.state = JobState.WAITING_FOR_USER
         self._jobs.save(job)
         log_event(
-            message, "stage_waiting_for_user", diarizer_id=result.diarizer_id,
-            speaker_count=result.speaker_count, turn_count=result.turn_count,
+            message,
+            "stage_waiting_for_user",
+            diarizer_id=result.diarizer_id,
+            speaker_count=result.speaker_count,
+            turn_count=result.turn_count,
             speakers_key=result.speakers_key,
-        )
-
-    def _build_story(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
-        if self._story_builder is None:
-            raise RuntimeError("StoryBuilderPort is not configured")
-        analysis_key = payload_str(message, "analysis_key")
-        if not analysis_key:
-            raise PermanentStageError("Missing analysis_key in build-story payload")
-        result = run_build_story_stage(
-            message,
-            storage=self._storage,
-            story_builder=self._story_builder,
-            story_bucket=self._cfg.story_bucket,
-        )
-        story_key = record_output(
-            self._jobs, job, stage_run, output_key=result.story_key, cache_key=result.cache_key
-        )
-        self._handoff.plan_pages(job, story_key, analysis_key)
-        self._succeed(job, stage_run)
-        log_event(
-            message, "stage_succeeded", builder_id=result.builder_id,
-            scene_count=result.scene_count, beat_count=result.beat_count,
-            character_count=result.character_count, story_key=result.story_key,
-        )
-
-    def _plan_pages(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
-        if self._page_planner is None:
-            raise RuntimeError("PagePlannerPort is not configured")
-        result = run_plan_pages_stage(
-            message,
-            storage=self._storage,
-            page_planner=self._page_planner,
-            story_bucket=self._cfg.story_bucket,
-            default_target_pages=self._cfg.page_planner_target_pages,
-        )
-        page_plan_key = record_output(
-            self._jobs, job, stage_run, output_key=result.page_plan_key, cache_key=result.cache_key
-        )
-        self._handoff.stylize(job, page_plan_key)
-        self._succeed(job, stage_run)
-        log_event(
-            message, "stage_succeeded", planner_id=result.planner_id,
-            page_count=result.page_count, panel_count=result.panel_count,
-            bubble_count=result.bubble_count, page_plan_key=result.page_plan_key,
-        )
-
-    def _stylize(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
-        if self._stylizer is None:
-            raise RuntimeError("PanelStylizerPort is not configured")
-        result = run_stylize_stage(
-            message,
-            storage=self._storage,
-            stylizer=self._stylizer,
-            working_bucket=self._cfg.working_bucket,
-            story_bucket=self._cfg.story_bucket,
-            panel_bucket=self._cfg.panel_bucket,
-            default_style=self._cfg.stylizer_style,
-            max_dimension=self._cfg.stylizer_max_dimension,
-            timeout_seconds=self._cfg.stylizer_timeout_s,
-        )
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.stylized_key
-        stage_run.status = JobState.SUCCEEDED
-        stage_run.error_code = None
-        job.state = JobState.SUCCEEDED
-        self._jobs.save(job)
-        log_event(
-            message, "stage_succeeded", stylizer_id=result.stylizer_id,
-            style_preset=result.style_preset, panel_count=result.panel_count,
-            placeholder_count=result.placeholder_count, total_bytes=result.total_bytes,
-            stylized_key=result.stylized_key,
         )

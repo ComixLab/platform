@@ -29,6 +29,8 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | Postgres repositories, Alembic | Done | Monotonic, row-locked `save()` |
 | Clerk JWT auth, authorized parties, CORS | Done | ADR-0003; browser flow untested (no web app) |
 | KEDA unattended start (media and AI queues) | Done | Verified 2026-12-26 |
+| Code-quality gates: size limits, duplicate-block check, Ruff PLR2004/PLR0913 | Done | `scripts/check_code_size.py`, `scripts/check_duplicates.py`, `pyproject.toml`; AI reviewers told to check cross-file DRY and magic values |
+| Checkpointed stage handoff (output key saved before publishing; replay reuses it) | Done | ADR-0013; `StageHandoff.resume`, `StageHandlers._checkpoint` |
 | ASR eval (`evals/asr`) | Built | English and Hindi (FLEURS). Hinglish loader open |
 | API docs (Swagger `/docs`, exported OpenAPI spec) | Built | ADR-0007; PR #34 |
 | Web app, editor, export | Open | |
