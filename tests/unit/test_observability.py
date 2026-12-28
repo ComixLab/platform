@@ -45,7 +45,7 @@ def test_parse_otlp_headers_and_signal_endpoints() -> None:
 
 def test_parse_otlp_headers_percent_decodes_values() -> None:
     """Grafana Cloud rejects a literal `Basic%20<token>`; the OTel spec requires decoding."""
-    parsed = parse_otlp_headers("Authorization=Basic%20abc%3D%3D")
+    parsed = parse_otlp_headers("%41uthorization=Basic%20abc%3D%3D%20")
     assert parsed == {"Authorization": "Basic abc=="}
     base = "https://otlp-gateway.example.com/otlp"
     assert _otlp_signal_endpoint(base, "traces") == f"{base}/v1/traces"
