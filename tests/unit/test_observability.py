@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 import pytest
@@ -33,7 +34,7 @@ from packages.adapters.observability import (
 )
 from packages.adapters.panel_stylizer import StubPanelStylizer
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
-from packages.core.errors import PersistenceError
+from packages.core.errors import PermanentStageError, PersistenceError
 
 
 def test_parse_otlp_headers_and_signal_endpoints() -> None:
@@ -132,19 +133,27 @@ def test_stage_span_propagates_w3c_trace_context_and_records_metrics() -> None:
 
 
 def test_stage_runner_records_started_and_completed_timestamps() -> None:
-    jobs, workflow, storage = InMemoryJobRepository(), InMemoryWorkflowAdapter(), InMemoryStorageAdapter()
+    jobs = InMemoryJobRepository()
+    workflow = InMemoryWorkflowAdapter()
+    storage = InMemoryStorageAdapter()
     job = Job(
-        id="job_ts", workspace_id="ws_1", project_id="prj_1",
-        idempotency_key="idem-ts", state=JobState.QUEUED,
+        id="job_ts",
+        workspace_id="ws_1",
+        project_id="prj_1",
+        idempotency_key="idem-ts",
+        state=JobState.QUEUED,
         stages=[StageRun(StageName.STYLIZE)],
     )
     jobs.create(job)
     runner = StageRunner(
-        jobs=jobs, workflow=workflow, storage=storage,
-        media=FFmpegMediaAdapter(), stylizer=StubPanelStylizer(),
+        jobs=jobs,
+        workflow=workflow,
+        storage=storage,
+        media=FFmpegMediaAdapter(),
+        stylizer=StubPanelStylizer(),
     )
     msg = StageMessage("job_ts", "ws_1", "prj_1", StageName.STYLIZE, "job_ts:stylize", {})
-    with pytest.raises(Exception):
+    with pytest.raises(PermanentStageError):
         runner.handle(msg, final_attempt=True)
     saved = jobs.get(workspace_id="ws_1", job_id="job_ts")
     assert saved is not None
@@ -166,3 +175,40 @@ def test_worker_main_flushes_observability_on_error(monkeypatch: pytest.MonkeyPa
     with pytest.raises(RuntimeError, match="boom"):
         worker_main.main()
     assert flushed == [True]
+
+
+def test_retry_after_failed_attempt_resets_completed_at(monkeypatch: pytest.MonkeyPatch) -> None:
+    jobs = InMemoryJobRepository()
+    job = Job(
+        id="job_retry", workspace_id="ws_1", project_id="prj_1",
+        idempotency_key="idem-retry", state=JobState.QUEUED,
+        stages=[StageRun(StageName.STYLIZE)],
+    )
+    jobs.create(job)
+    runner = StageRunner(
+        jobs=jobs, workflow=InMemoryWorkflowAdapter(), storage=InMemoryStorageAdapter(),
+        media=FFmpegMediaAdapter(), stylizer=StubPanelStylizer(),
+    )
+    calls: list[int] = []
+
+    def flaky(_job: Job, stage_run: StageRun, _message: StageMessage) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("transient")
+        stage_run.status = JobState.SUCCEEDED
+
+    monkeypatch.setattr(runner._handlers, "execute", flaky)
+    msg = StageMessage("job_retry", "ws_1", "prj_1", StageName.STYLIZE, "job_retry:stylize", {})
+    with pytest.raises(RuntimeError):
+        runner.handle(msg, final_attempt=False)
+    failed = jobs.get(workspace_id="ws_1", job_id="job_retry")
+    assert failed is not None
+    failed_end = failed.stages[0].completed_at
+    assert failed_end is not None
+    time.sleep(0.002)
+    runner.handle(msg, final_attempt=False)
+    done = jobs.get(workspace_id="ws_1", job_id="job_retry")
+    assert done is not None
+    stage = done.stages[0]
+    assert stage.attempt == 2
+    assert stage.completed_at is not None and stage.completed_at > failed_end

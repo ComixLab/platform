@@ -64,7 +64,7 @@ def stage_span(
 
     tracer = trace.get_tracer("comixlab.worker")
     parent_ctx = _extract_parent_context(carrier)
-    attrs = {
+    attrs: dict[str, str | int] = {
         "comixlab.stage": stage,
         "comixlab.workspace_id": workspace_id,
         "comixlab.project_id": project_id,

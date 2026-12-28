@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import MutableMapping
 from typing import Any
 
 import structlog
@@ -54,8 +55,8 @@ def _otlp_signal_endpoint(base_endpoint: str, signal: str) -> str:
 
 
 def _inject_trace_processor(
-    _logger: Any, _method: str, event_dict: dict[str, Any]
-) -> dict[str, Any]:
+    _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
     trace_fields = current_trace_fields()
     if trace_fields:
         event_dict.update(trace_fields)
@@ -85,9 +86,7 @@ def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
     )
 
 
-def configure_sentry(
-    *, dsn: str, environment: str, traces_sample_rate: float = 0.1
-) -> bool:
+def configure_sentry(*, dsn: str, environment: str, traces_sample_rate: float = 0.1) -> bool:
     """Initialize Sentry SDK when a DSN is configured; safe no-op otherwise."""
     clean_dsn = dsn.strip()
     if not clean_dsn:
@@ -110,16 +109,8 @@ def configure_otel(
     clean_endpoint = otlp_endpoint.strip()
     if not clean_endpoint:
         return False
-    from opentelemetry import metrics, trace
-    from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-    from opentelemetry.sdk.metrics import MeterProvider
-    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
     from opentelemetry.sdk.resources import Resource
-    from opentelemetry.sdk.trace import TracerProvider
-    from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-    headers = parse_otlp_headers(otlp_headers) or None
     resource = Resource.create(
         {
             "service.name": service_name,
@@ -127,18 +118,31 @@ def configure_otel(
             "service.version": service_version,
         }
     )
-    trace_url = _otlp_signal_endpoint(clean_endpoint, "traces")
-    tracer_provider = TracerProvider(resource=resource)
-    tracer_provider.add_span_processor(
-        BatchSpanProcessor(OTLPSpanExporter(endpoint=trace_url, headers=headers))
-    )
-    trace.set_tracer_provider(tracer_provider)
-    metric_url = _otlp_signal_endpoint(clean_endpoint, "metrics")
-    metric_reader = PeriodicExportingMetricReader(
-        OTLPMetricExporter(endpoint=metric_url, headers=headers)
-    )
-    metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[metric_reader]))
+    headers = parse_otlp_headers(otlp_headers) or None
+    _install_tracing(resource, _otlp_signal_endpoint(clean_endpoint, "traces"), headers)
+    _install_metrics(resource, _otlp_signal_endpoint(clean_endpoint, "metrics"), headers)
     return True
+
+
+def _install_tracing(resource: Any, url: str, headers: dict[str, str] | None) -> None:
+    from opentelemetry import trace
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+    provider = TracerProvider(resource=resource)
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=url, headers=headers)))
+    trace.set_tracer_provider(provider)
+
+
+def _install_metrics(resource: Any, url: str, headers: dict[str, str] | None) -> None:
+    from opentelemetry import metrics
+    from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+
+    reader = PeriodicExportingMetricReader(OTLPMetricExporter(endpoint=url, headers=headers))
+    metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))
 
 
 def flush_observability(timeout_millis: int = 5_000) -> None:

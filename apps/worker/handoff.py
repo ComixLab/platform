@@ -101,7 +101,7 @@ class StageHandoff:
         Returns False when the stage has no checkpoint or no resumable handoff, so the caller
         runs the stage normally. Reusing the recorded key keeps a replayed stage from creating a
         second artifact that disagrees with what downstream stages already consumed.
-        """)
+        """
         resumer = self._resumers.get(message.stage)
         if resumer is None or not stage_run.output_key:
             return False

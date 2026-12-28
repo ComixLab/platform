@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import time
 
-
 from apps.worker.events import log_event
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
@@ -35,7 +34,6 @@ def _trace_carrier(message: StageMessage) -> dict[str, str] | None:
     if not isinstance(raw, dict):
         return None
     return {str(k): str(v) for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
-
 
 
 class StageRunner:
@@ -99,9 +97,10 @@ class StageRunner:
         stage_run.attempt += 1
         if stage_run.started_at is None:
             stage_run.started_at = utc_now()
+        stage_run.completed_at = None  # a retry must not keep the failed attempt's end time
         self._jobs.save(job)
 
-      self._execute_traced(job, stage_run, message, final_attempt=final_attempt)
+        self._execute_traced(job, stage_run, message, final_attempt=final_attempt)
 
     def _execute_traced(
         self, job: Job, stage_run: StageRun, message: StageMessage, *, final_attempt: bool
@@ -120,8 +119,12 @@ class StageRunner:
             except Exception as exc:
                 duration_ms = round((time.perf_counter() - start) * 1000, 2)
                 self._handle_failure(
-                    job, stage_run, message, exc,
-                    final_attempt=final_attempt, duration_ms=duration_ms,
+                    job,
+                    stage_run,
+                    message,
+                    exc,
+                    final_attempt=final_attempt,
+                    duration_ms=duration_ms,
                 )
                 raise
             self._finish_traced_stage(job, stage_run, message, start)
@@ -134,9 +137,7 @@ class StageRunner:
             stage_run.completed_at = utc_now()
             self._jobs.save(job)
         outcome = (
-            "waiting_for_user"
-            if stage_run.status == JobState.WAITING_FOR_USER
-            else "succeeded"
+            "waiting_for_user" if stage_run.status == JobState.WAITING_FOR_USER else "succeeded"
         )
         record_stage_metric(stage=message.stage.value, outcome=outcome, duration_ms=duration_ms)
 
