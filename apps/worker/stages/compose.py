@@ -164,33 +164,22 @@ def _compose_in_workdir(
     story_bucket, panel_bucket = buckets
     plan_key, stylized_key = keys
     plan_path, styl_path, page_plan, stylized = _load_inputs(
-        storage,
-        story_bucket=story_bucket,
-        page_plan_key=plan_key,
-        stylized_key=stylized_key,
-        work_dir=work_dir,
+        storage, story_bucket=story_bucket, page_plan_key=plan_key,
+        stylized_key=stylized_key, work_dir=work_dir,
     )
     _validate_tenant_ownership(message, page_plan, stylized)
     cache_key = sha256_files(
         (plan_path, styl_path), "compose", composer.composer_id, page_format, str(default_dpi)
     )
     request = _build_request(
-        message,
-        keys=keys,
-        cache_key=cache_key,
-        panel_bucket=panel_bucket,
-        docs=(page_plan, stylized),
-        page_format=page_format,
-        default_dpi=default_dpi,
+        message, keys=keys, cache_key=cache_key, panel_bucket=panel_bucket,
+        docs=(page_plan, stylized), page_format=page_format, default_dpi=default_dpi,
     )
     doc, composer_id = _compose_document(composer, request)
     pub_key = _publication_object_key(message.workspace_id, message.project_id, message.job_id)
     upload_json_document(
-        storage,
-        bucket=story_bucket,
-        object_key=pub_key,
-        document=publication_to_dict(doc),
-        work_dir=work_dir,
+        storage, bucket=story_bucket, object_key=pub_key,
+        document=publication_to_dict(doc), work_dir=work_dir,
     )
     return _build_stage_result(doc, pub_key=pub_key, cache_key=cache_key, composer_id=composer_id)
 
