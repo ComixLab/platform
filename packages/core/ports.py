@@ -16,8 +16,11 @@ from packages.core.domain import (
     MediaProbe,
     MultipartUploadInit,
     NormalizedRect,
+    PageFormatPreset,
+    PagePlanDocument,
     PagePlanResult,
     Project,
+    PublicationComposeResult,
     QueuedStageMessage,
     QueueReceipt,
     SourceAsset,
@@ -30,6 +33,7 @@ from packages.core.domain import (
     StorySignals,
     StylePreset,
     StylizedPanelAsset,
+    StylizedPanelsDocument,
     TranscriptDocument,
     TranscriptResult,
 )
@@ -259,3 +263,26 @@ class PanelStylizerPort(Protocol):
         max_dimension: int = 1600,
         timeout_seconds: float | None = None,
     ) -> StylizedPanelAsset: ...
+
+
+class PublicationComposerPort(Protocol):
+    """Publication composer port fusing Stage 7 page plans and Stage 8 stylized panels."""
+
+    @property
+    def composer_id(self) -> str: ...
+
+    def compose(
+        self,
+        *,
+        job_id: str,
+        workspace_id: str,
+        project_id: str,
+        page_plan_key: str,
+        stylized_key: str,
+        cache_key: str,
+        panel_bucket: str,
+        page_plan: PagePlanDocument,
+        stylized: StylizedPanelsDocument,
+        page_format: PageFormatPreset | None = None,
+        dpi: int | None = None,
+    ) -> PublicationComposeResult: ...
