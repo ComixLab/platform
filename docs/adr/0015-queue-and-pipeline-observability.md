@@ -54,6 +54,8 @@ when their queues are empty, so there is no long-lived process that can poll que
   request and its worker stages share one trace.
 - Each enqueue now runs inside a short PRODUCER span (`comixlab.queue.enqueue.<stage>`) and worker
   stage spans carry `messaging.system`/`messaging.destination.name`/`messaging.operation`. The worker's
-  CONSUMER span is the producer's child, which is the span pair Tempo's service graph needs to draw
-  `comixlab-api -> comixlab-worker-*` edges. Before this the consumer's parent was the API's SERVER
-  span, so the graph showed only `user -> service` nodes.
+  CONSUMER span is the producer's child, so one trace spans the API request and every stage. Verified in
+  dev: the service graph shows each service connected to an `azure_storage_queue` node. A direct
+  `api -> worker` edge is not drawn for slow handoffs because the generator pairs producer and consumer
+  spans only within a short window and a queued message waits about a minute for KEDA to start the
+  worker; the trace view is the authoritative call chain.
