@@ -35,5 +35,8 @@ def test_job_start_payload_carries_the_active_trace() -> None:
     assert trace.get_current_span().get_span_context().is_valid is False
 
 
-def test_payload_is_unchanged_without_an_active_trace() -> None:
-    assert with_trace_context({"a": "b"}) == {"a": "b"}
+def test_payload_is_copied_unchanged_without_an_active_trace() -> None:
+    payload = {"a": "b"}
+    result = with_trace_context(payload)
+    assert result == payload
+    assert result is not payload
