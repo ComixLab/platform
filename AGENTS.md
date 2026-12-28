@@ -52,3 +52,13 @@ Every AI coding agent and human contributor MUST read and follow this file befor
 - **Tests Required:** Every new module or adapter feature must include unit tests and adapter contract tests.
 - **Pre-PR Verification:** Run `make check` (lint + complexity + size limits + typecheck + `import-linter` + unit tests + schema drift check) and ensure 100% pass before opening a PR.
 - **Commits:** Conventional Commits (`feat(media): ...`, `fix(editor): ...`, `refactor(core): ...`, `adr: ...`, `chore(ci): ...`, `docs: ...`).
+
+## 5. Repo Agent Skills (`.agents/skills/`)
+
+Cross-agent `SKILL.md` playbooks live under `.agents/skills/` (following the open `agentskills.io` convention discovered natively by Gemini CLI and Codex; `.claude/skills` is a symlink to `.agents/skills` so Claude Code finds the same files). Before building or reviewing `apps/web`:
+
+- `.agents/skills/comixlab-web/SKILL.md` — ComixLab web architecture (OpenAPI-generated client, HTML5/CSS/SVG comic editor parity with Stage 10, Devanagari typography, optimistic locking, tenant auth, and repo quality gates).
+- `.agents/skills/frontend-design/SKILL.md` — Distinctive visual direction and typography (Anthropic, Apache-2.0).
+- `.agents/skills/vercel-react-best-practices/SKILL.md` — 70 prioritized React & Next.js App Router performance rules (Vercel Engineering, MIT).
+- `.agents/skills/vercel-composition-patterns/SKILL.md` — React 19 composition patterns and reusable component APIs (Vercel Engineering, MIT).
+- `.agents/skills/web-design-guidelines/SKILL.md` — 100+ Web Interface Guidelines for pre-PR accessibility, UX, and hydration audits (Vercel Engineering, MIT).

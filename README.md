@@ -122,6 +122,9 @@ Stage 9 (`packages/adapters/publication_composer/`, ADR-0016) fuses the Stage 7 
 
 Stage 10 (`packages/adapters/publication_exporter/`, ADR-0017) renders `PublicationDocument` v1.0 via the shared HTML5/CSS/SVG comic renderer behind `PublicationExporterPort` (`COMIXLAB_EXPORTER_BACKEND=stub|playwright`, default `stub`; the render image sets `playwright`, other images keep `stub`, which writes placeholder bytes; fonts are embedded from `COMIXLAB_EXPORTER_FONT_DIRS`, see ADR-0017) into PDF, PNG, and ZIP artifacts in `cxl-exports-<env>`, writes an immutable `ExportDocument` v1.0 (`packages/schemas/export.v1.json`), marks the job `succeeded`, and serves `GET /v1/jobs/{job_id}/export`, on-demand `POST /v1/publications/{job_id}/exports` (own `export_id`, independent of the pipeline job), `GET /v1/jobs/{job_id}/exports/{export_id}` and presigned `GET .../exports/{export_id}/files/{fmt}` downloads (API env `COMIXLAB_MEDIA_EXPORTS_BUCKET`, `COMIXLAB_EXPORT_DOWNLOAD_URL_TTL_S`).
 
+## Repo Agent Skills (`.agents/skills/`)
+Cross-agent `SKILL.md` playbooks for `apps/web` live in `.agents/skills/` (`comixlab-web`, `frontend-design`, `vercel-react-best-practices`, `vercel-composition-patterns`, and `web-design-guidelines`) following the open `agentskills.io` standard (see `AGENTS.md` §5 and `docs/LICENSES.md`).
+
 ## Automated Gemini Review
 - **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; CI fails if they differ); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
 - **Deep (on demand):** comment `@gemini-cli /review deep` as a maintainer for a Pro-model review via the org reusable workflow. Text after the command is extra focus, e.g. `@gemini-cli /review deep focus on tenant isolation`.
