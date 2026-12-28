@@ -21,6 +21,7 @@ from packages.core.domain import (
     DEFAULT_COMPOSER_DPI,
     DEFAULT_PAGE_FORMAT,
     VALID_PAGE_FORMATS,
+    ComposeRequest,
     PageFormatPreset,
     PagePlanDocument,
     PublicationDocument,
@@ -96,35 +97,30 @@ def _load_inputs(
 
 
 def _compose_document(
-    message: StageMessage,
-    *,
-    composer: PublicationComposerPort,
-    panel_bucket: str,
-    page_plan_key: str,
-    stylized_key: str,
-    cache_key: str,
-    page_plan: PagePlanDocument,
-    stylized: StylizedPanelsDocument,
-    page_format: PageFormatPreset,
-    default_dpi: int,
+    composer: PublicationComposerPort, request: ComposeRequest
 ) -> tuple[PublicationDocument, str]:
     try:
-        composed = composer.compose(
-            job_id=message.job_id,
-            workspace_id=message.workspace_id,
-            project_id=message.project_id,
-            page_plan_key=page_plan_key,
-            stylized_key=stylized_key,
-            cache_key=cache_key,
-            panel_bucket=panel_bucket,
-            page_plan=page_plan,
-            stylized=stylized,
-            page_format=page_format,
-            dpi=default_dpi,
-        )
+        composed = composer.compose(request)
     except PublicationCompositionError as exc:
         raise PermanentStageError(str(exc)) from exc
     return composed.document, composed.composer_id
+
+
+def _build_stage_result(
+    doc: PublicationDocument, *, pub_key: str, cache_key: str, composer_id: str
+) -> ComposeStageResult:
+    panel_count = sum(len(page.panels) for page in doc.pages)
+    bubble_count = sum(len(panel.bubbles) for page in doc.pages for panel in page.panels)
+    return ComposeStageResult(
+        publication_id=doc.publication_id,
+        publication_key=pub_key,
+        cache_key=cache_key,
+        composer_id=composer_id,
+        page_format=doc.page_spec.format_preset,
+        page_count=len(doc.pages),
+        panel_count=panel_count,
+        bubble_count=bubble_count,
+    )
 
 
 def run_compose_stage(
@@ -138,39 +134,37 @@ def run_compose_stage(
     default_dpi: int = DEFAULT_COMPOSER_DPI,
 ) -> ComposeStageResult:
     """Download Stage 7 page plan + Stage 8 stylized manifest, compose PublicationDocument v1.0."""
-    page_plan_key = require_artifact_key(message, "page_plan_key", "page-plans")
+    plan_key = require_artifact_key(message, "page_plan_key", "page-plans")
     stylized_key = require_artifact_key(message, "stylized_key", "stylized")
     page_format = _resolve_page_format(message, default_page_format)
 
     with tempfile.TemporaryDirectory(prefix="cxl_compose_") as tmp:
         work_dir = Path(tmp)
-        plan_path, stylized_path, page_plan, stylized = _load_inputs(
+        plan_path, styl_path, page_plan, stylized = _load_inputs(
             storage,
             story_bucket=story_bucket,
-            page_plan_key=page_plan_key,
+            page_plan_key=plan_key,
             stylized_key=stylized_key,
             work_dir=work_dir,
         )
         _validate_tenant_ownership(message, page_plan, stylized)
         cache_key = sha256_files(
-            (plan_path, stylized_path),
-            "compose",
-            composer.composer_id,
-            page_format,
-            str(default_dpi),
+            (plan_path, styl_path), "compose", composer.composer_id, page_format, str(default_dpi)
         )
-        doc, composer_id = _compose_document(
-            message,
-            composer=composer,
-            panel_bucket=panel_bucket,
-            page_plan_key=page_plan_key,
+        request = ComposeRequest(
+            job_id=message.job_id,
+            workspace_id=message.workspace_id,
+            project_id=message.project_id,
+            page_plan_key=plan_key,
             stylized_key=stylized_key,
             cache_key=cache_key,
+            panel_bucket=panel_bucket,
             page_plan=page_plan,
             stylized=stylized,
             page_format=page_format,
-            default_dpi=default_dpi,
+            dpi=default_dpi,
         )
+        doc, composer_id = _compose_document(composer, request)
         pub_key = _publication_object_key(message.workspace_id, message.project_id, message.job_id)
         upload_json_document(
             storage,
@@ -180,15 +174,8 @@ def run_compose_stage(
             work_dir=work_dir,
         )
 
-    panel_count = sum(len(page.panels) for page in doc.pages)
-    bubble_count = sum(len(panel.bubbles) for page in doc.pages for panel in page.panels)
-    return ComposeStageResult(
-        publication_id=doc.publication_id,
-        publication_key=pub_key,
-        cache_key=cache_key,
-        composer_id=composer_id,
-        page_format=doc.page_spec.format_preset,
-        page_count=len(doc.pages),
-        panel_count=panel_count,
-        bubble_count=bubble_count,
-    )
+    return _build_stage_result(doc, pub_key=pub_key, cache_key=cache_key, composer_id=composer_id)
+
+
+
+
