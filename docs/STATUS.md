@@ -36,7 +36,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | OTLP logs export (API + workers), per-pool worker service names, API-to-worker trace propagation, producer/consumer spans for the service graph, Grafana logs/service-map/trace panels | Done (logs verified in Grafana from dev 2026-12-28) | ADR-0015 addendum; `packages/adapters/observability/otel_logs.py` |
 | ASR eval (`evals/asr`) | Built | English and Hindi (FLEURS). Hinglish loader open |
 | API docs (Swagger `/docs`, exported OpenAPI spec) | Built | ADR-0007; PR #34 |
-| Web app, editor, export | Open | |
+| Web app, editor, export | Open | Agent skills for `apps/web` are in `.agents/skills/` (`.claude/skills` symlink); the web app, publication edit API and panel-image presign endpoint are not built |
 
 ## Known gaps
 

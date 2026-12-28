@@ -500,7 +500,7 @@ function ChannelProvider({ channelId, children }: Props) {
 </ForwardMessageProvider>
 
 // Works with ChannelProvider (global synced state)
-<ChannelProvider channelId=&quot;abc&quot;>
+<ChannelProvider channelId="abc">
   <Composer.Frame>
     <Composer.Input />
     <Composer.Submit />
@@ -860,7 +860,7 @@ function ComposerFrame({ children }: { children: React.ReactNode }) {
 }
 
 function ComposerFooter({ children }: { children: React.ReactNode }) {
-  return <footer className=&#39;flex&#39;>{children}</footer>
+  return <footer className='flex'>{children}</footer>
 }
 
 // Usage is flexible

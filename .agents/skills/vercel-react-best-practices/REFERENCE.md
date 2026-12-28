@@ -951,7 +951,7 @@ export async function GET(request: Request) {
   ).then(res => res.arrayBuffer())
 
   return new ImageResponse(
-    <div style={{ fontFamily: &#39;Inter&#39; }}>
+    <div style={{ fontFamily: 'Inter' }}>
       <img src={logoData} />
       Hello World
     </div>,
@@ -980,7 +980,7 @@ export async function GET(request: Request) {
   const [font, logo] = await Promise.all([fontData, logoData])
 
   return new ImageResponse(
-    <div style={{ fontFamily: &#39;Inter&#39; }}>
+    <div style={{ fontFamily: 'Inter' }}>
       <img src={logo} />
       Hello World
     </div>,
@@ -1008,7 +1008,7 @@ const logoData = readFileSync(
 
 export async function GET(request: Request) {
   return new ImageResponse(
-    <div style={{ fontFamily: &#39;Inter&#39; }}>
+    <div style={{ fontFamily: 'Inter' }}>
       <img src={logoData} />
       Hello World
     </div>,
@@ -2362,7 +2362,7 @@ function LoadingSpinner() {
 ```tsx
 function LoadingSpinner() {
   return (
-    <div className=&quot;animate-spin&quot;>
+    <div className="animate-spin">
       <svg 
         width="24" 
         height="24" 
@@ -2397,7 +2397,7 @@ Apply `content-visibility: auto` to defer off-screen rendering.
 ```tsx
 function MessageList({ messages }: { messages: Message[] }) {
   return (
-    <div className=&quot;overflow-y-auto h-screen&quot;>
+    <div className="overflow-y-auto h-screen">
       {messages.map(msg => (
         <div key={msg.id} className="message-item">
           <Avatar user={msg.author} />
@@ -2421,7 +2421,7 @@ Extract static JSX outside components to avoid re-creation.
 
 ```tsx
 function LoadingSkeleton() {
-  return <div className=&quot;animate-pulse h-20 bg-gray-200&quot; />
+  return <div className="animate-pulse h-20 bg-gray-200" />
 }
 
 function Container() {
@@ -2437,7 +2437,7 @@ function Container() {
 
 ```tsx
 const loadingSkeleton = (
-  <div className=&quot;animate-pulse h-20 bg-gray-200&quot; />
+  <div className="animate-pulse h-20 bg-gray-200" />
 )
 
 function Container() {
@@ -2668,7 +2668,7 @@ function Badge({ count }: { count: number }) {
 }
 
 // When count = 0, renders: <div>0</div>
-// When count = 5, renders: <div><span class=&quot;badge&quot;>5</span></div>
+// When count = 5, renders: <div><span class="badge">5</span></div>
 ```
 
 **Correct: renders nothing when count is 0**
@@ -2683,7 +2683,7 @@ function Badge({ count }: { count: number }) {
 }
 
 // When count = 0, renders: <div></div>
-// When count = 5, renders: <div><span class=&quot;badge&quot;>5</span></div>
+// When count = 5, renders: <div><span class="badge">5</span></div>
 ```
 
 ### 6.10 Use React DOM Resource Hints
@@ -2936,7 +2936,7 @@ function Box({ isHighlighted }: { isHighlighted: boolean }) {
 // Correct: toggle class
 function Box({ isHighlighted }: { isHighlighted: boolean }) {
   return (
-    <div className={isHighlighted ? &#39;highlighted-box&#39; : &#39;&#39;}>
+    <div className={isHighlighted ? 'highlighted-box' : ''}>
       Content
     </div>
   )
