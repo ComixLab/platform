@@ -11,9 +11,9 @@ from packages.core.domain import (
     BubbleAnchor,
     BubbleKind,
     BubbleTailDirection,
+    ComposeRequest,
     NormalizedRect,
     PageFormatPreset,
-    PagePlanDocument,
     PageSpec,
     PixelRect,
     PlannedBubble,
@@ -25,7 +25,6 @@ from packages.core.domain import (
     PublicationPage,
     PublicationPanel,
     StylizedPanel,
-    StylizedPanelsDocument,
     TextScript,
     TypographySpec,
 )
@@ -222,49 +221,37 @@ class ComicPublicationComposer:
     def composer_id(self) -> str:
         return self._composer_id
 
-    def compose(
-        self,
-        *,
-        job_id: str,
-        workspace_id: str,
-        project_id: str,
-        page_plan_key: str,
-        stylized_key: str,
-        cache_key: str,
-        panel_bucket: str,
-        page_plan: PagePlanDocument,
-        stylized: StylizedPanelsDocument,
-        page_format: PageFormatPreset | None = None,
-        dpi: int | None = None,
-    ) -> PublicationComposeResult:
+    def compose(self, request: ComposeRequest) -> PublicationComposeResult:
         """Fuse Stage 7 PagePlanDocument and Stage 8 StylizedPanelsDocument into a Publication."""
-        spec = build_page_spec(page_format or self._default_page_format, dpi or self._default_dpi)
+        spec = build_page_spec(
+            request.page_format or self._default_page_format, request.dpi or self._default_dpi
+        )
         typo = TypographySpec(base_font_size_px=max(14, round(spec.dpi * 0.12)))
         border_width_px = max(2, round(spec.dpi / 75))
-        stylized_by_id = {panel.panel_id: panel for panel in stylized.panels}
+        stylized_by_id = {panel.panel_id: panel for panel in request.stylized.panels}
         pages = tuple(
             _compose_page(
                 page,
                 stylized_by_id,
-                panel_bucket=panel_bucket,
+                panel_bucket=request.panel_bucket,
                 spec=spec,
                 typo=typo,
                 border_width_px=border_width_px,
             )
-            for page in page_plan.pages
+            for page in request.page_plan.pages
         )
         doc = PublicationDocument(
-            publication_id=f"pub_{job_id}",
+            publication_id=f"pub_{request.job_id}",
             revision_id="rev_1",
-            job_id=job_id,
-            workspace_id=workspace_id,
-            project_id=project_id,
-            page_plan_key=page_plan_key,
-            stylized_key=stylized_key,
-            cache_key=cache_key,
+            job_id=request.job_id,
+            workspace_id=request.workspace_id,
+            project_id=request.project_id,
+            page_plan_key=request.page_plan_key,
+            stylized_key=request.stylized_key,
+            cache_key=request.cache_key,
             composer_id=self._composer_id,
-            style_preset=stylized.style_preset,
-            reading_direction=page_plan.reading_direction,
+            style_preset=request.stylized.style_preset,
+            reading_direction=request.page_plan.reading_direction,
             page_spec=spec,
             typography=typo,
             pages=pages,
