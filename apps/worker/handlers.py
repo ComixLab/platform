@@ -269,6 +269,7 @@ class StageHandlers:
             panel_bucket=self._cfg.panel_bucket,
             default_style=self._cfg.stylizer_style,
             max_dimension=self._cfg.stylizer_max_dimension,
+            timeout_seconds=self._cfg.stylizer_timeout_s,
         )
         stage_run.cache_key = result.cache_key
         stage_run.output_key = result.stylized_key
