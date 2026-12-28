@@ -6,7 +6,12 @@ import json
 import logging
 
 from apps.worker.runner import StageRunner
-from packages.core.domain import QueuedStageMessage, StageName
+from packages.adapters.observability import (
+    record_queue_depth,
+    record_queue_event,
+    record_queue_wait,
+)
+from packages.core.domain import QueuedStageMessage, StageName, utc_now
 from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import QueueConsumerPort
 
@@ -49,9 +54,11 @@ def _fail_exhausted(
     try:
         runner.fail_job(queued.message, error_code="MaxDequeueExceeded")
     except Exception as exc:
+        record_queue_event(stage=stage.value, event="failure_not_recorded")
         _log_queue_event("queue_failure_not_recorded", stage, queued, error_code=type(exc).__name__)
         _delay(consumer, stage, queued, retry_delay_seconds)
         return
+    record_queue_event(stage=stage.value, event="retries_exhausted")
     _log_queue_event("queue_message_max_retries_exceeded", stage, queued)
     _ack(consumer, stage, queued)
 
@@ -70,24 +77,52 @@ def _process_one(
         _fail_exhausted(runner, consumer, stage, queued, retry_delay_seconds)
         return
     final_attempt = queued.dequeue_count >= max_dequeue_count
+    _record_wait(stage, queued)
     try:
         runner.handle(queued.message, final_attempt=final_attempt)
     except (PermanentStageError, JobNotFoundError) as exc:
+        record_queue_event(stage=stage.value, event="permanent_failure")
         _log_queue_event(
             "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__
         )
     except FailureNotRecordedError as exc:
+        record_queue_event(stage=stage.value, event="failure_not_recorded")
         _log_queue_event("queue_failure_not_recorded", stage, queued, error_code=str(exc))
         _delay(consumer, stage, queued, retry_delay_seconds)
         return
     except Exception as exc:
         code = type(exc).__name__
         if not final_attempt:
+            record_queue_event(stage=stage.value, event="retry_scheduled")
             _log_queue_event("queue_message_retryable_failure", stage, queued, error_code=code)
             _delay(consumer, stage, queued, retry_delay_seconds)
             return
+        record_queue_event(stage=stage.value, event="retries_exhausted")
         _log_queue_event("queue_message_max_retries_exceeded", stage, queued, error_code=code)
     _ack(consumer, stage, queued)
+
+
+def _record_wait(stage: StageName, queued: QueuedStageMessage) -> None:
+    if queued.enqueued_at is not None and queued.dequeue_count == 1:
+        wait_ms = (utc_now() - queued.enqueued_at).total_seconds() * 1000
+        record_queue_wait(stage=stage.value, wait_ms=wait_ms)
+
+
+def _report_depths(consumer: QueueConsumerPort, stages: tuple[StageName, ...]) -> None:
+    """Gauge each polled queue's backlog; telemetry must never break the drain."""
+    for stage in stages:
+        try:
+            record_queue_depth(queue=stage.value, depth=consumer.approximate_depth(stage))
+        except Exception as exc:
+            logger.warning(
+                json.dumps(
+                    {
+                        "event": "queue_depth_failed",
+                        "stage": stage.value,
+                        "error": type(exc).__name__,
+                    }
+                )
+            )
 
 
 def drain_media_queues(
@@ -106,6 +141,7 @@ def drain_media_queues(
     timeout of messages that are received but not yet started.
     """
     processed = 0
+    _report_depths(consumer, stages)
     for stage in stages:
         while processed < max_messages:
             batch = consumer.receive_messages(
@@ -122,4 +158,5 @@ def drain_media_queues(
                 retry_delay_seconds=retry_delay_seconds,
             )
             processed += 1
+    _report_depths(consumer, stages)
     return processed

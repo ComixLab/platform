@@ -17,6 +17,10 @@ def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
+def _utc_opt(value: datetime | None) -> datetime | None:
+    return None if value is None else _utc(value)
+
+
 def to_project(row: ProjectModel) -> Project:
     return Project(
         id=row.id,
@@ -59,6 +63,8 @@ def to_job(row: JobModel) -> Job:
                 cache_key=s.cache_key,
                 output_key=s.output_key,
                 error_code=s.error_code,
+                started_at=_utc_opt(s.started_at),
+                completed_at=_utc_opt(s.completed_at),
             )
             for s in row.stages
         ],
@@ -77,6 +83,8 @@ def new_stage_models(job: Job) -> list[StageRunModel]:
             cache_key=stage.cache_key,
             output_key=stage.output_key,
             error_code=stage.error_code,
+            started_at=stage.started_at,
+            completed_at=stage.completed_at,
         )
         for idx, stage in enumerate(job.stages)
     ]
@@ -100,11 +108,19 @@ def sync_stages(row: JobModel, job: Job) -> None:
         elif model.status == JobState.SUCCEEDED.value or (
             model.status == JobState.WAITING_FOR_USER.value and stage.status != JobState.SUCCEEDED
         ):
+            # The handler saves the terminal status first; the runner stamps the end time after.
+            if model.completed_at is None and stage.status.value == model.status:
+                model.completed_at = stage.completed_at
             continue
         model.stage = stage.stage.value
         model.status = stage.status.value
+        is_newer_attempt = stage.attempt >= (model.attempt or 0)
         model.attempt = max(model.attempt or 0, stage.attempt)
         if model.output_key is None:  # first recorded output wins (ADR-0013)
             model.cache_key = stage.cache_key
             model.output_key = stage.output_key
         model.error_code = stage.error_code
+        if stage.started_at is not None and model.started_at is None:
+            model.started_at = stage.started_at
+        if is_newer_attempt:  # a retry clears the failed attempt's end time; a stale writer can't
+            model.completed_at = stage.completed_at

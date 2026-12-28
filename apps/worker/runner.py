@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import time
+
 from apps.worker.events import log_event
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
-from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun
+from packages.adapters.observability import (
+    capture_stage_exception,
+    record_job_outcome,
+    record_stage_metric,
+    stage_span,
+)
+from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun, utc_now
 from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import (
     JobRepositoryPort,
@@ -24,6 +32,14 @@ from packages.core.ports import (
 # Last implemented pipeline stage; Stage 5 pauses in WAITING_FOR_USER until confirmed.
 # Move this when stages 9+ land (see docs/adr).
 TERMINAL_STAGE = StageName.STYLIZE
+
+
+def _trace_carrier(message: StageMessage) -> dict[str, str] | None:
+    raw = message.payload.get("_trace")
+    if not isinstance(raw, dict):
+        return None
+    return {str(k): str(v) for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
+
 
 class StageRunner:
     """Executes queued pipeline stages with checkpointing and idempotency."""
@@ -84,13 +100,83 @@ class StageRunner:
             job.state = JobState.RUNNING
         stage_run.status = JobState.RUNNING
         stage_run.attempt += 1
+        if stage_run.started_at is None:
+            stage_run.started_at = utc_now()
+        stage_run.completed_at = None  # a retry must not keep the failed attempt's end time
         self._jobs.save(job)
 
-        try:
-            self._handlers.execute(job, stage_run, message)
-        except Exception as exc:
-            self._record_failure(job, stage_run, message, exc, final_attempt=final_attempt)
-            raise
+        self._execute_traced(job, stage_run, message, final_attempt=final_attempt)
+
+    def _execute_traced(
+        self, job: Job, stage_run: StageRun, message: StageMessage, *, final_attempt: bool
+    ) -> None:
+        start = time.perf_counter()
+        with stage_span(
+            message.stage.value,
+            workspace_id=message.workspace_id,
+            project_id=message.project_id,
+            job_id=message.job_id,
+            attempt=stage_run.attempt,
+            carrier=_trace_carrier(message),
+        ):
+            try:
+                self._handlers.execute(job, stage_run, message)
+            except Exception as exc:
+                duration_ms = round((time.perf_counter() - start) * 1000, 2)
+                self._handle_failure(
+                    job,
+                    stage_run,
+                    message,
+                    exc,
+                    final_attempt=final_attempt,
+                    duration_ms=duration_ms,
+                )
+                raise
+            self._finish_traced_stage(job, stage_run, message, start)
+
+    def _finish_traced_stage(
+        self, job: Job, stage_run: StageRun, message: StageMessage, start: float
+    ) -> None:
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        if stage_run.completed_at is None:
+            stage_run.completed_at = utc_now()
+            self._jobs.save(job)
+        outcome = (
+            "waiting_for_user" if stage_run.status == JobState.WAITING_FOR_USER else "succeeded"
+        )
+        record_stage_metric(stage=message.stage.value, outcome=outcome, duration_ms=duration_ms)
+        if message.stage == TERMINAL_STAGE and job.state == JobState.SUCCEEDED:
+            record_job_outcome(state=JobState.SUCCEEDED.value, final_stage=message.stage.value)
+
+    def _handle_failure(
+        self,
+        job: Job,
+        stage_run: StageRun,
+        message: StageMessage,
+        exc: Exception,
+        *,
+        final_attempt: bool,
+        duration_ms: float,
+    ) -> None:
+        self._record_failure(
+            job, stage_run, message, exc, final_attempt=final_attempt, duration_ms=duration_ms
+        )
+        record_stage_metric(
+            stage=message.stage.value,
+            outcome="failed",
+            duration_ms=duration_ms,
+            error_code=type(exc).__name__,
+        )
+        if job.state == JobState.FAILED:
+            record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
+        if not isinstance(exc, PermanentStageError):
+            capture_stage_exception(
+                exc,
+                stage=message.stage.value,
+                job_id=message.job_id,
+                workspace_id=message.workspace_id,
+                attempt=stage_run.attempt,
+            )
 
     def _skip_if_settled(self, job: Job, stage_run: StageRun, message: StageMessage) -> bool:
         """Heal job state and skip stages that already succeeded or await the user."""
@@ -117,9 +203,11 @@ class StageRunner:
         exc: Exception,
         *,
         final_attempt: bool,
+        duration_ms: float | None = None,
     ) -> None:
         stage_run.status = JobState.FAILED
         stage_run.error_code = type(exc).__name__
+        stage_run.completed_at = utc_now()
         if final_attempt or isinstance(exc, PermanentStageError):
             job.state = JobState.FAILED
         try:
@@ -127,7 +215,7 @@ class StageRunner:
         except Exception as save_exc:
             # Never let the caller ack a message whose failure was not recorded.
             raise FailureNotRecordedError(type(save_exc).__name__) from exc
-        log_event(message, "stage_failed", error_code=type(exc).__name__)
+        log_event(message, "stage_failed", error_code=type(exc).__name__, duration_ms=duration_ms)
 
     def fail_job(self, message: StageMessage, *, error_code: str) -> None:
         """Mark the job and stage FAILED without executing (e.g. retries exhausted)."""
@@ -151,8 +239,10 @@ class StageRunner:
             return
         stage_run.status = JobState.FAILED
         stage_run.error_code = error_code
+        stage_run.completed_at = utc_now()
         job.state = JobState.FAILED
         self._jobs.save(job)
+        record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
         log_event(message, "stage_failed", error_code=error_code)
 
     def _settle_checkpointed(

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request
@@ -37,6 +39,7 @@ class Container:
     projects: ProjectRepositoryPort
     jobs: JobRepositoryPort
     auth: AuthProviderPort
+    db_ping: Callable[[], None] | None = None
 
 
 def _build_storage(cfg: Settings) -> StoragePort:
@@ -85,6 +88,7 @@ def _build_auth(cfg: Settings) -> AuthProviderPort:
 def build_container(settings: Settings | None = None) -> Container:
     """Build the application dependency container from typed settings."""
     cfg = settings or Settings()
+    db_ping: Callable[[], None] | None = None
     if cfg.repository_backend == "postgres":
         database_url = cfg.database_url.get_secret_value()
         if not database_url:
@@ -97,12 +101,14 @@ def build_container(settings: Settings | None = None) -> Container:
             PostgresJobRepository,
             PostgresProjectRepository,
             create_db_engine,
+            ping_db,
         )
 
         engine = create_db_engine(database_url)
         session_factory = sessionmaker(bind=engine, expire_on_commit=False)
         projects: ProjectRepositoryPort = PostgresProjectRepository(session_factory)
         jobs: JobRepositoryPort = PostgresJobRepository(session_factory)
+        db_ping = partial(ping_db, engine)
     elif cfg.repository_backend == "in_memory":
         projects = InMemoryProjectRepository()
         jobs = InMemoryJobRepository()
@@ -114,6 +120,7 @@ def build_container(settings: Settings | None = None) -> Container:
         workflow=_build_workflow(cfg),
         projects=projects,
         jobs=jobs,
+        db_ping=db_ping,
         auth=_build_auth(cfg),
     )
 

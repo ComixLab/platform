@@ -58,6 +58,8 @@ class StageRun:
     cache_key: str | None = None
     output_key: str | None = None
     error_code: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
 
 
 @dataclass
@@ -88,3 +90,4 @@ class QueuedStageMessage:
     message: StageMessage
     receipt: QueueReceipt
     dequeue_count: int = 1
+    enqueued_at: datetime | None = None  # queue insertion time; drives queue-wait metrics

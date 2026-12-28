@@ -1,0 +1,68 @@
+# ComixLab Observability Guide ($0 Dev Stack)
+
+ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces and metrics, **structlog / JSON logs** with `trace_id`/`span_id` correlation in Azure Log Analytics, and **Sentry** for exception grouping.
+
+## Emitted Signals
+
+### 1. Distributed Traces (OTLP `/v1/traces`)
+- **API (`comixlab-api`):** Auto-instrumented via `FastAPIInstrumentor` (`apps/api/main.py`).
+- **Workers (`comixlab-worker-media`, `comixlab-worker-ai`):** Every stage execution runs inside a `CONSUMER` span named `comixlab.stage.<stage>` with attributes:
+  - `comixlab.stage`, `comixlab.workspace_id`, `comixlab.project_id`, `comixlab.job_id`, `comixlab.attempt`
+- **Cross-queue propagation:** `StageHandoff` injects the active W3C `traceparent`/`tracestate` carrier into `_trace` on outgoing queue payloads so downstream worker stages link to upstream spans.
+- **Short-lived job flush:** `apps/worker/main.py` calls `flush_observability()` in a `finally:` block so Container App Jobs flush spans, metrics, and Sentry events before exiting.
+
+### 2. Metrics (OTLP `/v1/metrics`)
+| Metric | Type | Labels | Answers |
+| --- | --- | --- | --- |
+| `comixlab.stage.runs` | counter | `stage`, `outcome` (`succeeded`, `waiting_for_user`, `failed`), `error_code` | what ran and how it ended |
+| `comixlab.stage.duration_ms` | histogram | `stage`, `outcome` | how long stages take |
+| `comixlab.queue.depth` | gauge | `queue` | how much is waiting (backlog) |
+| `comixlab.queue.wait_ms` | histogram | `stage` | how long a message waited before a worker started it |
+| `comixlab.queue.events` | counter | `stage`, `event` (`retry_scheduled`, `permanent_failure`, `retries_exhausted`, `failure_not_recorded`) | delivery problems and retries |
+| `comixlab.job.outcomes` | counter | `state` (`succeeded`, `failed`), `final_stage` | end-to-end job results |
+| `comixlab.worker.drain.messages` | counter | `worker_pool` | worker throughput |
+
+Queue depth is reported by workers at the start and end of each drain (see ADR-0015). It is only
+reported while a worker runs; add Azure Monitor `QueueMessageCount` on `stcxlqueuesdev` for a
+worker-independent view.
+
+### 3. Structured JSON Logs & Probes
+- **API HTTP logs:** `RequestContextMiddleware` emits `http_request_completed` with `request_id`, `method`, `path`, `status_code`, `duration_ms`, plus `trace_id`/`span_id` when tracing is active.
+- **Worker event logs:** `apps/worker/events.py` emits JSON lines with `workspace_id`, `project_id`, `job_id`, `stage`, `trace_id`, `span_id`, and `duration_ms` on failures.
+- **Readiness probe:** `GET /readyz` executes `SELECT 1` against Postgres when configured and returns `503` if the database is unreachable.
+- **Stage timestamps:** `stage_runs.started_at` and `stage_runs.completed_at` (Alembic migration `0002_stage_run_timestamps`) record per-stage execution windows in Postgres.
+
+## Connecting Grafana Cloud Free + Sentry Free
+
+1. Create free accounts on [Grafana Cloud](https://grafana.com/) and [Sentry](https://sentry.io/).
+2. In Grafana Cloud (**Connections → OpenTelemetry (OTLP) → Configure**), generate an OTLP token and copy the base OTLP endpoint and `Authorization=Basic ...` header.
+3. Store the three secrets in Azure Key Vault (`kv-cxl-dev`); infra maps them into the API and both worker jobs:
+   - `COMIXLAB-OBS-SENTRY-DSN` -> `COMIXLAB_OBS_SENTRY_DSN`
+   - `COMIXLAB-OBS-OTEL-OTLP-ENDPOINT` -> `COMIXLAB_OBS_OTEL_OTLP_ENDPOINT`
+   - `COMIXLAB-OBS-OTEL-OTLP-HEADERS` -> `COMIXLAB_OBS_OTEL_OTLP_HEADERS` (value `Authorization=Basic%20<base64 of instanceId:token>`; keep `%20`)
+4. Import `docs/observability/comixlab-overview-dashboard.json` (**Dashboards -> New -> Import**).
+5. Import `docs/observability/comixlab-alert-rules.yaml` (**Alerting -> Alert rules -> Import**) and attach a contact point (email/Slack).
+
+## Rollout order
+
+1. **Run the Alembic migration first:** `COMIXLAB_DATABASE_URL=<dev url> uv run alembic upgrade head` applies
+   `0002_stage_run_timestamps` (two nullable columns, safe on a live table). The new images select those
+   columns, so deploy them only after the migration has run.
+2. Deploy the API and worker images, then restart the API revision.
+3. Run one job so the worker metrics exist, then import the dashboard and alert rules.
+
+Worker counters come from short-lived processes, each with a unique `service.instance.id`, so the
+dashboard and alert rules read them with `max_over_time` (summed across processes) rather than
+`increase()`/`rate()`. Exception messages never reach spans or Sentry (only exception types), and
+Sentry events carry no frame variables.
+
+## Debugging runbook
+
+| Symptom | Look at | Likely cause |
+| --- | --- | --- |
+| A job is stuck in `running` | **Backlog by queue** and **Queue delivery outcomes**; Sentry; logs by `job_id` | worker not starting (KEDA, identity, image), or retries exhausted |
+| Backlog never returns to 0 | `ComixLabQueueBacklogNotDraining`; worker job executions in Azure | workers failing on start or too slow |
+| Messages wait long | **Queue wait p50/p95** | too few workers or a slow upstream stage |
+| Stage failures | **Stage failures by error code**, then open the trace via the log `trace_id` | see the `error_code` |
+| API 5xx | **API 5xx ratio**, `GET /readyz`, Sentry | database unreachable, bad deploy |
+| No data at all | Key Vault secrets, API/worker env (`COMIXLAB_OBS_*`), `flush_observability` logs | missing or wrong OTLP headers |

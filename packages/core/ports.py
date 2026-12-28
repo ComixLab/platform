@@ -155,6 +155,10 @@ class QueueConsumerPort(Protocol):
         """Make a failed message visible again after delay_seconds (not the full lease)."""
         ...
 
+    def approximate_depth(self, stage: StageName) -> int:
+        """Approximate number of messages waiting in the stage queue (backlog gauge)."""
+        ...
+
 
 class MediaProcessorPort(Protocol):
     """Media inspection and normalization port backed by FFmpeg/FFprobe."""

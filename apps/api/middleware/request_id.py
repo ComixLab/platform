@@ -34,11 +34,13 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             method=request.method,
             path=request.url.path,
         )
+        status_code = 500
         try:
             response = await call_next(request)
+            status_code = response.status_code
         finally:
             duration_ms = round((time.perf_counter() - start) * 1000, 2)
-            logger.info("http_request_completed", duration_ms=duration_ms)
+            logger.info("http_request_completed", status_code=status_code, duration_ms=duration_ms)
             structlog.contextvars.clear_contextvars()
 
         response.headers[REQUEST_ID_HEADER] = request_id
