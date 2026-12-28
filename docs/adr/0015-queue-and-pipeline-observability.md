@@ -38,3 +38,17 @@ when their queues are empty, so there is no long-lived process that can poll que
   `stcxlqueuesdev` (zero code) and the "queue never empty" alert.
 - Metric label sets stay bounded (queues, stages, a fixed set of events), so cardinality is low.
 - Adding a stage adds a queue label value only; no dashboard change is needed.
+
+## Addendum: OTLP logs and per-pool service names
+
+- Logs are now also exported over OTLP (`/v1/logs`) next to traces and metrics: a structlog processor
+  covers API events and a stdlib handler covers the workers' JSON lines. Records are emitted inside the
+  active span, so Grafana correlates them by `trace_id`. OTel's own loggers are skipped to avoid a
+  feedback loop when the exporter fails. Azure Log Analytics collection is unchanged.
+- Each OTLP signal installs independently; one failing signal no longer disables the others.
+- Worker `service.name` defaults to `comixlab-worker-<pool>`. Before this, the AI worker reported itself
+  as `comixlab-worker-media`.
+- The OpenTelemetry packages now require `>=1.46.0` (the stable logs API paths); `uv.lock` already
+  resolved 1.46.2. No new dependency was added.
+- The API now injects the trace carrier into queue messages it enqueues (`with_trace_context`), so a
+  request and its worker stages share one trace.
