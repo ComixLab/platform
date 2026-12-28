@@ -8,6 +8,7 @@ from typing import Protocol
 from packages.core.domain import (
     AuthPrincipal,
     CompletedPart,
+    ComposeRequest,
     Job,
     JobState,
     MediaAnalysisDocument,
@@ -16,8 +17,6 @@ from packages.core.domain import (
     MediaProbe,
     MultipartUploadInit,
     NormalizedRect,
-    PageFormatPreset,
-    PagePlanDocument,
     PagePlanResult,
     Project,
     PublicationComposeResult,
@@ -33,7 +32,6 @@ from packages.core.domain import (
     StorySignals,
     StylePreset,
     StylizedPanelAsset,
-    StylizedPanelsDocument,
     TranscriptDocument,
     TranscriptResult,
 )
@@ -271,18 +269,4 @@ class PublicationComposerPort(Protocol):
     @property
     def composer_id(self) -> str: ...
 
-    def compose(
-        self,
-        *,
-        job_id: str,
-        workspace_id: str,
-        project_id: str,
-        page_plan_key: str,
-        stylized_key: str,
-        cache_key: str,
-        panel_bucket: str,
-        page_plan: PagePlanDocument,
-        stylized: StylizedPanelsDocument,
-        page_format: PageFormatPreset | None = None,
-        dpi: int | None = None,
-    ) -> PublicationComposeResult: ...
+    def compose(self, request: ComposeRequest) -> PublicationComposeResult: ...
