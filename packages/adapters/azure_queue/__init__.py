@@ -96,6 +96,7 @@ class AzureStorageQueueWorkflowAdapter:
                     message=message,
                     receipt=QueueReceipt(message_id=str(raw.id), pop_receipt=str(raw.pop_receipt)),
                     dequeue_count=int(getattr(raw, "dequeue_count", 1) or 1),
+                    enqueued_at=getattr(raw, "inserted_on", None),
                 )
             )
         return results
@@ -104,6 +105,10 @@ class AzureStorageQueueWorkflowAdapter:
         queue_name = stage.value.replace(".", "-")
         queue_client = self._client.get_queue_client(queue_name)
         queue_client.delete_message(receipt.message_id, receipt.pop_receipt)
+
+    def approximate_depth(self, stage: StageName) -> int:
+        queue_client = self._client.get_queue_client(stage.value.replace(".", "-"))
+        return int(queue_client.get_queue_properties().approximate_message_count or 0)
 
     def set_retry_delay(self, stage: StageName, receipt: QueueReceipt, delay_seconds: int) -> None:
         queue_name = stage.value.replace(".", "-")

@@ -14,6 +14,12 @@ from packages.adapters.observability.metrics import (
     record_stage_metric,
     stage_span,
 )
+from packages.adapters.observability.queue_metrics import (
+    record_job_outcome,
+    record_queue_depth,
+    record_queue_event,
+    record_queue_wait,
+)
 
 __all__ = [
     "capture_stage_exception",
@@ -25,6 +31,10 @@ __all__ = [
     "inject_trace_context",
     "parse_otlp_headers",
     "record_drain_metric",
+    "record_job_outcome",
+    "record_queue_depth",
+    "record_queue_event",
+    "record_queue_wait",
     "record_stage_metric",
     "stage_span",
 ]

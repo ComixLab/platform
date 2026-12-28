@@ -20,6 +20,7 @@ from packages.core.domain import (
     SourceAsset,
     StageMessage,
     StageName,
+    utc_now,
 )
 from packages.core.errors import StorageObjectNotFoundError
 
@@ -133,7 +134,7 @@ class InMemoryWorkflowAdapter:
             pop_receipt=f"pop_{uuid4().hex}",
         )
         self._queues.setdefault(message.stage, []).append(
-            QueuedStageMessage(message=message, receipt=receipt)
+            QueuedStageMessage(message=message, receipt=receipt, enqueued_at=utc_now())
         )
 
     def receive_messages(
@@ -157,12 +158,16 @@ class InMemoryWorkflowAdapter:
                     message=item.message,
                     receipt=item.receipt,
                     dequeue_count=count,
+                    enqueued_at=item.enqueued_at,
                 )
             )
         return delivered
 
     def delete_message(self, stage: StageName, receipt: QueueReceipt) -> None:
         self.deleted_receipts.append((stage, receipt))
+
+    def approximate_depth(self, stage: StageName) -> int:
+        return len(self._queues.get(stage, []))
 
     def set_retry_delay(self, stage: StageName, receipt: QueueReceipt, delay_seconds: int) -> None:
         self.retry_delays.append((stage, receipt, delay_seconds))

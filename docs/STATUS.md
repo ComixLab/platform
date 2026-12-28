@@ -31,6 +31,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | KEDA unattended start (media and AI queues) | Done | Verified 2026-12-26 |
 | Code-quality gates: size limits, duplicate-block check, Ruff PLR2004/PLR0913 | Done | `scripts/check_code_size.py`, `scripts/check_duplicates.py`, `pyproject.toml`; AI reviewers told to check cross-file DRY and magic values |
 | Checkpointed stage handoff (output key saved before publishing; replay reuses it) | Done | ADR-0013; `StageHandoff.resume`, `StageHandlers._checkpoint` |
+| Queue backlog, wait-time, delivery-outcome and job-outcome metrics; Grafana dashboard and alert rules | Done | ADR-0015; `comixlab.queue.*`, `comixlab.job.outcomes`, `docs/observability/` |
 | ASR eval (`evals/asr`) | Built | English and Hindi (FLEURS). Hinglish loader open |
 | API docs (Swagger `/docs`, exported OpenAPI spec) | Built | ADR-0007; PR #34 |
 | Web app, editor, export | Open | |
@@ -57,4 +58,5 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 | Prune losing Stage 6 story builder (`heuristic` vs `single_scene`) or add LLM strategy after eval | R1-Beta / after alpha eval |
 | Prune losing Stage 7 page planner (`heuristic` vs `single_page`) or add LLM strategy after eval | R1-Beta / after alpha eval |
 | Evaluate Stage 8 stylizer presets (`comic_ink`, `halftone_pop`, `clean`) on real footage | After Stage 8 dev E2E |
+| Worker-independent queue depth (Azure Monitor `QueueMessageCount` on `stcxlqueuesdev` in Grafana) | Covers the case where no worker can start; see ADR-0015 |
 | Postgres cost verification (Students free-offer claim unverified) | Now (owner) |

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,15 @@ from packages.adapters.postgres import (
     create_db_engine,
 )
 from packages.adapters.postgres.models import StageRunModel
-from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
+from packages.core.domain import (
+    Job,
+    JobState,
+    Project,
+    SourceAsset,
+    StageName,
+    StageRun,
+    utc_now,
+)
 from packages.core.errors import PersistenceError
 
 
@@ -465,3 +474,44 @@ def test_job_save_keeps_the_first_recorded_stage_output(tmp_path: Path) -> None:
     jobs.save(_job("ws/second.v1.json", JobState.RUNNING))  # duplicate must not replace it
     saved = jobs.get(workspace_id="ws_alpha", job_id="job_o")
     assert saved is not None and saved.stages[0].output_key == "ws/first.v1.json"
+
+
+def test_job_save_clears_completed_at_for_a_retried_attempt(tmp_path: Path) -> None:
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_t",
+            workspace_id="ws_alpha",
+            title="T",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    ended = utc_now()
+
+    def _job(attempt: int, completed_at: datetime | None, status: JobState) -> Job:
+        return Job(
+            id="job_t",
+            workspace_id="ws_alpha",
+            project_id="prj_t",
+            idempotency_key="k",
+            state=JobState.RUNNING,
+            stages=[
+                StageRun(
+                    stage=StageName.STYLIZE,
+                    status=status,
+                    attempt=attempt,
+                    started_at=ended,
+                    completed_at=completed_at,
+                )
+            ],
+        )
+
+    jobs.create(_job(0, None, JobState.QUEUED))
+    jobs.save(_job(1, ended, JobState.FAILED))
+    jobs.save(_job(2, None, JobState.RUNNING))  # the retry clears the failed attempt's end time
+    retried = jobs.get(workspace_id="ws_alpha", job_id="job_t")
+    assert retried is not None and retried.stages[0].completed_at is None
+    jobs.save(_job(1, ended, JobState.FAILED))  # a stale writer from attempt 1 must not restore it
+    stale = jobs.get(workspace_id="ws_alpha", job_id="job_t")
+    assert stale is not None and stale.stages[0].completed_at is None

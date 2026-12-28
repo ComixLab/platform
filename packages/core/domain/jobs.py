@@ -90,3 +90,4 @@ class QueuedStageMessage:
     message: StageMessage
     receipt: QueueReceipt
     dequeue_count: int = 1
+    enqueued_at: datetime | None = None  # queue insertion time; drives queue-wait metrics

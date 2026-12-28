@@ -7,7 +7,12 @@ import time
 from apps.worker.events import log_event
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
-from packages.adapters.observability import capture_stage_exception, record_stage_metric, stage_span
+from packages.adapters.observability import (
+    capture_stage_exception,
+    record_job_outcome,
+    record_stage_metric,
+    stage_span,
+)
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun, utc_now
 from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import (
@@ -140,6 +145,8 @@ class StageRunner:
             "waiting_for_user" if stage_run.status == JobState.WAITING_FOR_USER else "succeeded"
         )
         record_stage_metric(stage=message.stage.value, outcome=outcome, duration_ms=duration_ms)
+        if message.stage == TERMINAL_STAGE and job.state == JobState.SUCCEEDED:
+            record_job_outcome(state=JobState.SUCCEEDED.value, final_stage=message.stage.value)
 
     def _handle_failure(
         self,
@@ -160,6 +167,8 @@ class StageRunner:
             duration_ms=duration_ms,
             error_code=type(exc).__name__,
         )
+        if job.state == JobState.FAILED:
+            record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
         if not isinstance(exc, PermanentStageError):
             capture_stage_exception(
                 exc,
@@ -233,6 +242,7 @@ class StageRunner:
         stage_run.completed_at = utc_now()
         job.state = JobState.FAILED
         self._jobs.save(job)
+        record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
         log_event(message, "stage_failed", error_code=error_code)
 
     def _settle_checkpointed(

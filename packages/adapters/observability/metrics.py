@@ -6,6 +6,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from packages.adapters.observability.instruments import counter, histogram
+
 
 def current_trace_fields() -> dict[str, str]:
     """Return active OTel trace_id and span_id as hex strings when recording."""
@@ -93,37 +95,26 @@ def record_stage_metric(
     error_code: str = "",
 ) -> None:
     """Record stage run count and latency histogram via OpenTelemetry Metrics."""
-    try:
-        from opentelemetry import metrics
-    except ImportError:
-        return
-    meter = metrics.get_meter("comixlab.worker")
-    runs_counter = meter.create_counter(
+    runs = counter(
         "comixlab.stage.runs",
-        description="Total pipeline stage executions by stage, outcome, and error code.",
+        "Total pipeline stage executions by stage, outcome, and error code.",
     )
-    latency_hist = meter.create_histogram(
-        "comixlab.stage.duration_ms",
-        unit="ms",
-        description="Pipeline stage execution duration in milliseconds.",
+    latency = histogram(
+        "comixlab.stage.duration_ms", "Pipeline stage execution duration in milliseconds."
     )
-    attrs = {"stage": stage, "outcome": outcome, "error_code": error_code}
-    runs_counter.add(1, attributes=attrs)
-    latency_hist.record(duration_ms, attributes={"stage": stage, "outcome": outcome})
+    if runs is not None:
+        runs.add(1, attributes={"stage": stage, "outcome": outcome, "error_code": error_code})
+    if latency is not None:
+        latency.record(duration_ms, attributes={"stage": stage, "outcome": outcome})
 
 
 def record_drain_metric(*, worker_pool: str, processed: int) -> None:
     """Record messages processed per worker drain invocation."""
-    try:
-        from opentelemetry import metrics
-    except ImportError:
-        return
-    meter = metrics.get_meter("comixlab.worker")
-    counter = meter.create_counter(
-        "comixlab.worker.drain.messages",
-        description="Total queue messages processed by worker pool.",
+    drained = counter(
+        "comixlab.worker.drain.messages", "Total queue messages processed by worker pool."
     )
-    counter.add(processed, attributes={"worker_pool": worker_pool})
+    if drained is not None:
+        drained.add(processed, attributes={"worker_pool": worker_pool})
 
 
 def capture_stage_exception(

@@ -111,6 +111,7 @@ def sync_stages(row: JobModel, job: Job) -> None:
             continue
         model.stage = stage.stage.value
         model.status = stage.status.value
+        is_newer_attempt = stage.attempt >= (model.attempt or 0)
         model.attempt = max(model.attempt or 0, stage.attempt)
         if model.output_key is None:  # first recorded output wins (ADR-0013)
             model.cache_key = stage.cache_key
@@ -118,5 +119,5 @@ def sync_stages(row: JobModel, job: Job) -> None:
         model.error_code = stage.error_code
         if stage.started_at is not None and model.started_at is None:
             model.started_at = stage.started_at
-        if stage.completed_at is not None:
+        if is_newer_attempt:  # a retry clears the failed attempt's end time; a stale writer can't
             model.completed_at = stage.completed_at
