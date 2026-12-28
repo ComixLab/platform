@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import dataclasses
 
-from packages.core.domain import StylePreset, DEFAULT_COMPOSER_DPI, DEFAULT_PAGE_FORMAT, PageFormatPreset
+from packages.core.domain import (
+    DEFAULT_COMPOSER_DPI,
+    DEFAULT_PAGE_FORMAT,
+    PageFormatPreset,
+    StylePreset,
+)
 
 
 @dataclasses.dataclass(frozen=True)
