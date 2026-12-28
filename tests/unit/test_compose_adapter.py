@@ -14,7 +14,12 @@ from packages.adapters.publication_composer.adapter import (
     detect_script,
     resolve_panel_frame,
 )
-from packages.core.domain import NormalizedRect, StylizedPanelsDocument, publication_to_dict
+from packages.core.domain import (
+    ComposeRequest,
+    NormalizedRect,
+    StylizedPanelsDocument,
+    publication_to_dict,
+)
 from packages.core.errors import PublicationCompositionError
 from tests.unit.compose_fixtures import (
     JOB_ID,
@@ -64,15 +69,17 @@ def test_comic_composer_fuses_plan_and_stylized_into_valid_schema() -> None:
     stylized = sample_stylized(plan_key)
     composer = ComicPublicationComposer()
     result = composer.compose(
-        job_id=JOB_ID,
-        workspace_id=WS_ID,
-        project_id=PRJ_ID,
-        page_plan_key=plan_key,
-        stylized_key=f"{WS_ID}/{PRJ_ID}/stylized/{JOB_ID}/stylized.abcdef123456.v1.json",
-        cache_key="compose_cache_001",
-        panel_bucket=PANEL_BUCKET,
-        page_plan=plan,
-        stylized=stylized,
+        ComposeRequest(
+            job_id=JOB_ID,
+            workspace_id=WS_ID,
+            project_id=PRJ_ID,
+            page_plan_key=plan_key,
+            stylized_key=f"{WS_ID}/{PRJ_ID}/stylized/{JOB_ID}/stylized.abcdef123456.v1.json",
+            cache_key="compose_cache_001",
+            panel_bucket=PANEL_BUCKET,
+            page_plan=plan,
+            stylized=stylized,
+        )
     )
     doc = result.document
     assert doc.publication_id == f"pub_{JOB_ID}"
@@ -107,15 +114,17 @@ def test_comic_composer_raises_when_stylized_panel_missing() -> None:
     )
     with pytest.raises(PublicationCompositionError, match="panel_2"):
         ComicPublicationComposer().compose(
-            job_id=JOB_ID,
-            workspace_id=WS_ID,
-            project_id=PRJ_ID,
-            page_plan_key=plan_key,
-            stylized_key="stylized.v1.json",
-            cache_key="k",
-            panel_bucket=PANEL_BUCKET,
-            page_plan=plan,
-            stylized=partial,
+            ComposeRequest(
+                job_id=JOB_ID,
+                workspace_id=WS_ID,
+                project_id=PRJ_ID,
+                page_plan_key=plan_key,
+                stylized_key="stylized.v1.json",
+                cache_key="k",
+                panel_bucket=PANEL_BUCKET,
+                page_plan=plan,
+                stylized=partial,
+            )
         )
 
 
