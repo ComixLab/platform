@@ -86,7 +86,7 @@ class WorkerSettings(BaseSettings):
         DEFAULT_PAGE_FORMAT
     )
     composer_dpi: int = Field(default=DEFAULT_COMPOSER_DPI, ge=72, le=600)
-    # Default stub: the shipped worker image has no Playwright/Chromium/fonts yet (ADR-0017).
+    # Default stub: only the render image (Dockerfile.render) ships Playwright, Chromium and fonts.
     exporter_backend: Literal["stub", "playwright"] = "stub"
     exporter_target: ExportTarget = DEFAULT_EXPORT_TARGET
     # os.pathsep-separated directories searched for the comic fonts embedded in exports.

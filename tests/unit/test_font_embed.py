@@ -15,6 +15,7 @@ from packages.adapters.publication_exporter.adapter import (
     StubPublicationExporter,
 )
 from packages.adapters.publication_exporter.font_embed import (
+    FontFace,
     FontNotFoundError,
     font_face_css,
     required_font_families,
@@ -111,3 +112,10 @@ def test_worker_wiring_passes_font_dirs_and_chromium_path(tmp_path: Path) -> Non
     assert isinstance(exporter, PlaywrightPublicationExporter)
     assert exporter._font_dirs == (tmp_path, Path("/opt/fonts"))
     assert exporter._chromium_path == "/usr/bin/chromium"
+
+
+def test_font_face_css_strips_css_breaking_characters_from_family(tmp_path: Path) -> None:
+    font = tmp_path / "x.ttf"
+    font.write_bytes(b"fontbytes")
+    css = font_face_css((FontFace("In'ter}\\", font, "400", "normal"),))
+    assert "font-family: 'Inter'" in css

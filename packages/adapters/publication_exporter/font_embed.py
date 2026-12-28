@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from packages.core.domain import PublicationDocument
-from packages.core.errors import PublicationExportError
+from packages.core.errors import PublicationExportConfigError
 
 _FONT_SUFFIXES: dict[str, tuple[str, str]] = {
     ".woff2": ("font/woff2", "woff2"),
@@ -29,18 +29,16 @@ _WEIGHT_VARIABLE = "100 900"
 # Always embedded when present (never required): Devanagari fallback in the CSS stack.
 OPTIONAL_FALLBACK_FAMILIES = ("Noto Sans Devanagari",)
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
+_CSS_UNSAFE = re.compile(r"[^A-Za-z0-9 _-]")
 _STEM_SPLIT = re.compile(r"[-_\[ ]")
 _SKIPPED_WEIGHTS = re.compile(r"light|thin|medium|black|heavy|semibold|condensed|extra")
 
 
-class FontNotFoundError(PublicationExportError):
+class FontNotFoundError(PublicationExportConfigError):
     """A required font family is missing from the configured font directories.
 
-    Deterministic configuration error: retrying cannot help, so it is not retryable.
+    Deterministic configuration error (not retryable): retrying cannot help.
     """
-
-    retryable = False
-
 
 @dataclass(frozen=True)
 class FontFace:
@@ -143,8 +141,9 @@ def font_face_css(faces: tuple[FontFace, ...]) -> str:
     rules = []
     for face in faces:
         mime, fmt = _FONT_SUFFIXES[face.path.suffix.lower()]
+        family = _CSS_UNSAFE.sub("", face.family)
         rules.append(
-            f"@font-face {{ font-family: '{face.family}'; font-weight: {face.weight};"
+            f"@font-face {{ font-family: '{family}'; font-weight: {face.weight};"
             f" font-style: {face.style}; font-display: block;"
             f" src: url(data:{mime};base64,{_encoded(face.path)}) format('{fmt}'); }}"
         )
