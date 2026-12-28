@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://comixlab.dev/schemas/publication.v1.json",
+  "title": "PublicationDocument",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "publication_id",
+    "revision_id",
+    "format",
+    "job_id",
+    "workspace_id",
+    "project_id",
+    "page_plan_key",
+    "stylized_key",
+    "cache_key",
+    "composer_id",
+    "style_preset",
+    "reading_direction",
+    "page_spec",
+    "typography",
+    "pages"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "publication_id": { "type": "string", "minLength": 1 },
+    "revision_id": { "type": "string", "minLength": 1 },
+    "format": { "const": "comic" },
+    "job_id": { "type": "string", "minLength": 1 },
+    "workspace_id": { "type": "string", "minLength": 1 },
+    "project_id": { "type": "string", "minLength": 1 },
+    "page_plan_key": { "type": "string", "minLength": 1 },
+    "stylized_key": { "type": "string", "minLength": 1 },
+    "cache_key": { "type": "string", "minLength": 1 },
+    "composer_id": { "type": "string", "minLength": 1 },
+    "style_preset": { "enum": ["comic_ink", "halftone_pop", "clean"] },
+    "reading_direction": { "enum": ["ltr", "rtl"] },
+    "page_spec": { "$ref": "#/$defs/PageSpec" },
+    "typography": { "$ref": "#/$defs/TypographySpec" },
+    "pages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/PublicationPage" }
+    }
+  },
+  "$defs": {
+    "NormalizedRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 },
+        "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+      }
+    },
+    "PixelRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 },
+        "w": { "type": "integer", "minimum": 1 },
+        "h": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "PageSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format_preset",
+        "width_px",
+        "height_px",
+        "dpi",
+        "margin_px",
+        "gutter_px",
+        "bleed_px",
+        "background_color"
+      ],
+      "properties": {
+        "format_preset": { "enum": ["a4_portrait", "us_comic", "square", "webtoon_strip"] },
+        "width_px": { "type": "integer", "minimum": 1 },
+        "height_px": { "type": "integer", "minimum": 1 },
+        "dpi": { "type": "integer", "minimum": 72, "maximum": 600 },
+        "margin_px": { "type": "integer", "minimum": 0 },
+        "gutter_px": { "type": "integer", "minimum": 0 },
+        "bleed_px": { "type": "integer", "minimum": 0 },
+        "background_color": { "type": "string", "minLength": 1 }
+      }
+    },
+    "TypographySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latin_font",
+        "devanagari_font",
+        "caption_font",
+        "base_font_size_px",
+        "line_height"
+      ],
+      "properties": {
+        "latin_font": { "type": "string", "minLength": 1 },
+        "devanagari_font": { "type": "string", "minLength": 1 },
+        "caption_font": { "type": "string", "minLength": 1 },
+        "base_font_size_px": { "type": "integer", "minimum": 8 },
+        "line_height": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "PublicationBubble": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "beat_id",
+        "speaker",
+        "kind",
+        "text",
+        "language",
+        "script",
+        "anchor",
+        "box",
+        "tail_direction",
+        "font_family"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "beat_id": { "type": "string", "minLength": 1 },
+        "speaker": { "type": ["string", "null"] },
+        "kind": { "enum": ["speech", "thought", "shout", "whisper", "caption", "sfx"] },
+        "text": { "type": "string" },
+        "language": { "type": "string", "minLength": 1 },
+        "script": { "enum": ["latin", "devanagari", "mixed"] },
+        "anchor": {
+          "enum": [
+            "top_left",
+            "top_right",
+            "bottom_left",
+            "bottom_right",
+            "top_center",
+            "bottom_center"
+          ]
+        },
+        "box": { "$ref": "#/$defs/NormalizedRect" },
+        "tail_direction": {
+          "enum": ["none", "bottom_left", "bottom_right", "top_left", "top_right"]
+        },
+        "font_family": { "type": "string", "minLength": 1 }
+      }
+    },
+    "PublicationPanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "panel_id",
+        "scene_id",
+        "beat_ids",
+        "reading_order",
+        "box",
+        "frame",
+        "image_key",
+        "image_bucket",
+        "content_type",
+        "image_width",
+        "image_height",
+        "style_preset",
+        "is_placeholder",
+        "border_width_px",
+        "border_color",
+        "corner_radius_px",
+        "bubbles"
+      ],
+      "properties": {
+        "panel_id": { "type": "string", "minLength": 1 },
+        "scene_id": { "type": "string", "minLength": 1 },
+        "beat_ids": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "reading_order": { "type": "integer", "minimum": 1 },
+        "box": { "$ref": "#/$defs/NormalizedRect" },
+        "frame": { "$ref": "#/$defs/PixelRect" },
+        "image_key": { "type": "string", "minLength": 1 },
+        "image_bucket": { "type": "string", "minLength": 1 },
+        "content_type": { "type": "string", "minLength": 1 },
+        "image_width": { "type": "integer", "minimum": 1 },
+        "image_height": { "type": "integer", "minimum": 1 },
+        "style_preset": { "enum": ["comic_ink", "halftone_pop", "clean"] },
+        "is_placeholder": { "type": "boolean" },
+        "border_width_px": { "type": "integer", "minimum": 0 },
+        "border_color": { "type": "string", "minLength": 1 },
+        "corner_radius_px": { "type": "integer", "minimum": 0 },
+        "bubbles": { "type": "array", "items": { "$ref": "#/$defs/PublicationBubble" } }
+      }
+    },
+    "PublicationPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page_number",
+        "layout_id",
+        "width_px",
+        "height_px",
+        "background_color",
+        "panels"
+      ],
+      "properties": {
+        "page_number": { "type": "integer", "minimum": 1 },
+        "layout_id": { "type": "string", "minLength": 1 },
+        "width_px": { "type": "integer", "minimum": 1 },
+        "height_px": { "type": "integer", "minimum": 1 },
+        "background_color": { "type": "string", "minLength": 1 },
+        "panels": { "type": "array", "items": { "$ref": "#/$defs/PublicationPanel" } }
+      }
+    }
+  }
+}
