@@ -15,6 +15,7 @@ from packages.core.domain import (
     MediaNormalizeOutput,
     MediaProbe,
     MultipartUploadInit,
+    NormalizedRect,
     PagePlanResult,
     Project,
     QueuedStageMessage,
