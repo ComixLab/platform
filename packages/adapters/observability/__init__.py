@@ -127,15 +127,15 @@ def configure_otel(
             "service.version": service_version,
         }
     )
+    trace_url = _otlp_signal_endpoint(clean_endpoint, "traces")
     tracer_provider = TracerProvider(resource=resource)
     tracer_provider.add_span_processor(
-        BatchSpanProcessor(
-            OTLPSpanExporter(endpoint=_otlp_signal_endpoint(clean_endpoint, "traces"), headers=headers)
-        )
+        BatchSpanProcessor(OTLPSpanExporter(endpoint=trace_url, headers=headers))
     )
     trace.set_tracer_provider(tracer_provider)
+    metric_url = _otlp_signal_endpoint(clean_endpoint, "metrics")
     metric_reader = PeriodicExportingMetricReader(
-        OTLPMetricExporter(endpoint=_otlp_signal_endpoint(clean_endpoint, "metrics"), headers=headers)
+        OTLPMetricExporter(endpoint=metric_url, headers=headers)
     )
     metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[metric_reader]))
     return True
