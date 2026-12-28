@@ -14,6 +14,7 @@ from packages.adapters.panel_stylizer import (
 )
 from packages.adapters.panel_stylizer import adapter as adapter_mod
 from packages.adapters.panel_stylizer.filters import (
+    apply_halftone_pop,
     bounded_dimensions,
     crop_pixel_bounds,
     make_placeholder_canvas,
@@ -49,6 +50,9 @@ class _FakeArray:
         return self
 
     def __add__(self, other: int) -> _FakeArray:
+        return self
+
+    def clip(self, _lo: int, _hi: int) -> _FakeArray:
         return self
 
     def astype(self, _dtype: Any) -> _FakeArray:
@@ -165,6 +169,7 @@ def test_stub_stylizer_outputs_asset_and_handles_placeholder(tmp_path: Path) -> 
         max_dimension=1600,
     )
     assert dest.exists() and asset.size_bytes == dest.stat().st_size
+    assert asset.width == 1 and asset.height == 1
     assert asset.is_placeholder is True and asset.content_type == "image/jpeg"
 
 
@@ -227,6 +232,64 @@ def test_opencv_stylizer_error_and_timeout_paths(
             panel_id="p1_1",
             src_path=src,
             dest_path=tmp_path / "o2.jpg",
+            crop_box=NormalizedRect(0.0, 0.0, 1.0, 1.0),
+            style_preset="clean",
+            max_dimension=800,
+        )
+
+class _PixelArray:
+    def __init__(self, values: list[int], dtype: str = "uint8") -> None:
+        self.dtype = dtype
+        self.values = [v % 256 for v in values] if dtype == "uint8" else list(values)
+        self.shape = (1, len(values), 3)
+
+    def astype(self, dtype: str) -> _PixelArray:
+        return _PixelArray(self.values, dtype=dtype)
+
+    def __floordiv__(self, other: int) -> _PixelArray:
+        return _PixelArray([v // other for v in self.values], dtype=self.dtype)
+
+    def __mul__(self, other: int) -> _PixelArray:
+        return _PixelArray([v * other for v in self.values], dtype=self.dtype)
+
+    def __add__(self, other: int) -> _PixelArray:
+        return _PixelArray([v + other for v in self.values], dtype=self.dtype)
+
+    def clip(self, lo: int, hi: int) -> _PixelArray:
+        return _PixelArray([max(lo, min(hi, v)) for v in self.values], dtype=self.dtype)
+
+
+def test_apply_halftone_pop_clamps_high_values_without_uint8_wraparound() -> None:
+    class _PassCV2(_FakeCV2):
+        def cvtColor(self, img: Any, _code: int) -> Any:  # noqa: N802
+            return img
+
+        def split(self, img: Any) -> tuple[Any, Any, Any]:
+            return img, img, img
+
+        def merge(self, channels: Any) -> Any:
+            return channels[0]
+
+        def bitwise_and(self, img: Any, _other: Any, mask: Any = None) -> Any:
+            return img
+
+    pixels = _PixelArray([0, 239, 240, 255], dtype="uint8")
+    out = apply_halftone_pop(_PassCV2(), pixels)
+    assert out.dtype == "uint8"
+    assert out.values == [24, 216, 255, 255]
+
+
+def test_opencv_stylizer_enforces_post_encode_deadline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ticks = iter([0.0, 0.5, 0.9, 2.0])
+    monkeypatch.setattr(adapter_mod.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(adapter_mod, "_import_cv2_and_numpy", lambda: (_FakeCV2(), _FakeNumpy()))
+    with pytest.raises(PanelStylizationError, match="exceeded the configured time budget"):
+        OpenCVPanelStylizer(timeout_seconds=1.0).stylize_panel(
+            panel_id="p1_1",
+            src_path=None,
+            dest_path=tmp_path / "late.jpg",
             crop_box=NormalizedRect(0.0, 0.0, 1.0, 1.0),
             style_preset="clean",
             max_dimension=800,
