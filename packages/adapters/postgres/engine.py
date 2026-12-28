@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from packages.core.errors import PersistenceError
@@ -32,3 +32,10 @@ def translate_db_errors[**P, R](func: Callable[P, R]) -> Callable[P, R]:
             raise PersistenceError(str(exc)) from exc
 
     return wrapper
+
+
+@translate_db_errors
+def ping_db(engine: Engine) -> None:
+    """Execute a lightweight SELECT 1 probe against Postgres."""
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
