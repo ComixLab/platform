@@ -115,3 +115,23 @@ def test_a_failing_logs_install_does_not_disable_traces_and_metrics(
     assert observability.configure_otel(
         service_name="svc", environment="test", otlp_endpoint="http://localhost:4318"
     )
+
+
+def test_failing_provider_does_not_recurse_through_its_own_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import logging
+
+    from opentelemetry import logs
+
+    def _down(*_a: object, **_k: object) -> None:
+        raise OSError("down")
+
+    monkeypatch.setattr(logs, "get_logger", _down)
+    root = logging.getLogger()
+    handler = otel_logs.StdlibJsonLogHandler()
+    root.addHandler(handler)
+    try:
+        logging.getLogger("comixlab.worker").warning('{"event": "x"}')  # must not RecursionError
+    finally:
+        root.removeHandler(handler)

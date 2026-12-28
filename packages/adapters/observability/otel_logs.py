@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from collections.abc import MutableMapping
 from typing import Any
 
@@ -54,8 +55,23 @@ def _attributes(event_dict: MutableMapping[str, Any]) -> dict[str, str | int | f
     return attrs
 
 
-@telemetry_safe
+# Re-entry guard: a failing export is itself logged (e.g. `telemetry_call_failed`), and that log
+# line would re-enter `_emit` and recurse without bound.
+_state = threading.local()
+
+
 def _emit(event_dict: MutableMapping[str, Any]) -> None:
+    if getattr(_state, "emitting", False):
+        return
+    _state.emitting = True
+    try:
+        _emit_record(event_dict)
+    finally:
+        _state.emitting = False
+
+
+@telemetry_safe  # inside the guard: its failure warning must not re-enter `_emit`
+def _emit_record(event_dict: MutableMapping[str, Any]) -> None:
     from opentelemetry.logs import LogRecord, SeverityNumber, get_logger
 
     number, text = _SEVERITY.get(str(event_dict.get("level", "info")).lower(), (9, "INFO"))
