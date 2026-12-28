@@ -336,7 +336,7 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
 @pytest.mark.parametrize(
     ("pool", "expected"),
     [
-        ("media", (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE)),
+        ("media", (StageName.VALIDATE, StageName.NORMALIZE, StageName.ANALYZE, StageName.STYLIZE)),
         (
             "ai",
             (
@@ -356,6 +356,7 @@ def test_transcribe_stage_skips_idempotently_when_already_succeeded() -> None:
                 StageName.IDENTIFY_SPEAKERS,
                 StageName.BUILD_STORY,
                 StageName.PLAN_PAGES,
+                StageName.STYLIZE,
             ),
         ),
     ],
