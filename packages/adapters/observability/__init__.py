@@ -6,6 +6,7 @@ from typing import Any
 
 import structlog
 
+from packages.adapters.observability.instruments import latency_views
 from packages.adapters.observability.metrics import (
     capture_stage_exception,
     current_trace_fields,
@@ -103,7 +104,13 @@ def configure_sentry(*, dsn: str, environment: str, traces_sample_rate: float = 
         return False
     import sentry_sdk
 
-    sentry_sdk.init(dsn=clean_dsn, environment=environment, traces_sample_rate=traces_sample_rate)
+    sentry_sdk.init(
+        dsn=clean_dsn,
+        environment=environment,
+        traces_sample_rate=traces_sample_rate,
+        # Frame locals can hold transcript text and signed URLs; never send them.
+        data_collection={"stack_frame_variables": False, "user_info": False},
+    )
     return True
 
 
@@ -152,7 +159,9 @@ def _install_metrics(resource: Any, url: str, headers: dict[str, str] | None) ->
     from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 
     reader = PeriodicExportingMetricReader(OTLPMetricExporter(endpoint=url, headers=headers))
-    metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))
+    metrics.set_meter_provider(
+        MeterProvider(resource=resource, metric_readers=[reader], views=latency_views())
+    )
 
 
 def flush_observability(timeout_millis: int = 5_000) -> None:
