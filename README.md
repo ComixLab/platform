@@ -7,7 +7,7 @@ Licensed under the [Apache License 2.0](./LICENSE).
 ## Engineering Constitution & Standards
 Every human contributor and AI coding agent **must** read [`AGENTS.md`](./AGENTS.md) before modifying code:
 - **Hexagonal Architecture:** `packages/core` and `packages/modules/*` have zero vendor SDK imports (enforced by `import-linter`).
-- **SOLID, DRY & Clean Code:** Focused modules (`<= 300` lines), concise functions (`<= 40` lines, Ruff McCabe `C901 <= 10`), enforced by `scripts/check_code_size.py`, `scripts/check_duplicates.py` (copy-paste blocks) and Ruff `PLR2004`/`PLR0913` (magic values, parameter count) in `make check` and CI, plus *why*-focused docstrings/comments.
+- **SOLID, DRY & Clean Code:** Focused modules (`<= 300` lines), concise functions (`<= 40` lines, Ruff McCabe `C901 <= 10`), enforced by `scripts/check_code_size.py` in `make check` and CI, plus *why*-focused docstrings/comments.
 - **Contract-First Schemas:** Edit `packages/schemas/*` first and run `make codegen` (CI blocks schema drift).
 - **Zero-Drift Docs:** Every PR that changes architecture, commands, APIs, config, or folder structure must update all affected `README.md` and `docs/` files in the same PR.
 
@@ -37,8 +37,8 @@ platform/
 ├── packages/
 │   ├── core/                        # domain/ (entities by concern, re-exported flat) & typed Ports (zero vendor SDKs)
 │   ├── modules/                     # Isolated domain modules
-│   ├── adapters/                    # in_memory, r2 (boto3), azure_queue adapters, auth/ (ClerkAuthAdapter, DevHeaderAuthAdapter), media/ (FFmpegMediaAdapter for Stages 1-2)
-│   └── schemas/                     # StoryDocument v1.0 JSON Schema + OpenAPI 3.1 contract
+│   ├── adapters/                    # in_memory, r2 (boto3), azure_queue, auth/, media/, opencv_analysis/, faster_whisper/, speaker_diarization/, story_builder/, page_planner/, panel_stylizer/
+│   └── schemas/                     # StoryDocument, Speakers, PagePlan, StylizedPanels JSON Schemas + OpenAPI 3.1 contract
 ├── scripts/
 │   └── codegen_schemas.py           # Schema validator & codegen entrypoint
 ├── tests/
@@ -93,11 +93,11 @@ Interactive docs are served by the API itself: `/docs` (Swagger UI), `/redoc`, `
 - `COMIXLAB_API_DOCS_ENABLED` forces docs on/off; unset means on everywhere except `COMIXLAB_ENV=prod`.
 - The committed spec is `packages/schemas/generated/openapi.v1.json` (exported from the app by `make codegen`; CI fails on drift). See ADR-0007.
 
-## Worker Pools & Stages 1–7 Pipeline
+## Worker Pools & Stages 1–8 Pipeline
 
-The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), Stage 3 (transcribe), Stage 4 (analyze), Stage 5 (identify-speakers), Stage 6 (build-story), and Stage 7 (plan-pages) routed by `COMIXLAB_WORKER_POOL`:
+The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), Stage 3 (transcribe), Stage 4 (analyze), Stage 5 (identify-speakers), Stage 6 (build-story), Stage 7 (plan-pages), and Stage 8 (stylize) routed by `COMIXLAB_WORKER_POOL`:
 
-- `COMIXLAB_WORKER_POOL=media`: Runs Stages 1, 2, and 4 (`VALIDATE`, `NORMALIZE`, `ANALYZE`) using `apps/worker/Dockerfile` (FFmpeg + `media` dependency group with OpenCV and pinned YuNet ONNX).
+- `COMIXLAB_WORKER_POOL=media`: Runs Stages 1, 2, 4, and 8 (`VALIDATE`, `NORMALIZE`, `ANALYZE`, `STYLIZE`) using `apps/worker/Dockerfile` (FFmpeg + `media` dependency group with OpenCV and pinned YuNet ONNX).
 - `COMIXLAB_WORKER_POOL=ai`: Runs Stages 3, 5, 6, and 7 (`TRANSCRIBE`, `IDENTIFY_SPEAKERS`, `BUILD_STORY`, `PLAN_PAGES`) using `apps/worker/Dockerfile.ai`, `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`), `packages/adapters/speaker_diarization/`, `packages/adapters/story_builder/`, and `packages/adapters/page_planner/`.
 - `COMIXLAB_WORKER_POOL=all`: Runs all configured stages in a single worker process (useful for local development and tests).
 
@@ -109,13 +109,13 @@ Stage 3 consumes `audio_track_key`, writes `transcript.v1.json` (`packages/schem
 
 Stage 4 (`packages/adapters/opencv_analysis/`) analyzes `video_normalized.mp4` for shot boundaries, Laplacian sharpness, and face boxes using a swappable `FaceDetectorStrategy` (`COMIXLAB_FACE_DETECTOR=yunet|haar|none`, default `yunet` with pinned `/opt/models/yunet.onnx`). Candidate JPEGs are stored in `cxl-working-media-<env>` and durable `analysis.v1.json` (`packages/schemas/media_analysis.v1.json`) in `cxl-story-documents-<env>`, and enqueues Stage 5 (`comixlab.ai.identify-speakers`). Following our eval-then-prune policy (ADR-0008), losing candidate strategies are removed once benchmarked. Outside the media Docker image (where the ONNX model is baked at `/opt/models/yunet.onnx` in `apps/worker/Dockerfile`), `COMIXLAB_FACE_DETECTOR=yunet` (default) requires `COMIXLAB_FACE_MODEL_PATH`; alternatively, set `COMIXLAB_FACE_DETECTOR=haar` or `none` for local development without the ONNX file.
 
-
 Stage 5 (`packages/adapters/speaker_diarization/`, ADR-0009) groups transcript segments behind the swappable `SpeakerDiarizationPort` (`COMIXLAB_DIARIZER_BACKEND=pause_heuristic|single_speaker|stub`, default `pause_heuristic`) and pauses the job in `waiting_for_user`. Review detected speakers via `GET /v1/jobs/{job_id}/speakers` and confirm character mappings via `POST /v1/jobs/{job_id}/confirm-speakers` (every detected speaker needs a mapping; `character_id: null` skips one; a video with no speakers confirms with `{}`) to resume the pipeline.
 
 Stage 6 (`packages/adapters/story_builder/`, ADR-0011) fuses transcript, analysis, confirmed characters/mappings, and optional `must_include` / `must_exclude` signals behind the swappable `StoryBuilderPort` (`COMIXLAB_STORY_BUILDER_BACKEND=heuristic|single_scene|stub`, default `heuristic`). It writes an immutable `StoryDocumentV1` (`packages/schemas/story_document.v1.schema.json`) to `stories/<job_id>/story.<token>.v1.json` in `cxl-story-documents-<env>`, enqueues Stage 7 (`comixlab.ai.plan-pages`), and serves it via `GET /v1/jobs/{job_id}/story`.
 
-Stage 7 (`packages/adapters/page_planner/`, ADR-0012) selects panels, condenses bubble dialogue (preserving `original_text` verbatim), computes face-preserving smart-crop boxes and face-avoiding bubble anchors, and plans comic page layouts behind the swappable `PagePlannerPort` (`COMIXLAB_PAGE_PLANNER_BACKEND=heuristic|single_page|stub`, default `heuristic`). It writes an immutable `PagePlanDocumentV1` (`packages/schemas/page_plan.v1.json`) to `page-plans/<job_id>/page_plan.<token>.v1.json` in `cxl-story-documents-<env>`, marks the job `succeeded`, and serves it via `GET /v1/jobs/{job_id}/page-plan`.
+Stage 7 (`packages/adapters/page_planner/`, ADR-0012) selects panels, condenses bubble dialogue (preserving `original_text` verbatim), computes face-preserving smart-crop boxes and face-avoiding bubble anchors, and plans comic page layouts behind the swappable `PagePlannerPort` (`COMIXLAB_PAGE_PLANNER_BACKEND=heuristic|single_page|stub`, default `heuristic`). It writes an immutable `PagePlanDocumentV1` (`packages/schemas/page_plan.v1.json`) to `page-plans/<job_id>/page_plan.<token>.v1.json` in `cxl-story-documents-<env>`, enqueues Stage 8 (`comixlab.media.stylize`), and serves it via `GET /v1/jobs/{job_id}/page-plan`.
 
+Stage 8 (`packages/adapters/panel_stylizer/`, ADR-0013) smart-crops candidate frames from `cxl-working-media-<env>` and applies comic filters behind the swappable `PanelStylizerPort` (`COMIXLAB_STYLIZER_BACKEND=opencv|stub`, `COMIXLAB_STYLIZER_STYLE=comic_ink|halftone_pop|clean`, default `comic_ink`). It uploads stylized panel JPEGs to `cxl-panel-assets-<env>`, writes an immutable `StylizedPanelsDocument` v1.0 (`packages/schemas/stylized_panels.v1.json`) to `stylized/<job_id>/stylized.<token>.v1.json` in `cxl-story-documents-<env>`, marks the job `succeeded`, and serves it via `GET /v1/jobs/{job_id}/stylized-panels`.
 
 ## Automated Gemini Review
 - **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; CI fails if they differ); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
@@ -127,5 +127,5 @@ Stage 7 (`packages/adapters/page_planner/`, ADR-0012) selects panels, condenses 
 - **Technical Design:** [`docs/architecture/TECHNICAL_DESIGN.md`](./docs/architecture/TECHNICAL_DESIGN.md)
 - **Infrastructure & Operations ($0 Dev Stack):** [`docs/architecture/INFRASTRUCTURE.md`](./docs/architecture/INFRASTRUCTURE.md)
 - **Architecture diagram (topology, hexagonal layers, pipeline, request flow, delivery):** [`docs/architecture/comixlab-architecture.excalidraw`](./docs/architecture/comixlab-architecture.excalidraw). Open it at <https://excalidraw.com> via menu > Open (or Cmd+O). Update it in the same PR as any change to stages, queues, ports, or topology.
-- **ADRs:** [`0001`](./docs/adr/0001-hexagonal-modular-monolith.md), [`0002`](./docs/adr/0002-postgres-sqlalchemy-alembic-persistence.md), [`0013` checkpointed stage handoff](./docs/adr/0013-checkpointed-stage-handoff.md) (a stage records its output key before publishing the next stage, so a worker killed mid-handoff replays the same artifact; see also ADR-0011/0012)
+- **ADRs:** [`0001`](./docs/adr/0001-hexagonal-modular-monolith.md), [`0002`](./docs/adr/0002-postgres-sqlalchemy-alembic-persistence.md), [`0013`](./docs/adr/0013-panel-stylizer.md)
 - **Approved Models, Fonts & Binaries:** [`docs/LICENSES.md`](./docs/LICENSES.md)
