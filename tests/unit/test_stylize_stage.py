@@ -14,7 +14,9 @@ from apps.api.dependencies import build_container
 from apps.api.main import create_app
 from apps.api.stylized_panels_dto import StylizedPanelsResponse
 from apps.worker.config import WorkerSettings
+from apps.worker.handoff import StageHandoff
 from apps.worker.runner import TERMINAL_STAGE, StageRunner
+from apps.worker.stages import stylize as stylize_mod
 from apps.worker.stages.plan_parsing import parse_page_plan
 from apps.worker.stages.stylize import run_stylize_stage
 from apps.worker.wiring import stages_for_pool
@@ -29,7 +31,7 @@ from packages.core.domain import (
     StageRun,
     page_plan_to_dict,
 )
-from packages.core.errors import PermanentStageError
+from packages.core.errors import PanelStylizationError, PermanentStageError
 from tests.unit.stylize_fixtures import (
     JOB_ID,
     PANEL_BUCKET,
@@ -219,3 +221,68 @@ def test_get_stylized_panels_500_for_foreign_missing_corrupt_and_dto() -> None:
 
     with pytest.raises(ValidationError):
         StylizedPanelsResponse.model_validate(json.loads('{"schema_version": "1.0"}'))
+
+
+def test_parse_page_plan_allows_empty_beat_ids_and_rejects_unhashable_fields() -> None:
+    data = page_plan_to_dict(sample_page_plan())
+    data["pages"][0]["panels"][0]["beat_ids"] = []
+    parsed = parse_page_plan(data)
+    assert parsed.pages[0].panels[0].beat_ids == ()
+
+    bad_dir = dict(data, reading_direction=[])
+    with pytest.raises(PermanentStageError, match="reading_direction"):
+        parse_page_plan(bad_dir)
+
+    data["pages"][0]["panels"][0]["bubbles"] = [{"kind": [], "anchor": "top_left"}]
+    with pytest.raises(PermanentStageError, match="bubble kind or anchor"):
+        parse_page_plan(data)
+
+
+def test_stylize_missing_upstream_plan_and_stage_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    empty_storage = InMemoryStorageAdapter()
+    missing_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.missing.v1.json"
+    missing_msg = StageMessage(
+        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
+        {"page_plan_key": missing_key},
+    )
+    with pytest.raises(PermanentStageError):
+        run_stylize_stage(
+            missing_msg, storage=empty_storage, stylizer=StubPanelStylizer(),
+            working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
+        )
+
+    storage = InMemoryStorageAdapter()
+    plan_key, _ = seed_stage8_inputs(storage)
+    ticks = iter([0.0, 0.2, 0.5, 2.0])
+    monkeypatch.setattr(stylize_mod.time, "monotonic", lambda: next(ticks))
+    msg = StageMessage(
+        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
+        {"page_plan_key": plan_key},
+    )
+    with pytest.raises(PanelStylizationError, match="exceeded the configured time budget"):
+        run_stylize_stage(
+            msg, storage=storage, stylizer=StubPanelStylizer(),
+            working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
+            timeout_seconds=1.0,
+        )
+
+
+def test_handoff_resumes_plan_pages_to_stylize() -> None:
+    workflow = InMemoryWorkflowAdapter()
+    handoff = StageHandoff(workflow)
+    plan_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.abc.v1.json"
+    plan_run = StageRun(StageName.PLAN_PAGES, JobState.SUCCEEDED, output_key=plan_key)
+    job = Job(
+        id=JOB_ID, workspace_id=WS_ID, project_id=PRJ_ID,
+        idempotency_key="idem-handoff", state=JobState.RUNNING, stages=[plan_run],
+    )
+    assert handoff.delivered(job, StageName.PLAN_PAGES) is False
+    msg = StageMessage(JOB_ID, WS_ID, PRJ_ID, StageName.PLAN_PAGES, f"{JOB_ID}:plan", {})
+    assert handoff.resume(job, plan_run, msg) is True
+    assert len(workflow.enqueued) == 1
+    assert workflow.enqueued[0].stage == StageName.STYLIZE
+    assert workflow.enqueued[0].payload == {"page_plan_key": plan_key}
+    job.stages.append(StageRun(StageName.STYLIZE, JobState.QUEUED))
+    assert handoff.delivered(job, StageName.PLAN_PAGES) is True
