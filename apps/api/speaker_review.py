@@ -199,7 +199,7 @@ def enqueue_build_story(
         project_id=job.project_id,
         stage=StageName.BUILD_STORY,
         idempotency_key=f"{job.id}:build-story",
-        payload=with_trace_context(payload),
+        payload=with_trace_context(payload, queue=StageName.BUILD_STORY.value),
     )
     try:
         container.workflow.enqueue_stage(msg)

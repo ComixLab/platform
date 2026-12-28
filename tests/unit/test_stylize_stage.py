@@ -106,13 +106,21 @@ def test_stylize_rejects_foreign_plan_and_frame_keys_without_downloading() -> No
     downloaded = _spy_downloads(storage)
 
     msg = StageMessage(
-        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
+        JOB_ID,
+        WS_ID,
+        PRJ_ID,
+        StageName.STYLIZE,
+        f"{JOB_ID}:stylize",
         {"page_plan_key": foreign_plan},
     )
     with pytest.raises(PermanentStageError, match="Invalid or missing page_plan_key"):
         run_stylize_stage(
-            msg, storage=storage, stylizer=StubPanelStylizer(),
-            working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
+            msg,
+            storage=storage,
+            stylizer=StubPanelStylizer(),
+            working_bucket=WORKING_BUCKET,
+            story_bucket=STORY_BUCKET,
+            panel_bucket=PANEL_BUCKET,
         )
     assert foreign_plan not in downloaded
 
@@ -122,13 +130,21 @@ def test_stylize_rejects_foreign_plan_and_frame_keys_without_downloading() -> No
     valid_plan_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.badframe.v1.json"
     upload_json(storage, valid_plan_key, bad_plan_dict)
     msg2 = StageMessage(
-        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
+        JOB_ID,
+        WS_ID,
+        PRJ_ID,
+        StageName.STYLIZE,
+        f"{JOB_ID}:stylize",
         {"page_plan_key": valid_plan_key},
     )
     with pytest.raises(PermanentStageError, match="Invalid frame_object_key"):
         run_stylize_stage(
-            msg2, storage=storage, stylizer=StubPanelStylizer(),
-            working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
+            msg2,
+            storage=storage,
+            stylizer=StubPanelStylizer(),
+            working_bucket=WORKING_BUCKET,
+            story_bucket=STORY_BUCKET,
+            panel_bucket=PANEL_BUCKET,
         )
     assert bad_frame_key not in downloaded
 
@@ -157,18 +173,25 @@ def test_stage8_runner_completes_job_and_get_stylized_panels_endpoint() -> None:
     assert client.get(f"/v1/jobs/{JOB_ID}/stylized-panels", headers=headers).status_code == 409
 
     runner = StageRunner(
-        jobs=container.jobs, workflow=container.workflow, storage=container.storage,
-        media=FFmpegMediaAdapter(), stylizer=StubPanelStylizer(),
+        jobs=container.jobs,
+        workflow=container.workflow,
+        storage=container.storage,
+        media=FFmpegMediaAdapter(),
+        stylizer=StubPanelStylizer(),
     )
-    runner.handle(StageMessage(
-        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
-        {"page_plan_key": plan_key},
-    ))
+    runner.handle(
+        StageMessage(
+            JOB_ID,
+            WS_ID,
+            PRJ_ID,
+            StageName.STYLIZE,
+            f"{JOB_ID}:stylize",
+            {"page_plan_key": plan_key},
+        )
+    )
     done = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
     assert done is not None and done.state == JobState.SUCCEEDED
-    other = client.get(
-        f"/v1/jobs/{JOB_ID}/stylized-panels", headers={"X-Workspace-Id": "ws_other"}
-    )
+    other = client.get(f"/v1/jobs/{JOB_ID}/stylized-panels", headers={"X-Workspace-Id": "ws_other"})
     assert other.status_code == 404
     resp = client.get(f"/v1/jobs/{JOB_ID}/stylized-panels", headers=headers)
     assert resp.status_code == 200
@@ -244,13 +267,21 @@ def test_stylize_missing_upstream_plan_and_stage_timeout(
     empty_storage = InMemoryStorageAdapter()
     missing_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.missing.v1.json"
     missing_msg = StageMessage(
-        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
+        JOB_ID,
+        WS_ID,
+        PRJ_ID,
+        StageName.STYLIZE,
+        f"{JOB_ID}:stylize",
         {"page_plan_key": missing_key},
     )
     with pytest.raises(PermanentStageError):
         run_stylize_stage(
-            missing_msg, storage=empty_storage, stylizer=StubPanelStylizer(),
-            working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
+            missing_msg,
+            storage=empty_storage,
+            stylizer=StubPanelStylizer(),
+            working_bucket=WORKING_BUCKET,
+            story_bucket=STORY_BUCKET,
+            panel_bucket=PANEL_BUCKET,
         )
 
     storage = InMemoryStorageAdapter()
@@ -258,13 +289,21 @@ def test_stylize_missing_upstream_plan_and_stage_timeout(
     ticks = iter([0.0, 0.1, 0.2, 0.4, 0.5, 2.0])
     monkeypatch.setattr(stylize_mod.time, "monotonic", lambda: next(ticks))
     msg = StageMessage(
-        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
+        JOB_ID,
+        WS_ID,
+        PRJ_ID,
+        StageName.STYLIZE,
+        f"{JOB_ID}:stylize",
         {"page_plan_key": plan_key},
     )
     with pytest.raises(PanelStylizationError, match="exceeded the configured time budget"):
         run_stylize_stage(
-            msg, storage=storage, stylizer=StubPanelStylizer(),
-            working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
+            msg,
+            storage=storage,
+            stylizer=StubPanelStylizer(),
+            working_bucket=WORKING_BUCKET,
+            story_bucket=STORY_BUCKET,
+            panel_bucket=PANEL_BUCKET,
             timeout_seconds=1.0,
         )
     empty_plan = page_plan_to_dict(sample_page_plan())
@@ -274,16 +313,24 @@ def test_stylize_missing_upstream_plan_and_stage_timeout(
     post_ticks = iter([0.0, 0.5, 2.0])
     monkeypatch.setattr(stylize_mod.time, "monotonic", lambda: next(post_ticks))
     empty_msg = StageMessage(
-        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
+        JOB_ID,
+        WS_ID,
+        PRJ_ID,
+        StageName.STYLIZE,
+        f"{JOB_ID}:stylize",
         {"page_plan_key": empty_key},
     )
     with pytest.raises(PanelStylizationError, match="exceeded the configured time budget"):
         run_stylize_stage(
-            empty_msg, storage=storage, stylizer=StubPanelStylizer(),
-            working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
+            empty_msg,
+            storage=storage,
+            stylizer=StubPanelStylizer(),
+            working_bucket=WORKING_BUCKET,
+            story_bucket=STORY_BUCKET,
+            panel_bucket=PANEL_BUCKET,
             timeout_seconds=1.0,
         )
-        
+
 
 def test_handoff_resumes_plan_pages_to_stylize() -> None:
     workflow = InMemoryWorkflowAdapter()
@@ -291,14 +338,19 @@ def test_handoff_resumes_plan_pages_to_stylize() -> None:
     plan_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.abc.v1.json"
     plan_run = StageRun(StageName.PLAN_PAGES, JobState.SUCCEEDED, output_key=plan_key)
     job = Job(
-        id=JOB_ID, workspace_id=WS_ID, project_id=PRJ_ID,
-        idempotency_key="idem-handoff", state=JobState.RUNNING, stages=[plan_run],
+        id=JOB_ID,
+        workspace_id=WS_ID,
+        project_id=PRJ_ID,
+        idempotency_key="idem-handoff",
+        state=JobState.RUNNING,
+        stages=[plan_run],
     )
     assert handoff.delivered(job, StageName.PLAN_PAGES) is False
     msg = StageMessage(JOB_ID, WS_ID, PRJ_ID, StageName.PLAN_PAGES, f"{JOB_ID}:plan", {})
     assert handoff.resume(job, plan_run, msg) is True
     assert len(workflow.enqueued) == 1
     assert workflow.enqueued[0].stage == StageName.STYLIZE
-    assert workflow.enqueued[0].payload == {"page_plan_key": plan_key}
+    payload = {k: v for k, v in workflow.enqueued[0].payload.items() if k != "_trace"}
+    assert payload == {"page_plan_key": plan_key}
     job.stages.append(StageRun(StageName.STYLIZE, JobState.QUEUED))
     assert handoff.delivered(job, StageName.PLAN_PAGES) is True

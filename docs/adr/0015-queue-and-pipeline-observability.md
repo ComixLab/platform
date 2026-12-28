@@ -52,3 +52,8 @@ when their queues are empty, so there is no long-lived process that can poll que
   resolved 1.46.2. No new dependency was added.
 - The API now injects the trace carrier into queue messages it enqueues (`with_trace_context`), so a
   request and its worker stages share one trace.
+- Each enqueue now runs inside a short PRODUCER span (`comixlab.queue.enqueue.<stage>`) and worker
+  stage spans carry `messaging.system`/`messaging.destination.name`/`messaging.operation`. The worker's
+  CONSUMER span is the producer's child, which is the span pair Tempo's service graph needs to draw
+  `comixlab-api -> comixlab-worker-*` edges. Before this the consumer's parent was the API's SERVER
+  span, so the graph showed only `user -> service` nodes.

@@ -44,6 +44,16 @@ worker-independent view.
 4. Import `docs/observability/comixlab-overview-dashboard.json` (**Dashboards -> New -> Import**).
 5. Import `docs/observability/comixlab-alert-rules.yaml` (**Alerting -> Alert rules -> Import**) and attach a contact point (email/Slack).
 
+## Grafana dashboard: service map, traces and logs
+
+`comixlab-overview-dashboard.json` has three sections below the pipeline panels:
+
+- **Service map (who calls whom):** a node graph built from traces (`traces_service_graph_*`), plus a table of the same edges (caller, callee, calls, failed). Edges `comixlab-api -> comixlab-worker-media|ai` and worker to worker appear because every enqueue runs inside a PRODUCER span (`comixlab.queue.enqueue.<stage>`) and each worker stage is a CONSUMER span with the same `messaging.system`; Tempo only draws an edge for such a pair.
+- **Recent traces:** a TraceQL table for the selected services. Open a trace to see the API request and every worker stage in one trace; Grafana jumps from a span to its logs (Tempo data source "trace to logs").
+- **Logs:** log volume by level, a warnings-and-errors panel and the full log panel, with filters for **service**, **level**, **job id** and **free text**. `service_name` is the only Loki label; `detected_level`, `job_id`, `stage` and `trace_id` are structured metadata, so filter them after the selector (`{service_name=~"..."} | detected_level="error"`), never inside it.
+
+Re-import the JSON (Dashboards > New > Import, same uid) after changing it.
+
 ## Adding a stage, queue, worker pool or container
 
 | You add | Change in code/infra | Grafana change |
