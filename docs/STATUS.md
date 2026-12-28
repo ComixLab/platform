@@ -39,7 +39,7 @@ Open items are intended to be mirrored as GitHub issues labelled `parked`. "Trig
 
 | Gap | Trigger |
 | --- | --- |
-| Outbox for stranded uploads (asset saved, enqueue lost) | Before alpha users |
+| Outbox for stranded uploads and confirm-speakers (state saved, enqueue lost outside a worker) | Before alpha users |
 | True stage lease (duplicate concurrent execution) | Before alpha users |
 | Private container images (GHCR read token, registry blocks) | Before alpha users |
 | User-assigned managed identity (no RBAC-before-job ordering) | Before alpha users |
