@@ -253,4 +253,5 @@ class PanelStylizerPort(Protocol):
         crop_box: NormalizedRect,
         style_preset: StylePreset = "comic_ink",
         max_dimension: int = 1600,
+        timeout_seconds: float | None = None,
     ) -> StylizedPanelAsset: ...
