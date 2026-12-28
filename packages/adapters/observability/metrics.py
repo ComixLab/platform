@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from packages.adapters.observability.instruments import counter, histogram
+from packages.adapters.observability.instruments import counter, histogram, telemetry_safe
 
 
 def current_trace_fields() -> dict[str, str]:
@@ -78,15 +78,18 @@ def stage_span(
         context=parent_ctx,
         kind=SpanKind.CONSUMER,
         attributes=attrs,
+        record_exception=False,  # exception text can embed transcripts or SQL parameters
+        set_status_on_exception=False,
     ) as span:
         try:
             yield span
         except Exception as exc:
-            span.record_exception(exc)
+            span.set_attribute("exception.type", type(exc).__name__)
             span.set_status(Status(StatusCode.ERROR, type(exc).__name__))
             raise
 
 
+@telemetry_safe
 def record_stage_metric(
     *,
     stage: str,
@@ -108,6 +111,7 @@ def record_stage_metric(
         latency.record(duration_ms, attributes={"stage": stage, "outcome": outcome})
 
 
+@telemetry_safe
 def record_drain_metric(*, worker_pool: str, processed: int) -> None:
     """Record messages processed per worker drain invocation."""
     drained = counter(
@@ -117,6 +121,7 @@ def record_drain_metric(*, worker_pool: str, processed: int) -> None:
         drained.add(processed, attributes={"worker_pool": worker_pool})
 
 
+@telemetry_safe
 def capture_stage_exception(
     exc: Exception,
     *,

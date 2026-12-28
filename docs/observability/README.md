@@ -43,6 +43,19 @@ worker-independent view.
 4. Import `docs/observability/comixlab-overview-dashboard.json` (**Dashboards -> New -> Import**).
 5. Import `docs/observability/comixlab-alert-rules.yaml` (**Alerting -> Alert rules -> Import**) and attach a contact point (email/Slack).
 
+## Rollout order
+
+1. **Run the Alembic migration first:** `COMIXLAB_DATABASE_URL=<dev url> uv run alembic upgrade head` applies
+   `0002_stage_run_timestamps` (two nullable columns, safe on a live table). The new images select those
+   columns, so deploy them only after the migration has run.
+2. Deploy the API and worker images, then restart the API revision.
+3. Run one job so the worker metrics exist, then import the dashboard and alert rules.
+
+Worker counters come from short-lived processes, each with a unique `service.instance.id`, so the
+dashboard and alert rules read them with `max_over_time` (summed across processes) rather than
+`increase()`/`rate()`. Exception messages never reach spans or Sentry (only exception types), and
+Sentry events carry no frame variables.
+
 ## Debugging runbook
 
 | Symptom | Look at | Likely cause |

@@ -89,7 +89,7 @@
       "type": "stat",
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=~\"comixlab_queue_wait_ms(_milliseconds)?_bucket\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (max_over_time({__name__=~\"comixlab_queue_wait_ms(_milliseconds)?_bucket\"}[$__range])))",
           "legendFormat": "p95",
           "refId": "A"
         }
@@ -142,7 +142,7 @@
       "type": "stat",
       "targets": [
         {
-          "expr": "sum(increase({__name__=~\"comixlab_stage_runs(_total)?\",outcome=\"failed\"}[1h])) or vector(0)",
+          "expr": "sum(max_over_time({__name__=~\"comixlab_stage_runs(_total)?\",outcome=\"failed\"}[1h])) or vector(0)",
           "legendFormat": "failed",
           "refId": "A"
         }
@@ -193,7 +193,7 @@
       "type": "stat",
       "targets": [
         {
-          "expr": "sum(increase({__name__=~\"comixlab_job_outcomes(_total)?\",state=\"succeeded\"}[24h])) or vector(0)",
+          "expr": "sum(max_over_time({__name__=~\"comixlab_job_outcomes(_total)?\",state=\"succeeded\"}[24h])) or vector(0)",
           "legendFormat": "ok",
           "refId": "A"
         }
@@ -240,7 +240,7 @@
       "type": "stat",
       "targets": [
         {
-          "expr": "sum(increase({__name__=~\"comixlab_job_outcomes(_total)?\",state=\"failed\"}[24h])) or vector(0)",
+          "expr": "sum(max_over_time({__name__=~\"comixlab_job_outcomes(_total)?\",state=\"failed\"}[24h])) or vector(0)",
           "legendFormat": "failed",
           "refId": "A"
         }
@@ -385,12 +385,12 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, stage) (rate({__name__=~\"comixlab_queue_wait_ms(_milliseconds)?_bucket\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, stage) (max_over_time({__name__=~\"comixlab_queue_wait_ms(_milliseconds)?_bucket\"}[$__rate_interval])))",
           "legendFormat": "p95 {{stage}}",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.50, sum by (le, stage) (rate({__name__=~\"comixlab_queue_wait_ms(_milliseconds)?_bucket\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le, stage) (max_over_time({__name__=~\"comixlab_queue_wait_ms(_milliseconds)?_bucket\"}[$__rate_interval])))",
           "legendFormat": "p50 {{stage}}",
           "refId": "B"
         }
@@ -424,7 +424,7 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "sum by (stage, event) (increase({__name__=~\"comixlab_queue_events(_total)?\"}[$__rate_interval]))",
+          "expr": "sum by (stage, event) (max_over_time({__name__=~\"comixlab_queue_events(_total)?\"}[$__rate_interval]))",
           "legendFormat": "{{stage}} {{event}}",
           "refId": "A"
         }
@@ -457,7 +457,7 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "sum by (worker_pool) (increase({__name__=~\"comixlab_worker_drain_messages(_total)?\"}[$__rate_interval]))",
+          "expr": "sum by (worker_pool) (max_over_time({__name__=~\"comixlab_worker_drain_messages(_total)?\"}[$__rate_interval]))",
           "legendFormat": "{{worker_pool}}",
           "refId": "A"
         }
@@ -502,7 +502,7 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "sum by (stage, outcome) (increase({__name__=~\"comixlab_stage_runs(_total)?\"}[$__rate_interval]))",
+          "expr": "sum by (stage, outcome) (max_over_time({__name__=~\"comixlab_stage_runs(_total)?\"}[$__rate_interval]))",
           "legendFormat": "{{stage}} {{outcome}}",
           "refId": "A"
         }
@@ -534,12 +534,12 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, stage) (rate({__name__=~\"comixlab_stage_duration_ms(_milliseconds)?_bucket\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, stage) (max_over_time({__name__=~\"comixlab_stage_duration_ms(_milliseconds)?_bucket\"}[$__rate_interval])))",
           "legendFormat": "p95 {{stage}}",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.50, sum by (le, stage) (rate({__name__=~\"comixlab_stage_duration_ms(_milliseconds)?_bucket\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le, stage) (max_over_time({__name__=~\"comixlab_stage_duration_ms(_milliseconds)?_bucket\"}[$__rate_interval])))",
           "legendFormat": "p50 {{stage}}",
           "refId": "B"
         }
@@ -573,7 +573,7 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "sum by (state, final_stage) (increase({__name__=~\"comixlab_job_outcomes(_total)?\"}[$__rate_interval]))",
+          "expr": "sum by (state, final_stage) (max_over_time({__name__=~\"comixlab_job_outcomes(_total)?\"}[$__rate_interval]))",
           "legendFormat": "{{state}} @ {{final_stage}}",
           "refId": "A"
         }
@@ -606,7 +606,7 @@
       "type": "barchart",
       "targets": [
         {
-          "expr": "sum by (stage, error_code) (increase({__name__=~\"comixlab_stage_runs(_total)?\",outcome=\"failed\"}[$__rate_interval]))",
+          "expr": "sum by (stage, error_code) (max_over_time({__name__=~\"comixlab_stage_runs(_total)?\",outcome=\"failed\"}[$__rate_interval]))",
           "legendFormat": "{{stage}} {{error_code}}",
           "refId": "A"
         }

@@ -515,3 +515,55 @@ def test_job_save_clears_completed_at_for_a_retried_attempt(tmp_path: Path) -> N
     jobs.save(_job(1, ended, JobState.FAILED))  # a stale writer from attempt 1 must not restore it
     stale = jobs.get(workspace_id="ws_alpha", job_id="job_t")
     assert stale is not None and stale.stages[0].completed_at is None
+
+
+@pytest.mark.parametrize("terminal", [JobState.SUCCEEDED, JobState.WAITING_FOR_USER])
+def test_runner_end_time_is_persisted_for_succeeded_and_waiting_stages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, terminal: JobState
+) -> None:
+    from apps.worker.runner import StageRunner
+    from packages.adapters.in_memory import InMemoryStorageAdapter, InMemoryWorkflowAdapter
+    from packages.adapters.media.ffmpeg import FFmpegMediaAdapter
+    from packages.core.domain import StageMessage
+
+    projects, jobs = _make_repos(tmp_path)
+    projects.create(
+        Project(
+            id="prj_e",
+            workspace_id="ws_alpha",
+            title="E",
+            rights_attested=True,
+            rights_attestation_version="v1",
+        )
+    )
+    jobs.create(
+        Job(
+            id="job_e",
+            workspace_id="ws_alpha",
+            project_id="prj_e",
+            idempotency_key="k",
+            state=JobState.QUEUED,
+            stages=[StageRun(stage=StageName.NORMALIZE)],
+        )
+    )
+    runner = StageRunner(
+        jobs=jobs,
+        workflow=InMemoryWorkflowAdapter(),
+        storage=InMemoryStorageAdapter(),
+        media=FFmpegMediaAdapter(),
+    )
+
+    def _handler(job: Job, stage_run: StageRun, _message: StageMessage) -> None:
+        stage_run.status = terminal  # the handler persists its terminal status first
+        jobs.save(job)
+
+    monkeypatch.setattr(runner._handlers, "execute", _handler)
+    runner.handle(
+        StageMessage("job_e", "ws_alpha", "prj_e", StageName.NORMALIZE, "job_e:normalize", {}),
+        final_attempt=False,
+    )
+    saved = jobs.get(workspace_id="ws_alpha", job_id="job_e")
+    assert saved is not None
+    stage = saved.stages[0]
+    assert stage.status == terminal
+    assert stage.started_at is not None and stage.completed_at is not None

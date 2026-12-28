@@ -1,4 +1,6 @@
 # ComixLab alert rules (Prometheus rule-file format).
+# Worker counters/histograms come from short-lived processes with unique service.instance.id
+# series, so they are read with max_over_time (not increase/rate) and summed across processes.
 # Import in Grafana Cloud: Alerting -> Alert rules -> New -> Import to Grafana-managed rules
 # (or paste each expr into a Grafana-managed rule). Metric selectors match OTLP names with or
 # without the `_total` / `_milliseconds` suffixes Grafana's OTLP gateway may add.
@@ -7,7 +9,7 @@ groups:
     interval: 1m
     rules:
       - alert: ComixLabStageRunFailed
-        expr: sum by (stage, error_code) (increase({__name__=~"comixlab_stage_runs(_total)?",outcome="failed"}[10m])) > 0
+        expr: sum by (stage, error_code) (max_over_time({__name__=~"comixlab_stage_runs(_total)?",outcome="failed"}[10m])) > 0
         for: 0m
         labels: {severity: warning}
         annotations:
@@ -15,7 +17,7 @@ groups:
           description: "A pipeline stage failed in the last 10 minutes. Check Sentry and the stage logs by trace_id."
 
       - alert: ComixLabJobFailed
-        expr: sum by (final_stage) (increase({__name__=~"comixlab_job_outcomes(_total)?",state="failed"}[10m])) > 0
+        expr: sum by (final_stage) (max_over_time({__name__=~"comixlab_job_outcomes(_total)?",state="failed"}[10m])) > 0
         for: 0m
         labels: {severity: critical}
         annotations:
@@ -23,7 +25,7 @@ groups:
           description: "A job reached the failed state. The user's pipeline stopped; investigate the failing stage."
 
       - alert: ComixLabQueueRetriesExhausted
-        expr: sum by (stage, event) (increase({__name__=~"comixlab_queue_events(_total)?",event=~"retries_exhausted|failure_not_recorded"}[10m])) > 0
+        expr: sum by (stage, event) (max_over_time({__name__=~"comixlab_queue_events(_total)?",event=~"retries_exhausted|failure_not_recorded"}[10m])) > 0
         for: 0m
         labels: {severity: critical}
         annotations:
@@ -33,16 +35,16 @@ groups:
   - name: comixlab-queues
     interval: 1m
     rules:
-      - alert: ComixLabQueueBacklogNotDraining
-        expr: min_over_time((max by (queue) ({__name__=~"comixlab_queue_depth"}))[15m:1m]) > 0
-        for: 5m
+      - alert: ComixLabQueueBacklogHigh
+        expr: max by (queue) (max_over_time({__name__=~"comixlab_queue_depth"}[15m])) > 20
+        for: 0m
         labels: {severity: warning}
         annotations:
-          summary: "Queue {{ $labels.queue }} has not been empty for 20 minutes"
-          description: "Backlog stayed above zero. Workers may be failing to start (KEDA/identity) or stages are very slow."
+          summary: "Queue {{ $labels.queue }} backlog reached {{ $value }} messages"
+          description: "Depth is sampled by workers at drain start/end and includes in-flight and retry-delayed messages. A high value means work is arriving faster than workers clear it, or workers are failing."
 
       - alert: ComixLabQueueWaitHigh
-        expr: histogram_quantile(0.95, sum by (le, stage) (rate({__name__=~"comixlab_queue_wait_ms(_milliseconds)?_bucket"}[15m]))) > 300000
+        expr: histogram_quantile(0.95, sum by (le, stage) (max_over_time({__name__=~"comixlab_queue_wait_ms(_milliseconds)?_bucket"}[15m]))) > 300000
         for: 10m
         labels: {severity: warning}
         annotations:

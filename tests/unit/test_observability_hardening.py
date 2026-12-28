@@ -85,3 +85,107 @@ def test_latency_histograms_cover_long_stage_durations(monkeypatch: pytest.Monke
         assert sum(point.bucket_counts[:-1]) == 1 and point.bucket_counts[-1] == 0
     finally:
         instruments.histogram.cache_clear()
+
+
+def test_sentry_events_lose_exception_messages_but_keep_types() -> None:
+    from packages.adapters.observability import _scrub_sentry_event
+
+    event = {
+        "message": "SECRET TRANSCRIPT",
+        "exception": {"values": [{"type": "ValueError", "value": "SECRET TRANSCRIPT"}]},
+    }
+    scrubbed = _scrub_sentry_event(event, None)
+    assert "message" not in scrubbed
+    assert scrubbed["exception"]["values"][0]["type"] == "ValueError"
+    assert "SECRET" not in str(scrubbed)
+
+
+def test_bad_sentry_dsn_does_not_stop_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sentry_sdk
+
+    def _boom(**_: Any) -> None:
+        raise ValueError("BadDsn")
+
+    monkeypatch.setattr(sentry_sdk, "init", _boom)
+    assert configure_sentry(dsn="not-a-dsn", environment="dev") is False
+
+
+def test_stage_span_records_exception_type_but_not_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    from opentelemetry import trace
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from packages.adapters.observability import stage_span
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(trace, "get_tracer", lambda *_a, **_k: provider.get_tracer("t"))
+    with (
+        pytest.raises(ValueError),
+        stage_span(
+            "comixlab.ai.transcribe", workspace_id="w", project_id="p", job_id="j", attempt=1
+        ),
+    ):
+        raise ValueError("SECRET TRANSCRIPT")
+    span = exporter.get_finished_spans()[0]
+    assert span.attributes is not None and span.attributes["exception.type"] == "ValueError"
+    assert not span.events  # no recorded exception event carrying the message
+    assert "SECRET TRANSCRIPT" not in str(span.status.description)
+
+
+def test_record_functions_never_raise_when_the_instrument_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from packages.adapters.observability import record_queue_event, record_stage_metric
+
+    class _Broken:
+        def add(self, *_: object, **__: object) -> None:
+            raise RuntimeError("exporter down")
+
+        record = add
+
+    monkeypatch.setattr(
+        instruments,
+        "_meter",
+        lambda: type(
+            "M",
+            (),
+            {
+                "create_counter": lambda *_a, **_k: _Broken(),
+                "create_histogram": lambda *_a, **_k: _Broken(),
+            },
+        )(),
+    )
+    for factory in (instruments.counter, instruments.histogram):
+        factory.cache_clear()
+    try:
+        record_stage_metric(stage="s", outcome="failed", duration_ms=1.0, error_code="X")
+        record_queue_event(stage="s", event="retry_scheduled")  # must not raise
+    finally:
+        for factory in (instruments.counter, instruments.histogram):
+            factory.cache_clear()
+
+
+def test_flush_attempts_metrics_even_when_trace_flush_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from opentelemetry import metrics, trace
+
+    from packages.adapters.observability import flush_observability
+
+    flushed: list[str] = []
+
+    class _Tracer:
+        def force_flush(self, _timeout: int) -> None:
+            raise RuntimeError("trace exporter down")
+
+    class _Meter:
+        def force_flush(self, _timeout: int) -> None:
+            flushed.append("metrics")
+
+    monkeypatch.setattr(trace, "get_tracer_provider", lambda: _Tracer())
+    monkeypatch.setattr(metrics, "get_meter_provider", lambda: _Meter())
+    flush_observability()
+    assert flushed == ["metrics"]

@@ -65,6 +65,9 @@ def _otlp_signal_endpoint(base_endpoint: str, signal: str) -> str:
     return f"{stripped}/v1/{signal}"
 
 
+_LOG = logging.getLogger("comixlab.observability")
+
+
 def _inject_trace_processor(
     _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
 ) -> MutableMapping[str, Any]:
@@ -97,6 +100,14 @@ def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
     )
 
 
+def _scrub_sentry_event(event: Any, _hint: Any) -> Any:
+    """Keep exception types and stacks but drop messages, which can embed user content."""
+    for exc in (event.get("exception") or {}).get("values") or []:
+        exc["value"] = "[redacted]"
+    event.pop("message", None)
+    return event
+
+
 def configure_sentry(*, dsn: str, environment: str, traces_sample_rate: float = 0.1) -> bool:
     """Initialize Sentry SDK when a DSN is configured; safe no-op otherwise."""
     clean_dsn = dsn.strip()
@@ -104,13 +115,20 @@ def configure_sentry(*, dsn: str, environment: str, traces_sample_rate: float = 
         return False
     import sentry_sdk
 
-    sentry_sdk.init(
-        dsn=clean_dsn,
-        environment=environment,
-        traces_sample_rate=traces_sample_rate,
-        # Frame locals can hold transcript text and signed URLs; never send them.
-        data_collection={"stack_frame_variables": False, "user_info": False},
-    )
+    try:
+        sentry_sdk.init(
+            dsn=clean_dsn,
+            environment=environment,
+            traces_sample_rate=traces_sample_rate,
+            # Frame locals can hold transcript text and signed URLs; never send them.
+            data_collection={"stack_frame_variables": False, "user_info": False},
+            before_send=_scrub_sentry_event,
+        )
+    except Exception as exc:  # a bad DSN must not stop the API or a worker from starting
+        logging.getLogger("comixlab.observability").error(
+            "sentry_init_failed: %s", type(exc).__name__
+        )
+        return False
     return True
 
 
@@ -136,8 +154,14 @@ def configure_otel(
         }
     )
     headers = parse_otlp_headers(otlp_headers) or None
-    _install_tracing(resource, _otlp_signal_endpoint(clean_endpoint, "traces"), headers)
-    _install_metrics(resource, _otlp_signal_endpoint(clean_endpoint, "metrics"), headers)
+    try:
+        _install_tracing(resource, _otlp_signal_endpoint(clean_endpoint, "traces"), headers)
+        _install_metrics(resource, _otlp_signal_endpoint(clean_endpoint, "metrics"), headers)
+    except Exception as exc:  # bad OTLP config must not stop the service from starting
+        logging.getLogger("comixlab.observability").error(
+            "otel_init_failed: %s", type(exc).__name__
+        )
+        return False
     return True
 
 
@@ -166,17 +190,20 @@ def _install_metrics(resource: Any, url: str, headers: dict[str, str] | None) ->
 
 def flush_observability(timeout_millis: int = 5_000) -> None:
     """Flush pending OTel spans/metrics and Sentry events before short-lived jobs exit."""
-    try:
-        from opentelemetry import metrics, trace
+    for signal in (
+        "trace",
+        "metrics",
+    ):  # flush each independently: one failing must not skip the other
+        try:
+            from opentelemetry import metrics, trace
 
-        tracer_provider = trace.get_tracer_provider()
-        if hasattr(tracer_provider, "force_flush"):
-            tracer_provider.force_flush(timeout_millis)
-        meter_provider = metrics.get_meter_provider()
-        if hasattr(meter_provider, "force_flush"):
-            meter_provider.force_flush(timeout_millis)
-    except Exception:
-        pass
+            provider = (
+                trace.get_tracer_provider() if signal == "trace" else metrics.get_meter_provider()
+            )
+            if hasattr(provider, "force_flush"):
+                provider.force_flush(timeout_millis)
+        except Exception:
+            pass
     try:
         import sentry_sdk
 

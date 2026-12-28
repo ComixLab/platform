@@ -108,6 +108,9 @@ def sync_stages(row: JobModel, job: Job) -> None:
         elif model.status == JobState.SUCCEEDED.value or (
             model.status == JobState.WAITING_FOR_USER.value and stage.status != JobState.SUCCEEDED
         ):
+            # The handler saves the terminal status first; the runner stamps the end time after.
+            if model.completed_at is None and stage.status.value == model.status:
+                model.completed_at = stage.completed_at
             continue
         model.stage = stage.stage.value
         model.status = stage.status.value

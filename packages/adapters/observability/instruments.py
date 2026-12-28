@@ -2,10 +2,29 @@
 
 from __future__ import annotations
 
-from functools import cache
+import logging
+from collections.abc import Callable
+from functools import cache, wraps
 from typing import Any
 
 METER_NAME = "comixlab.worker"
+_logger = logging.getLogger("comixlab.observability")
+
+
+def telemetry_safe[**P](func: Callable[P, None]) -> Callable[P, None]:
+    """Make a telemetry call best-effort: it must never change pipeline control flow."""
+
+    @wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
+        try:
+            func(*args, **kwargs)
+        except Exception as exc:
+            _logger.warning(
+                "telemetry_call_failed fn=%s error=%s", func.__name__, type(exc).__name__
+            )
+
+    return wrapper
+
 
 # Stage timeouts reach 900 s and queue waits can span minutes; the SDK default buckets end at 10 s.
 LATENCY_BOUNDARIES_MS = (
