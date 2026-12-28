@@ -213,8 +213,8 @@ def run_stylize_stage(
             f"{doc.workspace_id}/{doc.project_id}/stylized/{doc.job_id}/"
             f"stylized.{attempt_token}.v1.json"
         )
-            upload_json_document(
-                storage, bucket=story_bucket, object_key=stylized_key,
-                document=stylized_panels_to_dict(doc), work_dir=tmp_path,
-            )
-        return _build_result(doc, stylized_key=stylized_key, cache_key=cache_key)
+        upload_json_document(
+            storage, bucket=story_bucket, object_key=stylized_key,
+            document=stylized_panels_to_dict(doc), work_dir=tmp_path,
+        )
+    return _build_result(doc, stylized_key=stylized_key, cache_key=cache_key)
