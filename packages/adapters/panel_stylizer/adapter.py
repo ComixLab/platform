@@ -7,10 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from packages.adapters.panel_stylizer.filters import (
-    PLACEHOLDER_HEIGHT,
-    PLACEHOLDER_WIDTH,
     apply_style_filter,
-    bounded_dimensions,
     crop_pixel_bounds,
     make_placeholder_canvas,
     resize_bounded,
@@ -95,6 +92,8 @@ class OpenCVPanelStylizer(PanelStylizerPort):
         ok = cv2.imwrite(str(dest_path), styled, params)
         if not ok or not dest_path.exists():
             raise PanelStylizationError(f"Failed to encode stylized panel: {panel_id}")
+        size_bytes = dest_path.stat().st_size
+        _check_deadline(deadline)
         height, width = int(styled.shape[0]), int(styled.shape[1])
         return StylizedPanelAsset(
             panel_id=panel_id,
@@ -102,7 +101,7 @@ class OpenCVPanelStylizer(PanelStylizerPort):
             content_type="image/jpeg",
             width=width,
             height=height,
-            size_bytes=dest_path.stat().st_size,
+            size_bytes=size_bytes,
             style_preset=style_preset,
             is_placeholder=is_placeholder,
         )
@@ -142,17 +141,14 @@ class StubPanelStylizer(PanelStylizerPort):
         max_dimension: int = 1600,
     ) -> StylizedPanelAsset:
         is_placeholder = src_path is None
-        raw_w = max(1, round(PLACEHOLDER_WIDTH * max(0.05, crop_box.w)))
-        raw_h = max(1, round(PLACEHOLDER_HEIGHT * max(0.05, crop_box.h)))
-        width, height = bounded_dimensions(raw_w, raw_h, max_dimension)
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         dest_path.write_bytes(_STUB_JPEG_BYTES)
         return StylizedPanelAsset(
             panel_id=panel_id,
             local_path=dest_path,
             content_type="image/jpeg",
-            width=width,
-            height=height,
+            width=1,
+            height=1,
             size_bytes=len(_STUB_JPEG_BYTES),
             style_preset=style_preset,
             is_placeholder=is_placeholder,
