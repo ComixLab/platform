@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-import pytest
+import dataclasses
 
+import pytest
+from pydantic import ValidationError
+
+from apps.api.publication_dto import PublicationResponse
 from packages.adapters.publication_composer import (
     ComicPublicationComposer,
     StubPublicationComposer,
@@ -30,6 +34,22 @@ from tests.unit.compose_fixtures import (
     sample_page_plan,
     sample_stylized,
 )
+
+
+def _sample_request() -> ComposeRequest:
+    plan = sample_page_plan()
+    plan_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.1234567890ab.v1.json"
+    return ComposeRequest(
+        job_id=JOB_ID,
+        workspace_id=WS_ID,
+        project_id=PRJ_ID,
+        page_plan_key=plan_key,
+        stylized_key=f"{WS_ID}/{PRJ_ID}/stylized/{JOB_ID}/stylized.abcdef123456.v1.json",
+        cache_key="compose_cache_001",
+        panel_bucket=PANEL_BUCKET,
+        page_plan=plan,
+        stylized=sample_stylized(plan_key),
+    )
 
 
 def test_detect_script_classifies_latin_devanagari_and_mixed() -> None:
@@ -64,43 +84,56 @@ def test_resolve_panel_frame_stays_inside_page_bounds() -> None:
 
 
 def test_comic_composer_fuses_plan_and_stylized_into_valid_schema() -> None:
-    plan = sample_page_plan()
-    plan_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.1234567890ab.v1.json"
-    stylized = sample_stylized(plan_key)
-    composer = ComicPublicationComposer()
-    result = composer.compose(
-        ComposeRequest(
-            job_id=JOB_ID,
-            workspace_id=WS_ID,
-            project_id=PRJ_ID,
-            page_plan_key=plan_key,
-            stylized_key=f"{WS_ID}/{PRJ_ID}/stylized/{JOB_ID}/stylized.abcdef123456.v1.json",
-            cache_key="compose_cache_001",
-            panel_bucket=PANEL_BUCKET,
-            page_plan=plan,
-            stylized=stylized,
-        )
-    )
+    result = ComicPublicationComposer().compose(_sample_request())
     doc = result.document
     assert doc.publication_id == f"pub_{JOB_ID}"
     assert doc.revision_id == "rev_1"
     assert len(doc.pages) == 1 and len(doc.pages[0].panels) == 2
     b1, b2 = doc.pages[0].panels[0].bubbles
     b3 = doc.pages[0].panels[1].bubbles[0]
-    assert (b1.script, b1.font_family, b1.tail_direction) == (
-        "latin", "Comic Neue", "bottom_left"
-    )
+    assert (b1.script, b1.font_family, b1.tail_direction) == ("latin", "Comic Neue", "bottom_left")
     assert (b2.script, b2.font_family, b2.tail_direction) == (
-        "devanagari", "Baloo 2", "bottom_right"
+        "devanagari",
+        "Baloo 2",
+        "bottom_right",
     )
     assert b3.script == "mixed" and b3.font_family == "Baloo 2" and b3.tail_direction == "none"
     assert_matches_publication_schema(publication_to_dict(doc))
 
 
+def test_comic_composer_normalizes_empty_language_and_rejects_degenerate_boxes() -> None:
+    req = _sample_request()
+    page = req.page_plan.pages[0]
+    p1 = page.panels[0]
+    empty_lang_bubbles = (
+        dataclasses.replace(p1.bubbles[0], language=""),
+        dataclasses.replace(p1.bubbles[1], language="  "),
+    )
+    plan_empty_lang = dataclasses.replace(
+        req.page_plan,
+        pages=(
+            dataclasses.replace(
+                page, panels=(dataclasses.replace(p1, bubbles=empty_lang_bubbles), page.panels[1])
+            ),
+        ),
+    )
+    doc = ComicPublicationComposer().compose(
+        dataclasses.replace(req, page_plan=plan_empty_lang)
+    ).document
+    assert [b.language for b in doc.pages[0].panels[0].bubbles] == ["und", "hi"]
+    assert_matches_publication_schema(publication_to_dict(doc))
+
+    bad_panel = dataclasses.replace(p1, box=NormalizedRect(x=0.0, y=0.0, w=0.0, h=1.0))
+    bad_plan = dataclasses.replace(
+        req.page_plan, pages=(dataclasses.replace(page, panels=(bad_panel, page.panels[1])),)
+    )
+    with pytest.raises(PublicationCompositionError, match="Degenerate box"):
+        ComicPublicationComposer().compose(dataclasses.replace(req, page_plan=bad_plan))
+
+
 def test_comic_composer_raises_when_stylized_panel_missing() -> None:
-    plan = sample_page_plan()
-    plan_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.1234567890ab.v1.json"
-    full = sample_stylized(plan_key)
+    req = _sample_request()
+    full = req.stylized
     partial = StylizedPanelsDocument(
         schema_version="1.0",
         job_id=full.job_id,
@@ -113,23 +146,23 @@ def test_comic_composer_raises_when_stylized_panel_missing() -> None:
         panels=(full.panels[0],),
     )
     with pytest.raises(PublicationCompositionError, match="panel_2"):
-        ComicPublicationComposer().compose(
-            ComposeRequest(
-                job_id=JOB_ID,
-                workspace_id=WS_ID,
-                project_id=PRJ_ID,
-                page_plan_key=plan_key,
-                stylized_key="stylized.v1.json",
-                cache_key="k",
-                panel_bucket=PANEL_BUCKET,
-                page_plan=plan,
-                stylized=partial,
-            )
-        )
+        ComicPublicationComposer().compose(dataclasses.replace(req, stylized=partial))
 
 
-def test_build_publication_composer_factory() -> None:
-    assert isinstance(build_publication_composer("stub"), StubPublicationComposer)
+def test_build_publication_composer_factory_and_dto_strictness() -> None:
+    stub = build_publication_composer("stub", page_format="square", dpi=150)
+    assert isinstance(stub, StubPublicationComposer)
+    stub_doc = stub.compose(_sample_request()).document
+    assert (stub_doc.page_spec.format_preset, stub_doc.page_spec.dpi) == ("square", 150)
+
     comic = build_publication_composer("comic", page_format="square", dpi=150)
-    assert isinstance(comic, ComicPublicationComposer)
-    assert comic.composer_id == "comic-composer-v1"
+    assert isinstance(comic, ComicPublicationComposer) and comic.composer_id == "comic-composer-v1"
+
+    payload = publication_to_dict(stub_doc)
+    payload["pages"][0]["panels"][0]["beat_ids"] = [""]
+    with pytest.raises(ValidationError):
+        PublicationResponse.model_validate(payload)
+    payload["pages"][0]["panels"][0]["beat_ids"] = ["beat_1"]
+    payload["pages"][0]["panels"][0]["box"]["w"] = 0.0
+    with pytest.raises(ValidationError):
+        PublicationResponse.model_validate(payload)
