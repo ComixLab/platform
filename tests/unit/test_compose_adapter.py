@@ -123,4 +123,4 @@ def test_build_publication_composer_factory() -> None:
     assert isinstance(build_publication_composer("stub"), StubPublicationComposer)
     comic = build_publication_composer("comic", page_format="square", dpi=150)
     assert isinstance(comic, ComicPublicationComposer)
-    assert comic.composer_id == "comic-composer-v1""""Unit tests for Stage 9 PublicationComposerPort adapters and geometry/script logic."""
+    assert comic.composer_id == "comic-composer-v1"
