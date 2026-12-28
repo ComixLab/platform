@@ -255,7 +255,7 @@ def test_stylize_missing_upstream_plan_and_stage_timeout(
 
     storage = InMemoryStorageAdapter()
     plan_key, _ = seed_stage8_inputs(storage)
-    ticks = iter([0.0, 0.2, 0.5, 2.0])
+    ticks = iter([0.0, 0.1, 0.2, 0.4, 0.5, 2.0])
     monkeypatch.setattr(stylize_mod.time, "monotonic", lambda: next(ticks))
     msg = StageMessage(
         JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
@@ -267,7 +267,23 @@ def test_stylize_missing_upstream_plan_and_stage_timeout(
             working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
             timeout_seconds=1.0,
         )
-
+    empty_plan = page_plan_to_dict(sample_page_plan())
+    empty_plan["pages"] = []
+    empty_key = f"{WS_ID}/{PRJ_ID}/page-plans/{JOB_ID}/page_plan.empty.v1.json"
+    upload_json(storage, empty_key, empty_plan)
+    post_ticks = iter([0.0, 0.5, 2.0])
+    monkeypatch.setattr(stylize_mod.time, "monotonic", lambda: next(post_ticks))
+    empty_msg = StageMessage(
+        JOB_ID, WS_ID, PRJ_ID, StageName.STYLIZE, f"{JOB_ID}:stylize",
+        {"page_plan_key": empty_key},
+    )
+    with pytest.raises(PanelStylizationError, match="exceeded the configured time budget"):
+        run_stylize_stage(
+            empty_msg, storage=storage, stylizer=StubPanelStylizer(),
+            working_bucket=WORKING_BUCKET, story_bucket=STORY_BUCKET, panel_bucket=PANEL_BUCKET,
+            timeout_seconds=1.0,
+        )
+        
 
 def test_handoff_resumes_plan_pages_to_stylize() -> None:
     workflow = InMemoryWorkflowAdapter()
