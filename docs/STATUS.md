@@ -18,8 +18,8 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | 6 `comixlab.ai.build-story` | Built | ADR-0011; `StoryBuilderPort` (`heuristic` default, `single_scene`/`stub`), `StoryDocumentV1` (`stories/<job_id>/story.<token>.v1.json`), `GET /v1/jobs/{id}/story`, hands off to Stage 7; dev E2E pending image deploy |
 | 7 `comixlab.ai.plan-pages` | Built | ADR-0012; `PagePlannerPort` (`heuristic` default, `single_page`/`stub`), `PagePlanDocumentV1` (`page-plans/<job_id>/page_plan.<token>.v1.json`), `GET /v1/jobs/{id}/page-plan`, hands off to Stage 8; dev E2E pending deploy |
 | 8 `comixlab.media.stylize` | Built | ADR-0014; `PanelStylizerPort` (`opencv` default with `comic_ink`/`halftone_pop`/`clean` presets, `stub`), `StylizedPanelsDocument` v1.0 (`stylized/<job_id>/stylized.<token>.v1.json` + panel JPEGs in `cxl-panel-assets-<env>`), `GET /v1/jobs/{id}/stylized-panels`; companion infra queue `comixlab-media-stylize` required for dev E2E |
-| 9 `comixlab.render.compose` | Built | ADR-0016; `PublicationComposerPort` (`comic` default, `stub`), `PublicationDocument` v1.0, `worker-render` pool (`comixlab-render-compose`), `GET /v1/jobs/{job_id}/publication`; dev E2E pending deploy |
-| 10 `export` | Open | No exporter, editor, or web app yet |
+| 9 `comixlab.render.compose` | Built | ADR-0016; `PublicationComposerPort` (`comic` default, `stub`), `PublicationDocument` v1.0, `worker-render` pool (`comixlab-render-compose`), `GET /v1/jobs/{job_id}/publication`, hands off to Stage 10; dev E2E pending deploy |
+| 10 `comixlab.render.export` | Built | ADR-0017; `PublicationExporterPort` (`playwright` default, `stub`), shared HTML/CSS/SVG renderer, `ExportDocument` v1.0 (`cxl-exports-<env>`), `worker-render` pool (`comixlab-render-export`), `GET /v1/jobs/{job_id}/export`, `POST /v1/publications/{job_id}/exports`; dev E2E pending deploy |
 
 ## Platform capabilities
 

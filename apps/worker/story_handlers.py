@@ -9,6 +9,7 @@ from apps.worker.stage_settings import StageSettings
 from apps.worker.stages.build_story import run_build_story_stage
 from apps.worker.stages.common import payload_str
 from apps.worker.stages.compose import run_compose_stage
+from apps.worker.stages.export import run_export_stage
 from apps.worker.stages.plan_pages import run_plan_pages_stage
 from apps.worker.stages.stylize import run_stylize_stage
 from packages.core.domain import Job, JobState, StageMessage, StageRun
@@ -18,6 +19,7 @@ from packages.core.ports import (
     PagePlannerPort,
     PanelStylizerPort,
     PublicationComposerPort,
+    PublicationExporterPort,
     StoragePort,
     StoryBuilderPort,
 )
@@ -34,6 +36,7 @@ class StoryStageHandlers:
     _page_planner: PagePlannerPort | None
     _stylizer: PanelStylizerPort | None
     _publication_composer: PublicationComposerPort | None
+    _publication_exporter: PublicationExporterPort | None
 
     def _succeed(
         self, job: Job, stage_run: StageRun, *, job_state: JobState | None = JobState.RUNNING
@@ -136,9 +139,15 @@ class StoryStageHandlers:
             default_page_format=self._cfg.composer_page_format,
             default_dpi=self._cfg.composer_dpi,
         )
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.publication_key
-        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
+        pub_key = record_output(
+            self._jobs,
+            job,
+            stage_run,
+            output_key=result.publication_key,
+            cache_key=result.cache_key,
+        )
+        self._handoff.export(job, pub_key)
+        self._succeed(job, stage_run)
         log_event(
             message,
             "stage_succeeded",
@@ -149,4 +158,33 @@ class StoryStageHandlers:
             panel_count=result.panel_count,
             bubble_count=result.bubble_count,
             publication_key=result.publication_key,
+        )
+
+    def _export(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
+        if self._publication_exporter is None:
+            raise RuntimeError("PublicationExporterPort is not configured")
+        result = run_export_stage(
+            message,
+            storage=self._storage,
+            exporter=self._publication_exporter,
+            story_bucket=self._cfg.story_bucket,
+            panel_bucket=self._cfg.panel_bucket,
+            exports_bucket=self._cfg.exports_bucket,
+            default_formats=self._cfg.exporter_formats,
+            default_target=self._cfg.exporter_target,
+            timeout_seconds=self._cfg.exporter_timeout_s,
+        )
+        stage_run.cache_key = result.cache_key
+        stage_run.output_key = result.export_key
+        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
+        log_event(
+            message,
+            "stage_succeeded",
+            exporter_id=result.exporter_id,
+            export_id=result.export_id,
+            target=result.target,
+            page_count=result.page_count,
+            artifact_count=result.artifact_count,
+            total_bytes=result.total_bytes,
+            export_key=result.export_key,
         )

@@ -25,6 +25,7 @@ from packages.core.ports import (
     PanelStylizerPort,
     ProjectRepositoryPort,
     PublicationComposerPort,
+    PublicationExporterPort,
     SpeakerDiarizationPort,
     StoragePort,
     StoryBuilderPort,
@@ -47,14 +48,15 @@ class StageHandlers(StoryStageHandlers):
         storage: StoragePort,
         media: MediaProcessorPort,
         settings: StageSettings,
-        projects: ProjectRepositoryPort | None = None,
         transcriber: TranscriptionPort | None = None,
         analyzer: MediaAnalysisPort | None = None,
         diarizer: SpeakerDiarizationPort | None = None,
+        projects: ProjectRepositoryPort | None = None,
         story_builder: StoryBuilderPort | None = None,
         page_planner: PagePlannerPort | None = None,
         stylizer: PanelStylizerPort | None = None,
         publication_composer: PublicationComposerPort | None = None,
+        publication_exporter: PublicationExporterPort | None = None,
     ) -> None:
         self._jobs = jobs
         self._handoff = handoff
@@ -69,6 +71,7 @@ class StageHandlers(StoryStageHandlers):
         self._page_planner = page_planner
         self._stylizer = stylizer
         self._publication_composer = publication_composer
+        self._publication_exporter = publication_exporter
         self._dispatch = self._build_dispatch()
 
     def _build_dispatch(self) -> dict[StageName, _HandlerFn]:
@@ -82,6 +85,7 @@ class StageHandlers(StoryStageHandlers):
             StageName.PLAN_PAGES: self._plan_pages,
             StageName.STYLIZE: self._stylize,
             StageName.COMPOSE: self._compose,
+            StageName.EXPORT: self._export,
         }
 
     def execute(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:

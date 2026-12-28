@@ -199,6 +199,245 @@
         "title": "CreateProjectRequest",
         "type": "object"
       },
+      "ExportArtifactDTO": {
+        "additionalProperties": false,
+        "description": "Metadata for a single rendered PDF, PNG, or ZIP export artifact.",
+        "properties": {
+          "content_type": {
+            "enum": [
+              "application/pdf",
+              "image/png",
+              "application/zip"
+            ],
+            "title": "Content Type",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "pdf",
+              "png",
+              "zip"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "object_key": {
+            "minLength": 1,
+            "title": "Object Key",
+            "type": "string"
+          },
+          "page_count": {
+            "minimum": 1.0,
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 1.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "object_key",
+          "content_type",
+          "size_bytes",
+          "sha256",
+          "page_count"
+        ],
+        "title": "ExportArtifactDTO",
+        "type": "object"
+      },
+      "ExportResponse": {
+        "additionalProperties": false,
+        "description": "Stage 10 ExportDocument v1.0 manifest returned by GET /v1/jobs/{job_id}/export.",
+        "properties": {
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/ExportArtifactDTO"
+            },
+            "minItems": 1,
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "created_at": {
+            "minLength": 1,
+            "title": "Created At",
+            "type": "string"
+          },
+          "dpi": {
+            "maximum": 600.0,
+            "minimum": 72.0,
+            "title": "Dpi",
+            "type": "integer"
+          },
+          "export_id": {
+            "minLength": 1,
+            "title": "Export Id",
+            "type": "string"
+          },
+          "exporter_id": {
+            "minLength": 1,
+            "title": "Exporter Id",
+            "type": "string"
+          },
+          "job_id": {
+            "minLength": 1,
+            "title": "Job Id",
+            "type": "string"
+          },
+          "page_count": {
+            "minimum": 1.0,
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "page_format": {
+            "enum": [
+              "a4_portrait",
+              "us_comic",
+              "square",
+              "webtoon_strip"
+            ],
+            "title": "Page Format",
+            "type": "string"
+          },
+          "project_id": {
+            "minLength": 1,
+            "title": "Project Id",
+            "type": "string"
+          },
+          "publication_id": {
+            "minLength": 1,
+            "title": "Publication Id",
+            "type": "string"
+          },
+          "publication_key": {
+            "minLength": 1,
+            "title": "Publication Key",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "print",
+              "screen"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "workspace_id": {
+            "minLength": 1,
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "export_id",
+          "publication_id",
+          "job_id",
+          "workspace_id",
+          "project_id",
+          "publication_key",
+          "exporter_id",
+          "target",
+          "page_format",
+          "dpi",
+          "page_count",
+          "artifacts",
+          "created_at"
+        ],
+        "title": "ExportResponse",
+        "type": "object"
+      },
+      "ExportTriggerRequest": {
+        "additionalProperties": false,
+        "description": "Request body for POST /v1/publications/{job_id}/exports.",
+        "properties": {
+          "formats": {
+            "items": {
+              "enum": [
+                "pdf",
+                "png",
+                "zip"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Formats",
+            "type": "array"
+          },
+          "target": {
+            "default": "screen",
+            "enum": [
+              "print",
+              "screen"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "title": "ExportTriggerRequest",
+        "type": "object"
+      },
+      "ExportTriggerResponse": {
+        "additionalProperties": false,
+        "description": "202 Accepted response for an enqueued on-demand Stage 10 export.",
+        "properties": {
+          "formats": {
+            "items": {
+              "enum": [
+                "pdf",
+                "png",
+                "zip"
+              ],
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "publication_key": {
+            "title": "Publication Key",
+            "type": "string"
+          },
+          "status": {
+            "const": "queued",
+            "default": "queued",
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "print",
+              "screen"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "publication_key",
+          "formats",
+          "target"
+        ],
+        "title": "ExportTriggerResponse",
+        "type": "object"
+      },
       "InitUploadRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2094,6 +2333,78 @@
         ]
       }
     },
+    "/v1/jobs/{job_id}/export": {
+      "get": {
+        "description": "Return the Stage 10 ExportDocument v1.0 manifest (PDF/PNG/ZIP) for a job.",
+        "operationId": "get_job_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "409": {
+            "description": "Publication has not been exported yet."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "500": {
+            "description": "Stored export manifest is corrupt or unavailable."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job Export",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/v1/jobs/{job_id}/page-plan": {
       "get": {
         "description": "Return the comic PagePlanDocument v1.0 built by Stage 7 for a job.",
@@ -2834,6 +3145,85 @@
         "summary": "Complete Upload",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/v1/publications/{job_id}/exports": {
+      "post": {
+        "description": "Enqueue an async Stage 10 export (PDF, PNG, or ZIP) for a composed publication.",
+        "operationId": "request_publication_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportTriggerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportTriggerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "409": {
+            "description": "Publication draft has not been composed yet."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Publication Export",
+        "tags": [
+          "jobs"
         ]
       }
     }

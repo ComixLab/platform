@@ -152,7 +152,8 @@ def test_stage8_hands_off_to_stage9_and_stage9_completes_job_and_api() -> None:
 
     runner.handle(queued[0].message)
     done = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)
-    assert done is not None and done.state == JobState.SUCCEEDED
+    assert done is not None and done.state == JobState.RUNNING
+    assert len(container.workflow.receive_messages(StageName.EXPORT, max_messages=1)) == 1
     other = client.get(
         f"/v1/jobs/{JOB_ID}/publication", headers={"X-Workspace-Id": "ws_other"}
     )
@@ -163,8 +164,8 @@ def test_stage8_hands_off_to_stage9_and_stage9_completes_job_and_api() -> None:
 
 
 def test_terminal_stage_and_render_pool_routing() -> None:
-    assert TERMINAL_STAGE == StageName.COMPOSE
-    assert stages_for_pool("render") == (StageName.COMPOSE,)
+    assert TERMINAL_STAGE == StageName.EXPORT
+    assert stages_for_pool("render") == (StageName.COMPOSE, StageName.EXPORT)
     assert StageName.COMPOSE in stages_for_pool("all")
     assert StageName.COMPOSE not in stages_for_pool("media")
     assert StageName.COMPOSE not in stages_for_pool("ai")

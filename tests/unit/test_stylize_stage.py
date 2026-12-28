@@ -202,7 +202,7 @@ def test_stage8_runner_completes_job_and_get_stylized_panels_endpoint() -> None:
 
 
 def test_terminal_stage_pool_routing_and_visibility_timeout_guard() -> None:
-    assert TERMINAL_STAGE == StageName.COMPOSE
+    assert TERMINAL_STAGE == StageName.EXPORT
     assert StageName.STYLIZE in stages_for_pool("media")
     assert StageName.STYLIZE in stages_for_pool("all")
     assert StageName.STYLIZE not in stages_for_pool("ai")

@@ -23,6 +23,7 @@ from packages.core.ports import (
     PanelStylizerPort,
     ProjectRepositoryPort,
     PublicationComposerPort,
+    PublicationExporterPort,
     QueueConsumerPort,
     SpeakerDiarizationPort,
     StoragePort,
@@ -44,7 +45,7 @@ def stages_for_pool(pool: Literal["media", "ai", "render", "all"]) -> tuple[Stag
             StageName.PLAN_PAGES,
         )
     if pool == "render":
-        return (StageName.COMPOSE,)
+        return (StageName.COMPOSE, StageName.EXPORT)
     return (
         StageName.VALIDATE,
         StageName.NORMALIZE,
@@ -55,6 +56,7 @@ def stages_for_pool(pool: Literal["media", "ai", "render", "all"]) -> tuple[Stag
         StageName.PLAN_PAGES,
         StageName.STYLIZE,
         StageName.COMPOSE,
+        StageName.EXPORT,
     )
 
 
@@ -188,12 +190,23 @@ def _build_publication_composer(cfg: WorkerSettings) -> PublicationComposerPort:
     )
 
 
+def _build_publication_exporter(cfg: WorkerSettings) -> PublicationExporterPort:
+    """Construct Stage 10 publication exporter adapter from worker settings."""
+    from packages.adapters.publication_exporter.adapter import build_publication_exporter
+
+    return build_publication_exporter(
+        cfg.exporter_backend,
+        timeout_seconds=float(cfg.exporter_timeout_s),
+    )
+
+
 def _stage_settings(cfg: WorkerSettings) -> StageSettings:
     return StageSettings(
         source_bucket=cfg.media_source_bucket,
         working_bucket=cfg.media_working_bucket,
         story_bucket=cfg.media_story_bucket,
         panel_bucket=cfg.media_panel_bucket,
+        exports_bucket=cfg.media_exports_bucket,
         asr_language=cfg.asr_language or None,
         min_duration_ms=cfg.media_min_duration_ms,
         max_duration_ms=cfg.media_max_duration_ms,
@@ -206,6 +219,8 @@ def _stage_settings(cfg: WorkerSettings) -> StageSettings:
         stylizer_timeout_s=float(cfg.stylizer_timeout_s),
         composer_page_format=cfg.composer_page_format,
         composer_dpi=cfg.composer_dpi,
+        exporter_target=cfg.exporter_target,
+        exporter_timeout_s=float(cfg.exporter_timeout_s),
     )
 
 
@@ -215,6 +230,7 @@ def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
     jobs, projects = _build_repositories(cfg)
     workflow, consumer = _build_workflow(cfg)
     composer = _build_publication_composer(cfg) if StageName.COMPOSE in stages else None
+    exporter = _build_publication_exporter(cfg) if StageName.EXPORT in stages else None
     runner = StageRunner(
         jobs=jobs,
         projects=projects,
@@ -231,6 +247,7 @@ def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
         page_planner=_build_page_planner(cfg) if StageName.PLAN_PAGES in stages else None,
         stylizer=_build_stylizer(cfg) if StageName.STYLIZE in stages else None,
         publication_composer=composer,
+        publication_exporter=exporter,
         settings=_stage_settings(cfg),
     )
     return runner, consumer

@@ -359,6 +359,7 @@ def test_analyze_stage_skips_idempotently_and_heals_job_state() -> None:
                 StageName.PLAN_PAGES,
                 StageName.STYLIZE,
                 StageName.COMPOSE,
+                StageName.EXPORT,
             ),
         ),
     ],
