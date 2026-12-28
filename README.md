@@ -93,12 +93,13 @@ Interactive docs are served by the API itself: `/docs` (Swagger UI), `/redoc`, `
 - `COMIXLAB_API_DOCS_ENABLED` forces docs on/off; unset means on everywhere except `COMIXLAB_ENV=prod`.
 - The committed spec is `packages/schemas/generated/openapi.v1.json` (exported from the app by `make codegen`; CI fails on drift). See ADR-0007.
 
-## Worker Pools & Stages 1–8 Pipeline
+## Worker Pools & Stages 1–9 Pipeline
 
 The background worker (`apps/worker/`) supports Stage 1 (validate), Stage 2 (normalize), Stage 3 (transcribe), Stage 4 (analyze), Stage 5 (identify-speakers), Stage 6 (build-story), Stage 7 (plan-pages), and Stage 8 (stylize) routed by `COMIXLAB_WORKER_POOL`:
 
 - `COMIXLAB_WORKER_POOL=media`: Runs Stages 1, 2, 4, and 8 (`VALIDATE`, `NORMALIZE`, `ANALYZE`, `STYLIZE`) using `apps/worker/Dockerfile` (FFmpeg + `media` dependency group with OpenCV and pinned YuNet ONNX).
 - `COMIXLAB_WORKER_POOL=ai`: Runs Stages 3, 5, 6, and 7 (`TRANSCRIBE`, `IDENTIFY_SPEAKERS`, `BUILD_STORY`, `PLAN_PAGES`) using `apps/worker/Dockerfile.ai`, `packages/adapters/faster_whisper/` (`FasterWhisperAdapter`), `packages/adapters/speaker_diarization/`, `packages/adapters/story_builder/`, and `packages/adapters/page_planner/`.
+- `COMIXLAB_WORKER_POOL=render`: Runs Stage 9 (`COMPOSE`) draining `comixlab-render-compose`, marking the job `succeeded` and serving the publication via `GET /v1/jobs/{id}/publication`.
 - `COMIXLAB_WORKER_POOL=all`: Runs all configured stages in a single worker process (useful for local development and tests).
 
 Retry semantics: workers receive one queue message at a time. A transient failure leaves the job `running` and re-delivers the message after `COMIXLAB_WORKER_RETRY_DELAY_SECONDS` (default 60); the job becomes `failed` on a permanent error (unsupported or corrupt media) or when `COMIXLAB_WORKER_MAX_DEQUEUE_COUNT` is reached. Cancelled jobs are never revived.
@@ -115,7 +116,7 @@ Stage 6 (`packages/adapters/story_builder/`, ADR-0011) fuses transcript, analysi
 
 Stage 7 (`packages/adapters/page_planner/`, ADR-0012) selects panels, condenses bubble dialogue (preserving `original_text` verbatim), computes face-preserving smart-crop boxes and face-avoiding bubble anchors, and plans comic page layouts behind the swappable `PagePlannerPort` (`COMIXLAB_PAGE_PLANNER_BACKEND=heuristic|single_page|stub`, default `heuristic`). It writes an immutable `PagePlanDocumentV1` (`packages/schemas/page_plan.v1.json`) to `page-plans/<job_id>/page_plan.<token>.v1.json` in `cxl-story-documents-<env>`, enqueues Stage 8 (`comixlab.media.stylize`), and serves it via `GET /v1/jobs/{job_id}/page-plan`.
 
-Stage 8 (`packages/adapters/panel_stylizer/`, ADR-0014) smart-crops candidate frames from `cxl-working-media-<env>` and applies comic filters behind the swappable `PanelStylizerPort` (`COMIXLAB_STYLIZER_BACKEND=opencv|stub`, `COMIXLAB_STYLIZER_STYLE=comic_ink|halftone_pop|clean`, default `comic_ink`). It uploads stylized panel JPEGs to `cxl-panel-assets-<env>`, writes an immutable `StylizedPanelsDocument` v1.0 (`packages/schemas/stylized_panels.v1.json`) to `stylized/<job_id>/stylized.<token>.v1.json` in `cxl-story-documents-<env>`, marks the job `succeeded`, and serves it via `GET /v1/jobs/{job_id}/stylized-panels`.
+Stage 8 (`packages/adapters/panel_stylizer/`, ADR-0014) smart-crops candidate frames from `cxl-working-media-<env>` and applies comic filters behind the swappable `PanelStylizerPort` (`COMIXLAB_STYLIZER_BACKEND=opencv|stub`, `COMIXLAB_STYLIZER_STYLE=comic_ink|halftone_pop|clean`, default `comic_ink`). It uploads stylized panel JPEGs to `cxl-panel-assets-<env>`, writes an immutable `StylizedPanelsDocument` v1.0 (`packages/schemas/stylized_panels.v1.json`) to `stylized/<job_id>/stylized.<token>.v1.json` in `cxl-story-documents-<env>`, marks the job `succeeded`, and serves it via `GET /v1/jobs/{job_id}/stylized-panels`. Stage 9 (`COMPOSE`, drained by `COMIXLAB_WORKER_POOL=render` from `comixlab-render-compose`) marks the job `succeeded` and serves the publication document via `GET /v1/jobs/{id}/publication`.
 
 ## Automated Gemini Review
 - **Automatic:** the [Gemini Code Assist](https://github.com/apps/gemini-code-assist) GitHub app reviews every non-draft PR. Rules: `.gemini/styleguide.md` (mirror of `GEMINI.md`; CI fails if they differ); behavior: `.gemini/config.yaml`. Free tier is limited to 33 PR reviews/day; comment `/gemini review` to re-run.
