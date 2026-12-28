@@ -166,6 +166,20 @@ def _build_document(
     )
 
 
+def _build_result(
+    doc: StylizedPanelsDocument, *, stylized_key: str, cache_key: str
+) -> StylizeStageResult:
+    return StylizeStageResult(
+        stylized_key=stylized_key,
+        cache_key=cache_key,
+        stylizer_id=doc.stylizer_id,
+        style_preset=doc.style_preset,
+        panel_count=len(doc.panels),
+        placeholder_count=sum(1 for p in doc.panels if p.is_placeholder),
+        total_bytes=sum(p.size_bytes for p in doc.panels),
+    )
+
+
 def run_stylize_stage(
     message: StageMessage,
     *,
@@ -199,16 +213,8 @@ def run_stylize_stage(
             f"{doc.workspace_id}/{doc.project_id}/stylized/{doc.job_id}/"
             f"stylized.{attempt_token}.v1.json"
         )
-        upload_json_document(
-            storage,
-            bucket=story_bucket,
-            object_key=stylized_key,
-            document=stylized_panels_to_dict(doc),
-            work_dir=tmp_path,
-        )
-    return StylizeStageResult(
-        stylized_key=stylized_key, cache_key=cache_key, stylizer_id=doc.stylizer_id,
-        style_preset=style_preset, panel_count=len(doc.panels),
-        placeholder_count=sum(1 for p in doc.panels if p.is_placeholder),
-        total_bytes=sum(p.size_bytes for p in doc.panels),
-    )
+            upload_json_document(
+                storage, bucket=story_bucket, object_key=stylized_key,
+                document=stylized_panels_to_dict(doc), work_dir=tmp_path,
+            )
+        return _build_result(doc, stylized_key=stylized_key, cache_key=cache_key)
