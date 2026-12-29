@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildUpstreamUrl, proxyApiRequest, readProxyEnv } from "@/server/api-proxy";
+import {
+  MAX_REQUEST_BODY_BYTES,
+  buildUpstreamUrl,
+  proxyApiRequest,
+  readProxyEnv,
+} from "@/server/api-proxy";
 
 const ORIGIN = "https://api.example.test";
 const ENV = { apiOrigin: ORIGIN, accessClientId: "id-123", accessClientSecret: "secret-456" };
@@ -122,6 +127,87 @@ describe("proxyApiRequest", () => {
       { ...ENV, accessClientSecret: undefined },
     );
     expect(unconfigured.status).toBe(500);
+  });
+});
+
+describe("proxyApiRequest hardening", () => {
+  const get = () => new Request("https://app.test/api/v1/x");
+
+  it("returns only allowlisted response headers", async () => {
+    stubFetch(
+      new Response("{}", {
+        headers: {
+          "content-type": "application/json",
+          "x-request-id": "req_1",
+          server: "cloudflare",
+          "access-control-allow-origin": "*",
+          "content-security-policy": "default-src 'none'",
+          trailer: "x",
+          "cf-access-client-secret": "leak",
+        },
+      }),
+    );
+    const res = await proxyApiRequest(get(), ["v1", "x"], ENV);
+    expect(res.headers.get("x-request-id")).toBe("req_1");
+    for (const name of ["server", "access-control-allow-origin", "content-security-policy", "trailer"]) {
+      expect(res.headers.get(name)).toBeNull();
+    }
+    expect(res.headers.get("cf-access-client-secret")).toBeNull();
+  });
+
+  it("marks success and error responses private, no-store", async () => {
+    stubFetch();
+    const ok = await proxyApiRequest(get(), ["v1", "x"], ENV);
+    expect(ok.headers.get("cache-control")).toBe("private, no-store");
+    const missing = await proxyApiRequest(get(), ["admin"], ENV);
+    expect(missing.headers.get("cache-control")).toBe("private, no-store");
+    const method = await proxyApiRequest(new Request("https://app.test/x", { method: "PUT" }), ["v1"], ENV);
+    expect(method.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("returns a JSON 500 for a malformed API origin", async () => {
+    const spy = stubFetch();
+    const res = await proxyApiRequest(get(), ["v1", "x"], { ...ENV, apiOrigin: "not a url" });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ detail: "API proxy is not configured" });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("maps an Access HTML 403 page to the service-token 502", async () => {
+    stubFetch(new Response("<html>Access denied</html>", { status: 403, headers: { "content-type": "text/html" } }));
+    const res = await proxyApiRequest(get(), ["v1", "x"], ENV);
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain("<html>");
+  });
+
+  it("passes an API JSON 403 through", async () => {
+    stubFetch(Response.json({ detail: "forbidden" }, { status: 403 }));
+    const res = await proxyApiRequest(get(), ["v1", "x"], ENV);
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects oversized request bodies with 413 before calling upstream", async () => {
+    const spy = stubFetch();
+    const big = "x".repeat(MAX_REQUEST_BODY_BYTES + 1);
+    const request = new Request("https://app.test/api/v1/projects", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: big,
+    });
+    const res = await proxyApiRequest(request, ["v1", "projects"], ENV);
+    expect(res.status).toBe(413);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("forwards a body at the size cap", async () => {
+    const spy = stubFetch();
+    const request = new Request("https://app.test/api/v1/projects", {
+      method: "POST",
+      body: "y".repeat(MAX_REQUEST_BODY_BYTES),
+    });
+    const res = await proxyApiRequest(request, ["v1", "projects"], ENV);
+    expect(res.status).toBe(200);
+    expect((lastCall(spy).init.body as ArrayBuffer).byteLength).toBe(MAX_REQUEST_BODY_BYTES);
   });
 });
 
