@@ -9,7 +9,7 @@
 | Vertical slice | `tests/test_vertical_slice.py` | Upload to worker through in-memory adapters |
 | Postgres | CI job `postgres-integration`, `tests/integration/` | Repositories against real Postgres |
 | Static | CI: lint, `mypy --strict`, import-linter, schema-check | Style, types, hexagonal boundaries, generated-file drift |
-| Web (`apps/web`) | CI job `web-ci`, `apps/web/src/**/__tests__/` | OpenAPI TS drift check, TypeScript strict, ESLint (`max-lines <= 300`, `complexity <= 10`), Vitest + Testing Library, `next build` |
+| Web (`apps/web`) | CI job `web-ci`, `apps/web/src/**/__tests__/` | OpenAPI TS drift check, TypeScript strict, ESLint (`max-lines <= 300`, `complexity <= 10`, `max-lines-per-function` 40 as warning), Vitest + Testing Library (adapters, export polling, env, inspector), `next build` |
 | Security | CI: Gitleaks, Semgrep, dependency audit | Secrets, SAST, vulnerable deps |
 
 Run locally: `uv run pytest`, then `make check`.

@@ -85,6 +85,25 @@ The API enforces tenant-scoped authentication through `AuthProviderPort` (`packa
 
 Current build status and open work: [`docs/STATUS.md`](docs/STATUS.md). Testing: [`docs/TESTING.md`](docs/TESTING.md).
 
+## Web App (`apps/web`)
+
+Next.js 15 / React 19 comic studio (stack and decisions: [ADR-0018](./docs/adr/0018-web-app-stack.md)). Needs Node >= 22.12 and pnpm 10.34 (`corepack enable`).
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @comixlab/web dev          # http://localhost:3000 (offline demo: /studio/demo)
+pnpm --filter @comixlab/schemas generate # refresh TS types from packages/schemas/generated/openapi.v1.json
+pnpm --filter @comixlab/schemas typecheck && pnpm --filter @comixlab/web typecheck
+pnpm --filter @comixlab/web lint && pnpm --filter @comixlab/web test && pnpm --filter @comixlab/web build
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `NEXT_PUBLIC_COMIXLAB_API_URL` | `http://localhost:8000` | API base URL (absolute URL; an invalid value fails the build/boot loudly). Also feeds the CSP `connect-src`. |
+| `NEXT_PUBLIC_COMIXLAB_DEV_TOKEN_UI` | unset | Set `true` to show the paste-a-JWT box in a production build (dev deployment only). Always shown outside production. |
+
+Auth is a **dev stopgap**: the pasted Clerk JWT lives in memory only and is requested per call (session JWTs last about a minute); Clerk sign-in is a later PR. The browser sends only `Authorization: Bearer`, never `X-Workspace-Id`. The web origin must be in `COMIXLAB_API_CORS_ORIGINS` and `COMIXLAB_AUTH_CLERK_AUTHORIZED_PARTIES`, and the uploads bucket CORS must allow `PUT` and expose `ETag`.
+
 ## API Docs (Swagger)
 
 Interactive docs are served by the API itself: `/docs` (Swagger UI), `/redoc`, `/openapi.json`. Locally: `http://localhost:8000/docs`. In dev: `https://api-dev.comixlab.dpdns.org/docs` (behind Cloudflare Access).
