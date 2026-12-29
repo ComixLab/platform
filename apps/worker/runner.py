@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import time
 
 from apps.worker.checkpoint import settle_checkpointed
-from apps.worker.events import log_event, permanent_error_message, trace_carrier
+from apps.worker.events import (
+    failure_fields,
+    log_event,
+    trace_carrier,
+)
 from apps.worker.export_tracking import ExportTracker
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
@@ -230,11 +235,13 @@ class StageRunner:
             raise FailureNotRecordedError(type(save_exc).__name__) from exc
         if message.stage == StageName.EXPORT and job.state == JobState.FAILED:
             self._exports.fail_pipeline(message, type(exc).__name__)
-        extra: dict[str, object] = {}
-        if isinstance(exc, PermanentStageError):
-            extra["error_message"] = permanent_error_message(exc)
         log_event(
-            message, "stage_failed", error_code=type(exc).__name__, duration_ms=duration_ms, **extra
+            message,
+            "stage_failed",
+            # error while the job is lost; warning while the queue will still redeliver
+            level=logging.ERROR if job.state == JobState.FAILED else logging.WARNING,
+            duration_ms=duration_ms,
+            **failure_fields(exc),
         )
 
     def fail_job(self, message: StageMessage, *, error_code: str) -> None:
@@ -244,7 +251,9 @@ class StageRunner:
             return
         if is_on_demand_export(message):
             self._exports.fail_on_demand(message, error_code)
-            log_event(message, "on_demand_export_abandoned", error_code=error_code)
+            log_event(
+                message, "on_demand_export_abandoned", level=logging.WARNING, error_code=error_code
+            )
             return  # a lost re-export must not fail a job whose pipeline already succeeded
         stage_run = self._get_or_create_stage(job.stages, message.stage)
         if settle_checkpointed(
@@ -271,7 +280,7 @@ class StageRunner:
         if message.stage == StageName.EXPORT:
             self._exports.fail_pipeline(message, error_code)
         record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
-        log_event(message, "stage_failed", error_code=error_code)
+        log_event(message, "stage_failed", level=logging.ERROR, error_code=error_code)
 
     @staticmethod
     def _get_or_create_stage(stages: list[StageRun], stage: StageName) -> StageRun:

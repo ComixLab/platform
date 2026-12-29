@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import partial
+from typing import Any
 
 from apps.worker.checkpoint import record_output
 from apps.worker.events import log_event, trace_carrier
@@ -213,7 +214,7 @@ class StoryStageHandlers:
         stage_run.cache_key = result.cache_key if result else fingerprint
         stage_run.output_key = export_key
         self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
-        summary: dict[str, object] = {"reused": True}
+        summary: dict[str, Any] = {"reused": True}
         if result:
             summary = {
                 "exporter_id": result.exporter_id,

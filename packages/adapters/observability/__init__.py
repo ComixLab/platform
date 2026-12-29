@@ -8,6 +8,7 @@ from urllib.parse import unquote
 import structlog
 
 from packages.adapters.observability.instruments import latency_views
+from packages.adapters.observability.json_log import emit_json, service_name, set_service_name
 from packages.adapters.observability.metrics import (
     capture_stage_exception,
     current_trace_fields,
@@ -31,6 +32,7 @@ __all__ = [
     "configure_otel",
     "configure_sentry",
     "current_trace_fields",
+    "emit_json",
     "flush_observability",
     "inject_trace_context",
     "parse_otlp_headers",
@@ -86,8 +88,17 @@ def _inject_trace_processor(
     return event_dict
 
 
-def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
-    """Configure structured logging with contextvars and OTel trace correlation."""
+def _service_processor(
+    _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    if service_name():
+        event_dict.setdefault("service", service_name())
+    return event_dict
+
+
+def configure_logging(*, level: str = "INFO", json_logs: bool = True, service: str = "") -> None:
+    """Configure structured logging with contextvars, OTel trace correlation and ``service``."""
+    set_service_name(service)
     log_level = getattr(logging, level.upper(), logging.INFO)
     logging.basicConfig(level=log_level, format="%(message)s", force=True)
     logging.getLogger("azure").setLevel(logging.WARNING)  # the SDK logs full HTTP headers at INFO
@@ -98,6 +109,7 @@ def configure_logging(*, level: str = "INFO", json_logs: bool = True) -> None:
         processors=[
             structlog.contextvars.merge_contextvars,
             _inject_trace_processor,
+            _service_processor,
             structlog.stdlib.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             structlog.processors.format_exc_info,

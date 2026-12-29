@@ -9,12 +9,10 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from sqlalchemy.orm import sessionmaker
 
 from packages.adapters.in_memory_exports import InMemoryExportRepository
-from packages.adapters.postgres import PostgresExportRepository, create_db_engine
+from packages.adapters.postgres import Base, PostgresExportRepository, create_db_engine
 from packages.core.domain import (
     EXPORT_STALE_AFTER,
     ExportRecord,
@@ -52,22 +50,18 @@ def _record(export_id: str = "exp_000000000001", **changes: Any) -> ExportRecord
     return dataclasses.replace(base, **changes)
 
 
-def _sqlite_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> PostgresExportRepository:
-    monkeypatch.delenv("COMIXLAB_DATABASE_URL", raising=False)
-    url = f"sqlite+pysqlite:///{tmp_path / 'exports.db'}"
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
-    command.upgrade(cfg, "head")
-    return PostgresExportRepository(sessionmaker(bind=create_db_engine(url)))
+def _sqlite_repo(tmp_path: Path) -> PostgresExportRepository:
+    # create_all rather than Alembic: its logging setup would silence loggers for later tests.
+    engine = create_db_engine(f"sqlite+pysqlite:///{tmp_path / 'exports.db'}")
+    Base.metadata.create_all(engine)
+    return PostgresExportRepository(sessionmaker(bind=engine))
 
 
 @pytest.fixture(params=["memory", "sql"])
-def repo(
-    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> ExportRepositoryPort:
+def repo(request: pytest.FixtureRequest, tmp_path: Path) -> ExportRepositoryPort:
     if request.param == "memory":
         return InMemoryExportRepository()
-    return _sqlite_repo(tmp_path, monkeypatch)
+    return _sqlite_repo(tmp_path)
 
 
 def test_fingerprint_ignores_format_order_only() -> None:
