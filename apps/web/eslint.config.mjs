@@ -17,10 +17,20 @@ const eslintConfig = [
       "@typescript-eslint/no-explicit-any": "error",
       "max-lines": ["error", { max: 300, skipBlankLines: false, skipComments: false }],
       complexity: ["error", 10],
-      // AGENTS.md limit is 40 lines; warn until the large components are split (ADR 0018).
+      // AGENTS.md section 2.3: non-component functions and hooks are limited to 40 lines.
       "max-lines-per-function": [
-        "warn",
+        "error",
         { max: 40, skipBlankLines: true, skipComments: true, IIFEs: true },
+      ],
+    },
+  },
+  {
+    // React components (TSX) get 80 lines; JSX is verbose and splitting it further hurts reading.
+    files: ["**/*.tsx"],
+    rules: {
+      "max-lines-per-function": [
+        "error",
+        { max: 80, skipBlankLines: true, skipComments: true, IIFEs: true },
       ],
     },
   },

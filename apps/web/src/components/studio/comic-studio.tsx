@@ -2,12 +2,13 @@
 
 import { useEffect, useReducer, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import type { PublicationResponse } from "@comixlab/schemas";
 import { defaultApiAdapter } from "@/adapters/http-api-adapter";
 import { BubbleInspector } from "@/components/studio/bubble-inspector";
 import { ComicCanvas } from "@/components/studio/comic-canvas";
-import { ComicButton, ComicCard, SpeechBadge } from "@/components/ui/comic-primitives";
+import { PageStrip } from "@/components/studio/page-strip";
+import { StudioToolbar } from "@/components/studio/studio-toolbar";
+import { ComicCard, SpeechBadge } from "@/components/ui/comic-primitives";
 import { useWorkspace } from "@/components/workspace-context";
 import { DEMO_PUBLICATION } from "@/domain/demo-publication";
 import {
@@ -53,116 +54,15 @@ function LoadedStudio({
 
   return (
     <div className="space-y-4">
-      <ComicCard className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href={isDemo ? "/" : `/jobs/${encodeURIComponent(state.publication.job_id)}`}
-            aria-label="Back to studio desk"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#111111]/20 bg-[#fffdf7] text-[#111111] hover:bg-[#f4efe4]"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          </Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-comic text-base font-bold text-[#111111]">
-                {isDemo ? "Demo Issue — Bengaluru Monsoon" : `Issue ${state.publication.job_id}`}
-              </span>
-              <SpeechBadge tone={isDemo ? "gold" : "emerald"}>
-                {isDemo ? "Demo" : "Live"}
-              </SpeechBadge>
-              {state.dirty ? <SpeechBadge tone="red">Edited locally</SpeechBadge> : null}
-            </div>
-            <p className="font-mono text-[11px] text-[#4a4a4a]">
-              Revision {state.baseRevisionId} · {state.publication.page_spec.format_preset}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ComicButton
-            compact
-            aria-label="Undo"
-            title="Undo (Ctrl+Z)"
-            disabled={state.past.length === 0}
-            onClick={() => dispatch({ type: "undo" })}
-          >
-            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Undo</span>
-          </ComicButton>
-          <ComicButton
-            compact
-            aria-label="Redo"
-            title="Redo (Ctrl+Shift+Z)"
-            disabled={state.future.length === 0}
-            onClick={() => dispatch({ type: "redo" })}
-          >
-            <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Redo</span>
-          </ComicButton>
-
-          <div className="mx-1 hidden h-6 w-px bg-[#111111]/15 sm:block" />
-
-          <ComicButton
-            compact
-            aria-label="Zoom out"
-            onClick={() => dispatch({ type: "set_zoom", zoom: state.zoom - 0.15 })}
-          >
-            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
-          </ComicButton>
-          <span className="min-w-[46px] text-center font-mono text-xs font-bold tabular-nums">
-            {Math.round(state.zoom * 100)}%
-          </span>
-          <ComicButton
-            compact
-            aria-label="Zoom in"
-            onClick={() => dispatch({ type: "set_zoom", zoom: state.zoom + 0.15 })}
-          >
-            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-          </ComicButton>
-
-          {!isDemo ? (
-            <Link
-              href={`/jobs/${encodeURIComponent(state.publication.job_id)}`}
-              className="comic-btn ml-1 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#ffb703] px-3 text-xs font-bold text-[#111111]"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Exports</span>
-            </Link>
-          ) : null}
-        </div>
-      </ComicCard>
+      <StudioToolbar state={state} isDemo={isDemo} dispatch={dispatch} />
 
       <div className="grid gap-5 xl:grid-cols-12">
         <aside aria-label="Comic pages" className="xl:col-span-2">
-          <ComicCard className="p-3">
-            <p className="text-xs font-bold text-[#111111]">
-              Pages ({state.publication.pages.length})
-            </p>
-            <div className="mt-2.5 flex gap-2 overflow-x-auto xl:flex-col">
-              {state.publication.pages.map((page) => {
-                const isActive = page.page_number === state.activePageNumber;
-                return (
-                  <button
-                    key={page.page_number}
-                    type="button"
-                    onClick={() =>
-                      dispatch({ type: "select_page", pageNumber: page.page_number })
-                    }
-                    className={`comic-page-strip-item min-h-[44px] min-w-[96px] cursor-pointer rounded-lg border-2 p-2.5 text-left transition-colors ${
-                      isActive
-                        ? "border-[#111111] bg-[#ffb703]/35 text-[#111111]"
-                        : "border-[#111111]/15 bg-[#f4efe4] hover:border-[#111111]/50"
-                    }`}
-                  >
-                    <span className="block text-xs font-bold">Page {page.page_number}</span>
-                    <span className="font-mono text-[10px] text-[#4a4a4a]">
-                      {page.panels.length} panels
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </ComicCard>
+          <PageStrip
+            pages={state.publication.pages}
+            activePageNumber={state.activePageNumber}
+            onSelect={(pageNumber) => dispatch({ type: "select_page", pageNumber })}
+          />
         </aside>
 
         <div className="xl:col-span-7">
