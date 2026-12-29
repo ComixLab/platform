@@ -134,9 +134,11 @@ def test_cancelled_job_and_pipeline_failures_are_not_counted(
     assert _failures(reader) == {}
 
 
-def test_alert_rule_selects_the_recorded_metric() -> None:
+def test_alert_rule_fires_on_the_recorded_metric() -> None:
     rule = RULES_PATH.read_text(encoding="utf-8").split("- alert: ComixLabExportFailed")[1]
     selector = re.search(r'__name__=~"([^"]+)"', rule)
     assert selector is not None
     for name in ("comixlab_export_failures", "comixlab_export_failures_total"):
         assert re.fullmatch(selector.group(1), name)
+    for clause in ("sum by (error_code)", "[10m])) > 0", "for: 0m"):
+        assert clause in rule.split("- alert:")[0]
