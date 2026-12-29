@@ -11,6 +11,19 @@ from packages.core.domain import StageMessage
 logger = logging.getLogger("comixlab.worker")
 
 
+MAX_ERROR_MESSAGE_CHARS = 300
+
+
+def permanent_error_message(exc: BaseException) -> str:
+    """Return a bounded, single-line message for a deliberate permanent failure.
+
+    Only call this for exceptions the worker raises itself (``PermanentStageError``): their text
+    names keys and reasons, never user media, transcripts or secrets.
+    """
+    text = " ".join(str(exc).split())
+    return text[:MAX_ERROR_MESSAGE_CHARS]
+
+
 def log_event(message: StageMessage, event: str, **extra: object) -> None:
     """Emit one JSON log line scoped to the message's workspace, project, job, and stage."""
     record: dict[str, object] = {

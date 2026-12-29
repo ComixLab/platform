@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
+from apps.worker.events import permanent_error_message
 from apps.worker.runner import StageRunner
 from packages.adapters.observability import (
     record_queue_depth,
@@ -16,6 +17,18 @@ from packages.core.errors import FailureNotRecordedError, JobNotFoundError, Perm
 from packages.core.ports import QueueConsumerPort
 
 logger = logging.getLogger("comixlab.worker")
+
+
+def _log_permanent_failure(stage: StageName, queued: QueuedStageMessage, exc: Exception) -> None:
+    """Log an acked permanent failure, with the message only for errors the worker authors."""
+    extra = (
+        {"error_message": permanent_error_message(exc)}
+        if isinstance(exc, PermanentStageError)
+        else {}
+    )
+    _log_queue_event(
+        "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__, **extra
+    )
 
 
 def _log_queue_event(
@@ -82,9 +95,7 @@ def _process_one(
         runner.handle(queued.message, final_attempt=final_attempt)
     except (PermanentStageError, JobNotFoundError) as exc:
         record_queue_event(stage=stage.value, event="permanent_failure")
-        _log_queue_event(
-            "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__
-        )
+        _log_permanent_failure(stage, queued, exc)
     except FailureNotRecordedError as exc:
         record_queue_event(stage=stage.value, event="failure_not_recorded")
         _log_queue_event("queue_failure_not_recorded", stage, queued, error_code=str(exc))

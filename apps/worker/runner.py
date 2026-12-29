@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from apps.worker.events import log_event, trace_carrier
+from apps.worker.events import log_event, permanent_error_message, trace_carrier
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
 from apps.worker.stages.export_request import is_on_demand_export
@@ -219,7 +219,12 @@ class StageRunner:
         except Exception as save_exc:
             # Never let the caller ack a message whose failure was not recorded.
             raise FailureNotRecordedError(type(save_exc).__name__) from exc
-        log_event(message, "stage_failed", error_code=type(exc).__name__, duration_ms=duration_ms)
+        extra: dict[str, object] = {}
+        if isinstance(exc, PermanentStageError):
+            extra["error_message"] = permanent_error_message(exc)
+        log_event(
+            message, "stage_failed", error_code=type(exc).__name__, duration_ms=duration_ms, **extra
+        )
 
     def fail_job(self, message: StageMessage, *, error_code: str) -> None:
         """Mark the job and stage FAILED without executing (e.g. retries exhausted)."""
