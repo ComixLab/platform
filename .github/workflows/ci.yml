@@ -117,6 +117,8 @@ jobs:
           node-version: "22"
       - name: Enable pnpm via Corepack
         run: corepack enable && corepack prepare pnpm@10.34.10 --activate
+      - name: Verify self-hosted font checksums
+        run: cd apps/web/src/fonts && sha256sum --check SHA256SUMS
       - name: Install web dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify OpenAPI TypeScript codegen has no drift
@@ -135,6 +137,14 @@ jobs:
         run: pnpm --filter @comixlab/web test
       - name: Build Next.js production bundle
         run: pnpm --filter @comixlab/web build
+      - name: Build the Cloudflare Worker and check it fits the Workers Free size limit
+        run: |
+          pnpm --filter @comixlab/web cf:build
+          cd apps/web
+          pnpm exec wrangler deploy --dry-run --outdir dist | tee /tmp/wrangler-dry-run.txt
+          gzip_kib=$(sed -n 's/.*gzip: \([0-9.]*\) KiB.*/\1/p' /tmp/wrangler-dry-run.txt | tail -1)
+          echo "Worker size: ${gzip_kib} KiB gzip (limit 3072 KiB on Workers Free)"
+          awk -v size="$gzip_kib" 'BEGIN { exit !(size != "" && size + 0 <= 3072) }'
 
   security:
     permissions:

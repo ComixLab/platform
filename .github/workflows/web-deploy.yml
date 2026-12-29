@@ -56,13 +56,7 @@ jobs:
         env:
           # Dev-only Worker and Clerk sign-in is not built yet, so the pasted-JWT box must exist (ADR-0018/0019).
           NEXT_PUBLIC_COMIXLAB_DEV_TOKEN_UI: "true"
-        # next/font/google fetches at build time and fails intermittently (ADR-0019), so retry the build.
-        run: |
-          for attempt in 1 2 3; do
-            pnpm --filter @comixlab/web cf:build && exit 0
-            echo "::warning::build attempt $attempt failed"
-          done
-          exit 1
+        run: pnpm --filter @comixlab/web cf:build
       - name: Deploy
         if: steps.creds.outputs.ready == 'true'
         env:
