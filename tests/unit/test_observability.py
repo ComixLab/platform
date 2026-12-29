@@ -80,9 +80,15 @@ def test_request_id_middleware_echoes_header_and_logs_status_code(capsys: Any) -
     generated = client.get("/healthz")
     assert generated.status_code == 200
     assert generated.headers["X-Request-Id"].startswith("req_")
+    capsys.readouterr()
+    missing = client.get("/v1/jobs/job_missing", headers={"X-Workspace-Id": "ws_alpha"})
+    assert missing.status_code == 404
     lines = [json.loads(line) for line in capsys.readouterr().out.strip().splitlines() if line]
     http_events = [row for row in lines if row.get("event") == "http_request_completed"]
-    assert http_events and http_events[-1]["status_code"] == 200
+    assert http_events and http_events[-1]["status_code"] == 404
+    assert http_events[-1]["workspace_id"] == "ws_alpha"
+    assert http_events[-1]["job_id"] == "job_missing"
+    assert http_events[-1]["level"] == "warning"
 
     preserved = client.get("/healthz", headers={"X-Request-Id": "req_custom_42"})
     assert preserved.status_code == 200
@@ -186,14 +192,20 @@ def test_worker_main_flushes_observability_on_error(monkeypatch: pytest.MonkeyPa
 def test_retry_after_failed_attempt_resets_completed_at(monkeypatch: pytest.MonkeyPatch) -> None:
     jobs = InMemoryJobRepository()
     job = Job(
-        id="job_retry", workspace_id="ws_1", project_id="prj_1",
-        idempotency_key="idem-retry", state=JobState.QUEUED,
+        id="job_retry",
+        workspace_id="ws_1",
+        project_id="prj_1",
+        idempotency_key="idem-retry",
+        state=JobState.QUEUED,
         stages=[StageRun(StageName.STYLIZE)],
     )
     jobs.create(job)
     runner = StageRunner(
-        jobs=jobs, workflow=InMemoryWorkflowAdapter(), storage=InMemoryStorageAdapter(),
-        media=FFmpegMediaAdapter(), stylizer=StubPanelStylizer(),
+        jobs=jobs,
+        workflow=InMemoryWorkflowAdapter(),
+        storage=InMemoryStorageAdapter(),
+        media=FFmpegMediaAdapter(),
+        stylizer=StubPanelStylizer(),
     )
     calls: list[int] = []
 

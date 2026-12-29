@@ -9,9 +9,10 @@ import structlog
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from apps.api.middleware.request_log import log_request
+
 REQUEST_ID_HEADER = "X-Request-Id"
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
-logger = structlog.get_logger("comixlab.http")
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
@@ -40,7 +41,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             status_code = response.status_code
         finally:
             duration_ms = round((time.perf_counter() - start) * 1000, 2)
-            logger.info("http_request_completed", status_code=status_code, duration_ms=duration_ms)
+            log_request(request, status_code=status_code, duration_ms=duration_ms)
             structlog.contextvars.clear_contextvars()
 
         response.headers[REQUEST_ID_HEADER] = request_id
