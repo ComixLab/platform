@@ -24,12 +24,14 @@ jobs:
     if: github.repository == 'ComixLab/platform' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      # Credentials are scoped to the two steps that need them, so install and the build (and the
+      # actions they run) never see the Cloudflare token.
       - name: Check deploy credentials
         id: creds
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set; skipping web deploy."
@@ -49,12 +51,21 @@ jobs:
       - name: Install
         if: steps.creds.outputs.ready == 'true'
         run: pnpm install --frozen-lockfile
-      - name: Build and deploy
+      - name: Build
         if: steps.creds.outputs.ready == 'true'
-        # next/font/google fetches at build time and fails intermittently (ADR-0019), so retry the whole build.
+        env:
+          # Dev-only Worker and Clerk sign-in is not built yet, so the pasted-JWT box must exist (ADR-0018/0019).
+          NEXT_PUBLIC_COMIXLAB_DEV_TOKEN_UI: "true"
+        # next/font/google fetches at build time and fails intermittently (ADR-0019), so retry the build.
         run: |
           for attempt in 1 2 3; do
-            pnpm --filter @comixlab/web cf:deploy && exit 0
-            echo "::warning::deploy attempt $attempt failed"
+            pnpm --filter @comixlab/web cf:build && exit 0
+            echo "::warning::build attempt $attempt failed"
           done
           exit 1
+      - name: Deploy
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @comixlab/web exec opennextjs-cloudflare deploy

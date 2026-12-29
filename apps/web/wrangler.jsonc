@@ -7,6 +7,9 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "routes": [{ "pattern": "app-dev.comixlab.dpdns.org", "custom_domain": true }],
+  // Only the custom domain (behind the app-dev Access app) may serve this Worker; it holds the api-dev service token.
+  "workers_dev": false,
+  "preview_urls": false,
   "vars": {
     // Server-side only: the proxy route (src/app/api) forwards /api/v1/* here.
     "COMIXLAB_API_ORIGIN": "https://api-dev.comixlab.dpdns.org"
