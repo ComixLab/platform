@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.telemetry import TelemetryConfig
 
 from apps.api.config import Settings
 from apps.api.dependencies import Container, build_container
@@ -32,6 +33,9 @@ from packages.adapters.observability import (
     tag_sentry_request,
 )
 from packages.core.errors import AuthenticationError, PersistenceError
+
+if TYPE_CHECKING:  # newer FastAPI only; the runtime must not depend on the module
+    from fastapi.telemetry import TelemetryConfig
 
 logger = structlog.get_logger("comixlab.api")
 
