@@ -10,7 +10,7 @@ import { useWorkspace } from "@/components/workspace-context";
 type ButtonVariant = "primary" | "secondary" | "gold" | "dark" | "ghost";
 
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
-  primary: "bg-[#e63946] text-white hover:bg-[#d32f3c]",
+  primary: "bg-[#c9182b] text-white hover:bg-[#a8141f]",
   secondary: "bg-[#fffdf7] text-[#111111] hover:bg-[#f4efe4]",
   gold: "bg-[#ffb703] text-[#111111] hover:bg-[#f4aa00]",
   dark: "bg-[#111111] text-[#fffdf7] hover:bg-[#262626]",
@@ -30,7 +30,7 @@ export function ComicButton({
   ...rest
 }: ComicButtonProps) {
   const sizeClass = compact
-    ? "min-h-[38px] px-3 py-1.5 text-xs"
+    ? "min-h-[44px] min-w-[44px] px-3 py-1.5 text-xs"
     : "min-h-[44px] px-4 py-2 text-sm";
   const base =
     variant === "ghost"
@@ -170,8 +170,9 @@ function AuthToggle({ open, onToggle }: { open: boolean; onToggle: () => void })
       type="button"
       aria-expanded={open}
       aria-controls="api-auth-drawer"
+      aria-label={tokenActive ? "API token active" : "API auth"}
       onClick={onToggle}
-      className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#111111]/25 bg-[#fffdf7] px-3 text-xs font-semibold text-[#111111] hover:bg-[#f4efe4]"
+      className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#111111]/25 bg-[#fffdf7] px-3 text-xs font-semibold text-[#111111] hover:bg-[#f4efe4]"
     >
       <KeyRound className="h-3.5 w-3.5 text-[#4a4a4a]" aria-hidden="true" />
       <span className="hidden sm:inline">{tokenActive ? "Token active" : "API auth"}</span>
@@ -195,7 +196,7 @@ function MastheadNav({
     <nav aria-label="Primary studio navigation" className="flex items-center gap-2">
       <Link
         href="/"
-        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+        className={`inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
           isHome ? "bg-[#111111] text-[#fffdf7]" : "text-[#111111] hover:bg-[#f4efe4]"
         }`}
       >
@@ -204,7 +205,7 @@ function MastheadNav({
       </Link>
       <Link
         href="/studio/demo"
-        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+        className={`inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
           isDemo
             ? "border-2 border-[#111111] bg-[#ffb703] text-[#111111]"
             : "bg-[#ffb703]/30 text-[#111111] hover:bg-[#ffb703]/50"
@@ -225,7 +226,7 @@ export function ComicMasthead() {
 
   return (
     <header className="sticky top-0 z-30 border-b-2 border-[#111111] bg-[#fffdf7]/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1.5 sm:px-6">
         <MastheadBrand />
 
         <MastheadNav pathname={pathname} open={open} onToggle={() => setOpen((prev) => !prev)} />

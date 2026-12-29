@@ -53,7 +53,7 @@ export function UploadDropzone({
         e.preventDefault();
         if (!disabled) onSelect(e.dataTransfer.files[0] ?? null);
       }}
-      className="comic-halftone-subtle flex min-h-[132px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#111111]/45 bg-[#f4efe4]/60 p-5 text-center transition-colors hover:border-[#111111] hover:bg-[#f4efe4]"
+      className="comic-halftone-subtle focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#0096c7] flex min-h-[132px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#111111]/45 bg-[#f4efe4]/60 p-5 text-center transition-colors hover:border-[#111111] hover:bg-[#f4efe4]"
     >
       <input
         type="file"

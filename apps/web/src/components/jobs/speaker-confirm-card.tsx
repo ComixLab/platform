@@ -36,6 +36,13 @@ export function SpeakerConfirmCard({ jobId, onConfirmed }: SpeakerConfirmCardPro
           {s.error}
         </p>
       ) : null}
+      {s.error && !s.data ? (
+        <div className="mt-3">
+          <ComicButton compact variant="gold" onClick={s.retry}>
+            Retry
+          </ComicButton>
+        </div>
+      ) : null}
       {s.data && !s.loading ? (
         <form onSubmit={s.confirm} className="mt-4 space-y-3">
           {s.data.speakers.map((speaker) => (

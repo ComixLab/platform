@@ -18,7 +18,7 @@ function StudioTitle({ state, isDemo }: Omit<ToolbarProps, "dispatch">) {
       <Link
         href={isDemo ? "/" : jobHref}
         aria-label="Back to studio desk"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#111111]/20 bg-[#fffdf7] text-[#111111] hover:bg-[#f4efe4]"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#111111]/20 bg-[#fffdf7] text-[#111111] hover:bg-[#f4efe4]"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       </Link>
@@ -84,7 +84,7 @@ export function StudioToolbar({ state, isDemo, dispatch }: ToolbarProps) {
         {!isDemo ? (
           <Link
             href={`/jobs/${encodeURIComponent(state.publication.job_id)}`}
-            className="comic-btn ml-1 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#ffb703] px-3 text-xs font-bold text-[#111111]"
+            className="comic-btn ml-1 inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-lg bg-[#ffb703] px-3 text-xs font-bold text-[#111111]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Exports</span>

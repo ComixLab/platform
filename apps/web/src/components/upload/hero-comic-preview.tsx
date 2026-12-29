@@ -35,7 +35,7 @@ export function HeroComicPreview() {
     <Link
       href="/studio/demo"
       aria-label="Open interactive demo comic issue in the studio"
-      className="group block focus-visible:outline-none"
+      className="group block rounded-lg"
     >
       <div className="studio-surface relative mx-auto max-w-[360px] rounded-lg p-3 transition-transform duration-150 group-hover:-translate-y-0.5">
         <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-[#4a4a4a]">
@@ -45,7 +45,7 @@ export function HeroComicPreview() {
 
         <PreviewPanels />
 
-        <div className="mt-2.5 flex items-center justify-between text-xs font-semibold text-[#0096c7]">
+        <div className="mt-2.5 flex items-center justify-between text-xs font-semibold text-[#006d95]">
           <span>Click page to open in studio</span>
           <span className="font-mono text-[10px] text-[#4a4a4a]">3 panels</span>
         </div>

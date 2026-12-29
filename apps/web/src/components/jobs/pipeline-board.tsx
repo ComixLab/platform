@@ -104,7 +104,7 @@ function PipelineHeader({
         {canOpenStudio ? (
           <Link
             href={`/studio/${encodeURIComponent(jobId)}`}
-            className="comic-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#e63946] px-4 text-xs font-bold text-white"
+            className="comic-btn inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-lg bg-[#c9182b] px-4 text-xs font-bold text-white"
           >
             <PenTool className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Open comic studio</span>

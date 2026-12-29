@@ -34,7 +34,7 @@ export function ExportToolbar({
           aria-label="Export DPI target"
           value={target}
           onChange={(e) => onTarget(e.target.value as ExportTarget)}
-          className="min-h-[38px] rounded-lg border border-[#111111]/30 bg-white px-3 text-xs font-semibold text-[#111111]"
+          className="min-h-[44px] min-w-[44px] rounded-lg border border-[#111111]/30 bg-white px-3 text-xs font-semibold text-[#111111]"
         >
           <option value="screen">Screen (150 DPI)</option>
           <option value="print">Print (300 DPI)</option>
@@ -51,10 +51,12 @@ export function ExportStatusLines({
   waiting,
   error,
   notice,
+  signed,
 }: {
   waiting: boolean;
   error: string | null;
   notice: string | null;
+  signed?: { format: string; url: string } | null;
 }) {
   return (
     <>
@@ -68,8 +70,21 @@ export function ExportStatusLines({
           {error}
         </p>
       ) : null}
+      {signed ? (
+        <p className="mt-3 text-xs font-semibold text-[#111111]">
+          Download link ready:{" "}
+          <a
+            href={signed.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2"
+          >
+            Open {signed.format.toUpperCase()} again
+          </a>
+        </p>
+      ) : null}
       {notice ? (
-        <p className="mt-3 rounded-lg border border-[#111111]/20 bg-[#f4efe4] px-3.5 py-2 text-xs font-semibold text-[#111111]">
+        <p role="status" className="mt-3 rounded-lg border border-[#111111]/20 bg-[#f4efe4] px-3.5 py-2 text-xs font-semibold text-[#111111]">
           {notice}
         </p>
       ) : null}

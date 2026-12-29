@@ -13,7 +13,7 @@ export function PageStrip({
   return (
     <ComicCard className="p-3">
       <p className="text-xs font-bold text-[#111111]">Pages ({pages.length})</p>
-      <div className="mt-2.5 flex gap-2 overflow-x-auto xl:flex-col">
+      <div className="mt-2.5 flex gap-2 overflow-x-auto lg:flex-col">
         {pages.map((page) => {
           const tone =
             page.page_number === activePageNumber
@@ -23,6 +23,7 @@ export function PageStrip({
             <button
               key={page.page_number}
               type="button"
+              aria-pressed={page.page_number === activePageNumber}
               onClick={() => onSelect(page.page_number)}
               className={`comic-page-strip-item min-h-[44px] min-w-[96px] cursor-pointer rounded-lg border-2 p-2.5 text-left transition-colors ${tone}`}
             >

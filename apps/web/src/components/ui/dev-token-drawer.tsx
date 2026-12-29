@@ -48,7 +48,7 @@ function DrawerActions({
       <button
         type="submit"
         disabled={!canApply}
-        className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border border-[#111111] bg-[#111111] px-3 text-xs font-semibold text-[#fffdf7] disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center rounded-lg border border-[#111111] bg-[#111111] px-3 text-xs font-semibold text-[#fffdf7] disabled:cursor-not-allowed disabled:opacity-50"
       >
         Use token
       </button>
@@ -56,7 +56,7 @@ function DrawerActions({
         type="button"
         onClick={onClear}
         disabled={!tokenActive}
-        className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg px-2.5 text-xs font-semibold text-[#4a4a4a] hover:bg-black/5 disabled:opacity-50"
+        className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center rounded-lg px-2.5 text-xs font-semibold text-[#4a4a4a] hover:bg-black/5 disabled:opacity-50"
       >
         Clear
       </button>
@@ -64,7 +64,7 @@ function DrawerActions({
         type="button"
         aria-label="Close API auth settings"
         onClick={onClose}
-        className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[#4a4a4a] hover:bg-black/5"
+        className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[#4a4a4a] hover:bg-black/5"
       >
         <X className="h-4 w-4" />
         <span>Done</span>

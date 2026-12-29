@@ -48,6 +48,7 @@ export function RightsCheckbox({
       <input
         type="checkbox"
         checked={checked}
+        required
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
         className="mt-0.5 h-4 w-4 accent-[#e63946]"

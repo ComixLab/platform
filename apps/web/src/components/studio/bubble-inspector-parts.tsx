@@ -4,8 +4,10 @@ import {
   ArrowRight,
   ArrowUp,
   Cloud,
+  Megaphone,
   MessageCircle,
   Square,
+  Volume1,
   Zap,
 } from "lucide-react";
 import type { PublicationBubbleDTO } from "@comixlab/schemas";
@@ -18,6 +20,8 @@ type TailDirection = PublicationBubbleDTO["tail_direction"];
 const BUBBLE_KINDS: ReadonlyArray<{ value: Kind; label: string; Icon: typeof MessageCircle }> = [
   { value: "speech", label: "Speech", Icon: MessageCircle },
   { value: "thought", label: "Thought", Icon: Cloud },
+  { value: "shout", label: "Shout", Icon: Megaphone },
+  { value: "whisper", label: "Whisper", Icon: Volume1 },
   { value: "caption", label: "Caption", Icon: Square },
   { value: "sfx", label: "SFX", Icon: Zap },
 ];
@@ -76,7 +80,7 @@ export function TextField({ bubble, onPatch }: PatchProps) {
 
 function kindClass(active: boolean): string {
   const base =
-    "inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors";
+    "inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors";
   return active
     ? `${base} border-[#111111] bg-[#111111] text-[#fffdf7]`
     : `${base} border-[#111111]/20 bg-white text-[#111111] hover:bg-[#f4efe4]`;
@@ -111,7 +115,7 @@ export function TailSelect({ bubble, onPatch }: PatchProps) {
       <select
         value={bubble.tail_direction}
         onChange={(e) => onPatch({ tail_direction: e.target.value as TailDirection })}
-        className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[#111111]/30 bg-white px-2.5 text-xs font-semibold text-[#111111]"
+        className="mt-1.5 min-h-[44px] min-w-[44px] w-full rounded-lg border border-[#111111]/30 bg-white px-2.5 text-xs font-semibold text-[#111111]"
       >
         {TAIL_DIRECTIONS.map((dir) => (
           <option key={dir.value} value={dir.value}>
