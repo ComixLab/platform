@@ -9,13 +9,10 @@ logger = structlog.get_logger("comixlab.http")
 
 HTTP_ERROR_STATUS = 400
 HTTP_SERVER_ERROR_STATUS = 500
-HTTP_CONFLICT_STATUS = 409
 # Probes and client polling hit these every few seconds; successful calls would drown real events.
 QUIET_ROUTES = frozenset(
     {"/healthz", "/readyz", "/v1/jobs/{job_id}", "/v1/jobs/{job_id}/exports/{export_id}"}
 )
-# "Not ready yet" is the normal answer while an export renders, so it is not a client error.
-_EXPECTED_WHILE_POLLING = frozenset({HTTP_CONFLICT_STATUS})
 
 
 def request_log_level(method: str, route: str | None, status_code: int) -> str:
@@ -23,7 +20,8 @@ def request_log_level(method: str, route: str | None, status_code: int) -> str:
     if status_code >= HTTP_SERVER_ERROR_STATUS:
         return "error"
     polling = method == "GET" and route in QUIET_ROUTES
-    if polling and (status_code < HTTP_ERROR_STATUS or status_code in _EXPECTED_WHILE_POLLING):
+    # Only successes are quiet: a 409 may mean a failed export, so it stays visible as a warning.
+    if polling and status_code < HTTP_ERROR_STATUS:
         return "debug"
     return "warning" if status_code >= HTTP_ERROR_STATUS else "info"
 

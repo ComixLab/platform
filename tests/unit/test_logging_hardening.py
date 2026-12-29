@@ -31,7 +31,8 @@ EXPORT_ROUTE = "/v1/jobs/{job_id}/exports/{export_id}"
         ("GET", "/healthz", HTTP_OK, "debug"),
         ("GET", "/readyz", HTTP_OK, "debug"),
         ("GET", JOB_ROUTE, HTTP_OK, "debug"),
-        ("GET", EXPORT_ROUTE, HTTP_CONFLICT, "debug"),
+        ("GET", EXPORT_ROUTE, HTTP_OK, "debug"),
+        ("GET", EXPORT_ROUTE, HTTP_CONFLICT, "warning"),
         ("GET", JOB_ROUTE, HTTP_NOT_FOUND, "warning"),
         ("GET", "/readyz", HTTP_UNAVAILABLE, "error"),
         ("POST", "/v1/projects", 201, "info"),
@@ -49,9 +50,11 @@ def _client() -> TestClient:
 
 
 def _http_events(capsys: Any) -> list[dict[str, Any]]:
-    rows = [
-        json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")
-    ]
+    return _http_events_from(capsys.readouterr().out)
+
+
+def _http_events_from(out: str) -> list[dict[str, Any]]:
+    rows = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
     return [row for row in rows if row.get("event") == "http_request_completed"]
 
 
@@ -76,7 +79,9 @@ def test_request_log_never_contains_authorization(capsys: Any) -> None:
         "/v1/jobs/job_nope",
         headers={"X-Workspace-Id": "ws_alpha", "Authorization": "Bearer super-secret-token"},
     )
-    assert "super-secret-token" not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert len(_http_events_from(out)) == 1
+    assert "super-secret-token" not in out
 
 
 class _Collect(logging.Handler):
@@ -119,12 +124,14 @@ def test_log_event_honours_level_and_carries_correlation_ids() -> None:
     )
     collect = _Collect()
     logger = logging.getLogger("comixlab.worker")
+    previous_level = logger.level
     logger.addHandler(collect)
     logger.setLevel(logging.INFO)
     try:
         log_event(message, "stage_failed", level=logging.ERROR, error_code="Boom")
     finally:
         logger.removeHandler(collect)
+        logger.setLevel(previous_level)
     record = collect.records[-1]
     payload = json.loads(record.getMessage())
     assert record.levelno == logging.ERROR and payload["level"] == "error"
@@ -149,3 +156,18 @@ def test_exception_location_names_the_frame_but_not_the_message() -> None:
     assert "_raise_with_secret" in location and "test_logging_hardening.py:" in location
     assert "hunter2" not in location and "transcript" not in location
     assert exception_location(ValueError("never raised")) is None
+
+
+def test_preflight_is_logged_once_with_request_id(capsys: Any) -> None:
+    container = build_container(
+        Settings(env="test", auth_cf_access_enabled=False, api_cors_origins="https://app.example")
+    )
+    client = TestClient(create_app(container))
+    capsys.readouterr()
+    resp = client.options(
+        "/v1/jobs/job_1",
+        headers={"Origin": "https://app.example", "Access-Control-Request-Method": "GET"},
+    )
+    assert resp.headers["X-Request-Id"]
+    (event,) = _http_events(capsys)
+    assert event["status_code"] == resp.status_code

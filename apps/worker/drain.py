@@ -6,6 +6,7 @@ import logging
 
 from apps.worker.events import permanent_error_message
 from apps.worker.runner import StageRunner
+from apps.worker.stages.export_request import is_on_demand_export
 from packages.adapters.observability import (
     emit_json,
     record_queue_depth,
@@ -117,12 +118,13 @@ def _schedule_retry(
     retry_delay_seconds: int,
 ) -> None:
     record_queue_event(stage=stage.value, event="retry_scheduled")
-    # The runner's stage_failed warning already holds the error location; keep this one terse.
+    # The runner's stage_failed warning already holds the error location, except for on-demand
+    # exports (they bypass it), where this is the only failure signal and must stay a warning.
     _log_queue_event(
         "queue_message_retryable_failure",
         stage,
         queued,
-        level=logging.INFO,
+        level=logging.WARNING if is_on_demand_export(queued.message) else logging.INFO,
         error_code=type(exc).__name__,
     )
     _delay(consumer, stage, queued, retry_delay_seconds)

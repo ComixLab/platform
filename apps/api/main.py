@@ -71,10 +71,9 @@ def _build_fastapi(cfg: Settings) -> FastAPI:
 
 def _add_middleware(application: FastAPI, cfg: Settings) -> None:
     application.add_middleware(CloudflareAccessMiddleware, settings=cfg)
-    application.add_middleware(RequestContextMiddleware)
     origins = [o.strip() for o in cfg.api_cors_origins.split(",") if o.strip()]
     if origins:
-        # Added last so it is outermost: preflights are answered before auth runs.
+        # Outside auth, so preflights are answered before it runs.
         application.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
@@ -83,6 +82,9 @@ def _add_middleware(application: FastAPI, cfg: Settings) -> None:
             expose_headers=["X-Request-Id"],
             max_age=3600,
         )
+    # Added last so it is outermost: every response, including CORS preflights and rejections,
+    # gets exactly one request log line and an X-Request-Id.
+    application.add_middleware(RequestContextMiddleware)
 
 
 def _register_exception_handlers(application: FastAPI) -> None:
