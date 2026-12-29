@@ -1,0 +1,16 @@
+{
+  // Cloudflare Workers deployment of apps/web via OpenNext. See docs/adr/0019-web-hosting-cloudflare-workers.md.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "comixlab-web-dev",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-04-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "routes": [{ "pattern": "app-dev.comixlab.dpdns.org", "custom_domain": true }],
+  "vars": {
+    // Server-side only: the proxy route (src/app/api) forwards /api/v1/* here.
+    "COMIXLAB_API_ORIGIN": "https://api-dev.comixlab.dpdns.org"
+  },
+  "observability": { "enabled": true }
+  // Secrets (set with `wrangler secret put`, never committed): CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET
+}

@@ -35,3 +35,8 @@ dist/
 .next/
 next-env.d.ts
 tsconfig.tsbuildinfo
+
+# Cloudflare Workers / OpenNext
+.open-next/
+.wrangler/
+.dev.vars
