@@ -1,17 +1,17 @@
-"""One JSON log schema for every service (API structlog events and worker stdlib lines).
+"""One JSON log schema for every service, emitted through the shared structlog pipeline.
 
 Every line carries ``event``, ``level`` (lowercase), ``timestamp`` (UTC ISO-8601) and ``service``,
 plus the caller's correlation fields (``request_id``, ``workspace_id``, ``project_id``, ``job_id``,
 ``stage``, ``trace_id``, ``span_id``). Callers must pass only safe values: never secrets, tokens,
-presigned URLs or raw user content.
+presigned URLs or raw user content (``redaction`` is only a safety net).
 """
 
 from __future__ import annotations
 
-import json
 import logging
-from datetime import UTC, datetime
 from typing import Any
+
+import structlog
 
 _service_name = ""
 
@@ -27,13 +27,6 @@ def service_name() -> str:
 
 
 def emit_json(logger: logging.Logger, level: int, event: str, **fields: Any) -> None:
-    """Log one JSON line at ``level``; ``None`` fields are dropped, unknown types become ``str``."""
-    record: dict[str, Any] = {
-        "event": event,
-        "level": logging.getLevelName(level).lower(),
-        "timestamp": datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z"),
-    }
-    if _service_name:
-        record["service"] = _service_name
-    record.update({key: value for key, value in fields.items() if value is not None})
-    logger.log(level, json.dumps(record, default=str))
+    """Log one event under ``logger``'s name at ``level``; ``None`` fields are dropped."""
+    present = {key: value for key, value in fields.items() if value is not None}
+    structlog.get_logger(logger.name).log(level, event, **present)

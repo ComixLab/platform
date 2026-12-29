@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, MutableMapping
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import unquote
 
-import structlog
-
 from packages.adapters.observability.instruments import latency_views
-from packages.adapters.observability.json_log import emit_json, service_name, set_service_name
+from packages.adapters.observability.json_log import emit_json, set_service_name
+from packages.adapters.observability.logging_setup import configure_logging
 from packages.adapters.observability.metrics import (
     capture_stage_exception,
     current_trace_fields,
@@ -18,7 +17,7 @@ from packages.adapters.observability.metrics import (
     stage_span,
     with_trace_context,
 )
-from packages.adapters.observability.otel_logs import install_logging, otel_log_processor
+from packages.adapters.observability.otel_logs import install_logging
 from packages.adapters.observability.queue_metrics import (
     record_job_outcome,
     record_queue_depth,
@@ -42,6 +41,7 @@ __all__ = [
     "record_queue_event",
     "record_queue_wait",
     "record_stage_metric",
+    "set_service_name",
     "stage_span",
     "with_trace_context",
 ]
@@ -76,51 +76,14 @@ def _otlp_signal_endpoint(base_endpoint: str, signal: str) -> str:
     return f"{stripped}/v1/{signal}"
 
 
-_LOG = logging.getLogger("comixlab.observability")
-
-
-def _inject_trace_processor(
-    _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
-) -> MutableMapping[str, Any]:
-    trace_fields = current_trace_fields()
-    if trace_fields:
-        event_dict.update(trace_fields)
-    return event_dict
-
-
-def _service_processor(
-    _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
-) -> MutableMapping[str, Any]:
-    if service_name():
-        event_dict.setdefault("service", service_name())
-    return event_dict
-
-
-def configure_logging(*, level: str = "INFO", json_logs: bool = True, service: str = "") -> None:
-    """Configure structured logging with contextvars, OTel trace correlation and ``service``."""
-    set_service_name(service)
-    log_level = getattr(logging, level.upper(), logging.INFO)
-    logging.basicConfig(level=log_level, format="%(message)s", force=True)
-    logging.getLogger("azure").setLevel(logging.WARNING)  # the SDK logs full HTTP headers at INFO
-    renderer: Any = (
-        structlog.processors.JSONRenderer() if json_logs else structlog.dev.ConsoleRenderer()
-    )
-    structlog.configure(
-        processors=[
-            structlog.contextvars.merge_contextvars,
-            _inject_trace_processor,
-            _service_processor,
-            structlog.stdlib.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            structlog.processors.format_exc_info,
-            otel_log_processor,
-            renderer,
-        ],
-        wrapper_class=structlog.make_filtering_bound_logger(log_level),
-        context_class=dict,
-        logger_factory=structlog.PrintLoggerFactory(),
-        cache_logger_on_first_use=False,
-    )
+# API loggers stay out of Sentry's logging integration: FastAPI errors are captured there already,
+# and every JSON line would open its own issue.
+_SENTRY_IGNORED_LOGGERS = (
+    "comixlab.api",
+    "comixlab.cf_access",
+    "comixlab.health",
+    "comixlab.http",
+)
 
 
 def _scrub_sentry_event(event: Any, _hint: Any) -> Any:
@@ -137,7 +100,10 @@ def configure_sentry(*, dsn: str, environment: str, traces_sample_rate: float = 
     if not clean_dsn:
         return False
     import sentry_sdk
+    from sentry_sdk.integrations.logging import ignore_logger
 
+    for name in _SENTRY_IGNORED_LOGGERS:
+        ignore_logger(name)
     try:
         sentry_sdk.init(
             dsn=clean_dsn,
