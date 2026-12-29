@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+:root {
+  --comic-paper: #fffdf7;
+  --comic-desk: #f4efe4;
+  --comic-canvas-bg: #1c1b1a;
+  --comic-ink: #111111;
+  --comic-ink-muted: #4a4a4a;
+  --comic-red: #e63946;
+  --comic-gold: #ffb703;
+  --comic-cyan: #0096c7;
+  --comic-emerald: #16a34a;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--comic-desk);
+    color: var(--comic-ink);
+    font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--comic-cyan);
+    outline-offset: 2px;
+  }
+}
+
+.font-comic {
+  font-family: var(--font-comic-neue), var(--font-baloo-2), var(--font-devanagari), sans-serif;
+}
+
+.font-devanagari {
+  font-family: var(--font-baloo-2), var(--font-devanagari), var(--font-comic-neue), sans-serif;
+}
+
+.studio-desk-bg {
+  background-color: var(--comic-desk);
+  background-image: radial-gradient(rgba(17, 17, 17, 0.05) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.studio-drafting-table {
+  background-color: var(--comic-canvas-bg);
+  background-image: radial-gradient(rgba(255, 253, 247, 0.09) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.comic-halftone-subtle {
+  background-image: radial-gradient(rgba(17, 17, 17, 0.09) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+.studio-surface {
+  background-color: var(--comic-paper);
+  border: 2px solid var(--comic-ink);
+  box-shadow: 3px 3px 0 var(--comic-ink);
+}
+
+.studio-panel-quiet {
+  background-color: var(--comic-paper);
+  border: 1.5px solid rgba(17, 17, 17, 0.16);
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.05);
+}
+
+.comic-btn {
+  border: 2px solid var(--comic-ink);
+  box-shadow: 2px 2px 0 var(--comic-ink);
+  transition: transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 110ms ease;
+}
+
+.comic-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+}
+
+.comic-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+}
+
+.comic-page-strip-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 140px 198px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comic-btn,
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

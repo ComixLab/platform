@@ -2,7 +2,7 @@
 
 Single source of truth for what is built, verified, and left. Update it in the same PR that changes a row (see `AGENTS.md` section 4). Scope and phasing live in `docs/prd/PRD.md` section 5; decisions live in `docs/adr/`.
 
-Last updated: 2026-12-27. How things are tested, with what is verified and what is still to test: `docs/TESTING.md` (verification matrix).
+Last updated: 2026-12-28. How things are tested, with what is verified and what is still to test: `docs/TESTING.md` (verification matrix).
 
 Legend: **Done** = merged and verified in dev. **Built** = merged, not verified end to end. **Open** = not started. Open work links to a GitHub issue.
 
@@ -36,7 +36,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | OTLP logs export (API + workers), per-pool worker service names, API-to-worker trace propagation, producer/consumer spans for the service graph, Grafana logs/service-map/trace panels | Done (logs verified in Grafana from dev 2026-12-28) | ADR-0015 addendum; `packages/adapters/observability/otel_logs.py` |
 | ASR eval (`evals/asr`) | Built | English and Hindi (FLEURS). Hinglish loader open |
 | API docs (Swagger `/docs`, exported OpenAPI spec) | Built | ADR-0007; PR #34 |
-| Web app, editor, export | Open | Agent skills for `apps/web` are in `.agents/skills/` (`.claude/skills` symlink); the web app, publication edit API and panel-image presign endpoint are not built |
+| Web app, editor, export | Built | R1-Alpha Next.js comic studio in `apps/web` (`/`, `/jobs/[jobId]`, `/studio/[jobId]`, offline `/studio/demo`), OpenAPI TS types in `packages/schemas/generated/ts/openapi.v1.ts`, and `web-ci` job; publication `PATCH` edit API and panel-image presign endpoint remain open |
 
 ## Known gaps
 

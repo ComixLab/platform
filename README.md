@@ -33,7 +33,8 @@ platform/
 │       └── image-publish.yml        # linux/amd64 container image builds -> ghcr.io/comixlab/*
 ├── apps/
 │   ├── api/                         # routers/ (one module per resource), DTOs, DI container, speaker_review/job_starter use-cases, CF Access guard, Dockerfile
-│   └── worker/                      # runner (state machine), handlers (per-stage), handoff (enqueue next), stages/, drain loop, wiring (composition root), main, Dockerfile
+│   ├── worker/                      # runner (state machine), handlers (per-stage), handoff (enqueue next), stages/, drain loop, wiring (composition root), main, Dockerfile
+│   └── web/                         # R1-Alpha Next.js 15 / React 19 Comic Studio UI (/, /jobs/[jobId], /studio/[jobId], /studio/demo)
 ├── packages/
 │   ├── core/                        # domain/ (entities by concern, re-exported flat) & typed Ports (zero vendor SDKs)
 │   ├── modules/                     # Isolated domain modules
