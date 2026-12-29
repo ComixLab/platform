@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 from packages.core.domain import (
     VALID_PAGE_FORMATS,
@@ -24,7 +24,8 @@ from packages.core.domain import (
 )
 from packages.core.errors import PermanentStageError
 
-_VALID_BUBBLE_KINDS = frozenset({"speech", "thought", "caption", "sfx"})
+# Derived from the domain type so the parser cannot drift from the PublicationDocument contract.
+_VALID_BUBBLE_KINDS = frozenset(get_args(BubbleKind))
 _VALID_ANCHORS = frozenset(
     {"top_left", "top_right", "bottom_left", "bottom_right", "top_center", "bottom_center"}
 )
@@ -119,8 +120,10 @@ def _parse_panel(raw: Any) -> PublicationPanel:
     if style not in _VALID_STYLES:
         raise PermanentStageError(f"Invalid panel style_preset: {style!r}")
     raw_beats = raw.get("beat_ids")
-    if not isinstance(raw_beats, list) or not raw_beats or not all(
-        isinstance(b, str) and b for b in raw_beats
+    if (
+        not isinstance(raw_beats, list)
+        or not raw_beats
+        or not all(isinstance(b, str) and b for b in raw_beats)
     ):
         raise PermanentStageError("Panel beat_ids must be a non-empty list of strings")
     raw_bubbles = raw.get("bubbles", [])
