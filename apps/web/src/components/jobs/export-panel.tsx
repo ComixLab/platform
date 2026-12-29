@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Download, FileArchive, FileImage, FileText } from "lucide-react";
-import type { ExportArtifactDTO, ExportResponse } from "@comixlab/schemas";
+import type { ExportArtifactDTO } from "@comixlab/schemas";
 import { defaultApiAdapter } from "@/adapters/http-api-adapter";
 import { ComicButton, ComicCard, SpeechBadge } from "@/components/ui/comic-primitives";
+import { useExportManifest } from "@/components/jobs/use-export-manifest";
 import { useWorkspace } from "@/components/workspace-context";
 import { formatBytes } from "@/domain/pipeline";
 
 interface ExportPanelProps {
   jobId: string;
   canExport: boolean;
+  /** True once Stage 10 (export) has succeeded, so the pipeline manifest exists. */
+  exportReady: boolean;
 }
 
 function FormatIcon({ format }: { format: ExportArtifactDTO["format"] }) {
@@ -19,34 +22,13 @@ function FormatIcon({ format }: { format: ExportArtifactDTO["format"] }) {
   return <FileArchive className="h-4 w-4 text-[#16a34a]" aria-hidden="true" />;
 }
 
-export function ExportPanel({ jobId, canExport }: ExportPanelProps) {
+export function ExportPanel({ jobId, canExport, exportReady }: ExportPanelProps) {
   const { toRequestContext } = useWorkspace();
-  const [manifest, setManifest] = useState<ExportResponse | null>(null);
+  const { manifest, waiting, error, trackExport } = useExportManifest(jobId, exportReady);
   const [target, setTarget] = useState<"screen" | "print">("screen");
   const [triggering, setTriggering] = useState(false);
   const [downloadingFmt, setDownloadingFmt] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const loadExport = useCallback(
-    async (signal?: AbortSignal) => {
-      try {
-        const res = await defaultApiAdapter.getExport(jobId, toRequestContext(signal));
-        setManifest(res);
-      } catch {
-        // Export manifest is not present until Stage 10 completes.
-      }
-    },
-    [jobId, toRequestContext],
-  );
-
-  useEffect(() => {
-    if (!canExport) {
-      return;
-    }
-    const controller = new AbortController();
-    void loadExport(controller.signal);
-    return () => controller.abort();
-  }, [canExport, loadExport]);
 
   async function handleTriggerExport() {
     setTriggering(true);
@@ -57,8 +39,8 @@ export function ExportPanel({ jobId, canExport }: ExportPanelProps) {
         { target, formats: ["pdf", "png", "zip"] },
         toRequestContext(),
       );
-      setNotice(`Export queued (${queued.export_id}). Refreshing manifest shortly.`);
-      setTimeout(() => void loadExport(), 2500);
+      setNotice(`Export queued (${queued.export_id}). Rendering — this can take a minute.`);
+      void trackExport(queued.export_id);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Could not queue export.");
     } finally {
@@ -116,6 +98,18 @@ export function ExportPanel({ jobId, canExport }: ExportPanelProps) {
         </div>
       </div>
 
+      {waiting ? (
+        <p role="status" className="mt-3 text-xs font-semibold text-[#4a4a4a]">
+          Waiting for the render to finish...
+        </p>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="mt-3 text-xs font-semibold text-[#991b1b]">
+          {error}
+        </p>
+      ) : null}
+
       {notice ? (
         <p className="mt-3 rounded-lg border border-[#111111]/20 bg-[#f4efe4] px-3.5 py-2 text-xs font-semibold text-[#111111]">
           {notice}
@@ -161,9 +155,11 @@ export function ExportPanel({ jobId, canExport }: ExportPanelProps) {
         </div>
       ) : (
         <p className="mt-3 text-xs text-[#4a4a4a]">
-          {canExport
-            ? "No export manifest cached yet — trigger an export to render PDF, PNG, and ZIP files."
-            : "Downloads unlock once Stage 9 finishes composing your comic issue."}
+          {exportReady
+            ? "No export manifest yet — trigger an export to render PDF, PNG, and ZIP files."
+            : canExport
+              ? "Downloads unlock once Stage 10 finishes rendering your comic issue."
+              : "Downloads unlock once Stage 9 finishes composing your comic issue."}
         </p>
       )}
     </ComicCard>

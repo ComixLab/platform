@@ -120,6 +120,11 @@ function PipelineHeader({
   );
 }
 
+function isExportReady(job: JobResponse | null, steps: readonly ResolvedStageStep[]): boolean {
+  if (job?.state === "succeeded") return true;
+  return steps.some((s) => s.meta.index === 10 && s.status === "succeeded");
+}
+
 function isStudioReady(job: JobResponse | null, steps: readonly ResolvedStageStep[]): boolean {
   if (job?.state === "succeeded") return true;
   return steps.some((s) => s.meta.index === 9 && s.status === "succeeded");
@@ -160,13 +165,18 @@ export function PipelineBoard({ jobId }: { jobId: string }) {
     if (!job || isTerminalJobState(job.state)) {
       return;
     }
-    const timer = window.setInterval(() => void fetchJob(), POLL_INTERVAL_MS);
-    return () => window.clearInterval(timer);
+    const controller = new AbortController();
+    const timer = window.setInterval(() => void fetchJob(controller.signal), POLL_INTERVAL_MS);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
   }, [job, fetchJob]);
 
   const steps = resolvePipelineSteps(job?.stages ?? []);
   const progress = computePipelineProgress(steps);
   const canOpenStudio = isStudioReady(job, steps);
+  const exportReady = isExportReady(job, steps);
 
   return (
     <div className="space-y-6">
@@ -213,7 +223,7 @@ export function PipelineBoard({ jobId }: { jobId: string }) {
         <SpeakerConfirmCard jobId={jobId} onConfirmed={() => void fetchJob()} />
       ) : null}
 
-      <ExportPanel jobId={jobId} canExport={canOpenStudio} />
+      <ExportPanel jobId={jobId} canExport={canOpenStudio} exportReady={exportReady} />
     </div>
   );
 }

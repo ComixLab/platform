@@ -1,6 +1,5 @@
 "use client";
 
-import { useTransition } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -52,8 +51,6 @@ export function BubbleInspector({
   onUpdate,
   onNudge,
 }: BubbleInspectorProps) {
-  const [, startTransition] = useTransition();
-
   if (!panelId || !bubble) {
     return (
       <ComicCard className="p-5">
@@ -88,10 +85,7 @@ export function BubbleInspector({
         <textarea
           rows={3}
           value={bubble.text}
-          onChange={(e) => {
-            const nextText = e.target.value;
-            startTransition(() => onUpdate(activePanelId, activeBubbleId, { text: nextText }));
-          }}
+          onChange={(e) => onUpdate(activePanelId, activeBubbleId, { text: e.target.value })}
           className="font-comic mt-1.5 w-full rounded-lg border border-[#111111]/30 bg-white p-2.5 text-sm font-bold text-[#111111]"
         />
       </label>
