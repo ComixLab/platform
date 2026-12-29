@@ -1,0 +1,122 @@
+import { Download, FileArchive, FileImage, FileText } from "lucide-react";
+import type { ExportArtifactDTO } from "@comixlab/schemas";
+import { ComicButton, SpeechBadge } from "@/components/ui/comic-primitives";
+import type { ExportTarget } from "@/components/jobs/use-export-actions";
+import { formatBytes } from "@/domain/pipeline";
+
+function FormatIcon({ format }: { format: ExportArtifactDTO["format"] }) {
+  if (format === "pdf") return <FileText className="h-4 w-4 text-[#e63946]" aria-hidden="true" />;
+  if (format === "png") return <FileImage className="h-4 w-4 text-[#0096c7]" aria-hidden="true" />;
+  return <FileArchive className="h-4 w-4 text-[#16a34a]" aria-hidden="true" />;
+}
+
+export function ExportToolbar({
+  target,
+  onTarget,
+  disabled,
+  triggering,
+  onTrigger,
+}: {
+  target: ExportTarget;
+  onTarget: (target: ExportTarget) => void;
+  disabled: boolean;
+  triggering: boolean;
+  onTrigger: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-2">
+        <Download className="h-5 w-5 text-[#16a34a]" aria-hidden="true" />
+        <h2 className="font-comic text-2xl font-bold text-[#111111]">Exported comic files</h2>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="Export DPI target"
+          value={target}
+          onChange={(e) => onTarget(e.target.value as ExportTarget)}
+          className="min-h-[38px] rounded-lg border border-[#111111]/30 bg-white px-3 text-xs font-semibold text-[#111111]"
+        >
+          <option value="screen">Screen (150 DPI)</option>
+          <option value="print">Print (300 DPI)</option>
+        </select>
+        <ComicButton compact variant="gold" disabled={disabled || triggering} onClick={onTrigger}>
+          {triggering ? "Queuing export..." : "Re-export PDF, PNG & ZIP"}
+        </ComicButton>
+      </div>
+    </div>
+  );
+}
+
+export function ExportStatusLines({
+  waiting,
+  error,
+  notice,
+}: {
+  waiting: boolean;
+  error: string | null;
+  notice: string | null;
+}) {
+  return (
+    <>
+      {waiting ? (
+        <p role="status" className="mt-3 text-xs font-semibold text-[#4a4a4a]">
+          Waiting for the render to finish...
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-3 text-xs font-semibold text-[#991b1b]">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className="mt-3 rounded-lg border border-[#111111]/20 bg-[#f4efe4] px-3.5 py-2 text-xs font-semibold text-[#111111]">
+          {notice}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+export function ArtifactCard({
+  artifact,
+  dpi,
+  busy,
+  onDownload,
+}: {
+  artifact: ExportArtifactDTO;
+  dpi: number;
+  busy: boolean;
+  onDownload: () => void;
+}) {
+  const label = artifact.format.toUpperCase();
+  return (
+    <div className="flex flex-col justify-between rounded-lg border border-[#111111]/20 bg-[#f4efe4] p-4">
+      <div>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <FormatIcon format={artifact.format} />
+            <SpeechBadge tone="ink">{label}</SpeechBadge>
+          </div>
+          <span className="font-mono text-xs font-semibold text-[#4a4a4a]">{dpi} DPI</span>
+        </div>
+        <p className="mt-2 font-mono text-xs text-[#4a4a4a]">
+          {artifact.page_count} pages, {formatBytes(artifact.size_bytes)}
+        </p>
+      </div>
+      <div className="mt-3.5">
+        <ComicButton compact variant="dark" className="w-full" disabled={busy} onClick={onDownload}>
+          {busy ? "Signing link..." : `Download ${label}`}
+        </ComicButton>
+      </div>
+    </div>
+  );
+}
+
+export function emptyManifestHint(exportReady: boolean, canExport: boolean): string {
+  if (exportReady) {
+    return "No export manifest yet — trigger an export to render PDF, PNG, and ZIP files.";
+  }
+  return canExport
+    ? "Downloads unlock once Stage 10 finishes rendering your comic issue."
+    : "Downloads unlock once Stage 9 finishes composing your comic issue.";
+}
