@@ -5,9 +5,11 @@ from __future__ import annotations
 import time
 
 from apps.worker.events import log_event, permanent_error_message, trace_carrier
+from apps.worker.export_tracking import ExportTracker
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
 from apps.worker.stages.export_request import is_on_demand_export
+from packages.adapters.in_memory_exports import InMemoryExportRepository
 from packages.adapters.observability import (
     capture_stage_exception,
     record_job_outcome,
@@ -17,6 +19,7 @@ from packages.adapters.observability import (
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun, utc_now
 from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import (
+    ExportRepositoryPort,
     JobRepositoryPort,
     MediaAnalysisPort,
     MediaProcessorPort,
@@ -56,13 +59,16 @@ class StageRunner:
         publication_composer: PublicationComposerPort | None = None,
         publication_exporter: PublicationExporterPort | None = None,
         projects: ProjectRepositoryPort | None = None,
+        exports: ExportRepositoryPort | None = None,
         settings: StageSettings | None = None,
     ) -> None:
         self._jobs = jobs
         self._handoff = StageHandoff(workflow)
+        self._exports = ExportTracker(jobs, exports or InMemoryExportRepository(), settings)
         self._handlers = StageHandlers(
             jobs=jobs,
             handoff=self._handoff,
+            export_tracker=self._exports,
             storage=storage,
             media=media,
             transcriber=transcriber,
@@ -88,10 +94,12 @@ class StageRunner:
             raise JobNotFoundError(f"Job not found: {message.job_id}")
         if job.state == JobState.CANCELLED:
             log_event(message, "stage_skipped_job_cancelled")
+            if is_on_demand_export(message):
+                self._exports.fail_on_demand(message, "JobCancelled")
             return
 
         if is_on_demand_export(message):
-            self._handlers.export_on_demand(message)
+            self._handlers.export_on_demand(message, final_attempt=final_attempt)
             return
 
         stage_run = self._get_or_create_stage(job.stages, message.stage)
@@ -219,6 +227,8 @@ class StageRunner:
         except Exception as save_exc:
             # Never let the caller ack a message whose failure was not recorded.
             raise FailureNotRecordedError(type(save_exc).__name__) from exc
+        if message.stage == StageName.EXPORT and job.state == JobState.FAILED:
+            self._exports.fail_pipeline(message, type(exc).__name__)
         extra: dict[str, object] = {}
         if isinstance(exc, PermanentStageError):
             extra["error_message"] = permanent_error_message(exc)
@@ -232,6 +242,7 @@ class StageRunner:
         if job is None or job.state == JobState.CANCELLED:
             return
         if is_on_demand_export(message):
+            self._exports.fail_on_demand(message, error_code)
             log_event(message, "on_demand_export_abandoned", error_code=error_code)
             return  # a lost re-export must not fail a job whose pipeline already succeeded
         stage_run = self._get_or_create_stage(job.stages, message.stage)
@@ -254,6 +265,8 @@ class StageRunner:
         stage_run.completed_at = utc_now()
         job.state = JobState.FAILED
         self._jobs.save(job)
+        if message.stage == StageName.EXPORT:
+            self._exports.fail_pipeline(message, error_code)
         record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
         log_event(message, "stage_failed", error_code=error_code)
 

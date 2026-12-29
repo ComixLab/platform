@@ -18,10 +18,12 @@ from packages.adapters.in_memory import (
     InMemoryStorageAdapter,
     InMemoryWorkflowAdapter,
 )
+from packages.adapters.in_memory_exports import InMemoryExportRepository
 from packages.core.domain import WORKSPACE_ID_PATTERN, AuthPrincipal
 from packages.core.errors import AuthenticationError
 from packages.core.ports import (
     AuthProviderPort,
+    ExportRepositoryPort,
     JobRepositoryPort,
     ProjectRepositoryPort,
     StoragePort,
@@ -38,6 +40,7 @@ class Container:
     workflow: WorkflowPort
     projects: ProjectRepositoryPort
     jobs: JobRepositoryPort
+    exports: ExportRepositoryPort
     auth: AuthProviderPort
     db_ping: Callable[[], None] | None = None
 
@@ -85,41 +88,58 @@ def _build_auth(cfg: Settings) -> AuthProviderPort:
     raise ValueError(f"Unsupported auth_provider: {cfg.auth_provider!r}")
 
 
+_Repositories = tuple[
+    ProjectRepositoryPort, JobRepositoryPort, ExportRepositoryPort, Callable[[], None] | None
+]
+
+
+def _build_repositories(cfg: Settings) -> _Repositories:
+    """Return the project, job and export repositories plus the database ping (if any)."""
+    if cfg.repository_backend == "in_memory":
+        return (
+            InMemoryProjectRepository(),
+            InMemoryJobRepository(),
+            InMemoryExportRepository(),
+            None,
+        )
+    if cfg.repository_backend != "postgres":
+        raise ValueError(f"Unsupported repository_backend: {cfg.repository_backend}")
+    database_url = cfg.database_url.get_secret_value()
+    if not database_url:
+        raise ValueError(
+            "COMIXLAB_DATABASE_URL must be set when COMIXLAB_REPOSITORY_BACKEND='postgres'"
+        )
+    from sqlalchemy.orm import sessionmaker
+
+    from packages.adapters.postgres import (
+        PostgresExportRepository,
+        PostgresJobRepository,
+        PostgresProjectRepository,
+        create_db_engine,
+        ping_db,
+    )
+
+    engine = create_db_engine(database_url)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    return (
+        PostgresProjectRepository(factory),
+        PostgresJobRepository(factory),
+        PostgresExportRepository(factory),
+        partial(ping_db, engine),
+    )
+
+
 def build_container(settings: Settings | None = None) -> Container:
     """Build the application dependency container from typed settings."""
     cfg = settings or Settings()
-    db_ping: Callable[[], None] | None = None
-    if cfg.repository_backend == "postgres":
-        database_url = cfg.database_url.get_secret_value()
-        if not database_url:
-            raise ValueError(
-                "COMIXLAB_DATABASE_URL must be set when COMIXLAB_REPOSITORY_BACKEND='postgres'"
-            )
-        from sqlalchemy.orm import sessionmaker
-
-        from packages.adapters.postgres import (
-            PostgresJobRepository,
-            PostgresProjectRepository,
-            create_db_engine,
-            ping_db,
-        )
-
-        engine = create_db_engine(database_url)
-        session_factory = sessionmaker(bind=engine, expire_on_commit=False)
-        projects: ProjectRepositoryPort = PostgresProjectRepository(session_factory)
-        jobs: JobRepositoryPort = PostgresJobRepository(session_factory)
-        db_ping = partial(ping_db, engine)
-    elif cfg.repository_backend == "in_memory":
-        projects = InMemoryProjectRepository()
-        jobs = InMemoryJobRepository()
-    else:
-        raise ValueError(f"Unsupported repository_backend: {cfg.repository_backend}")
+    projects, jobs, exports, db_ping = _build_repositories(cfg)
     return Container(
         settings=cfg,
         storage=_build_storage(cfg),
         workflow=_build_workflow(cfg),
         projects=projects,
         jobs=jobs,
+        exports=exports,
         db_ping=db_ping,
         auth=_build_auth(cfg),
     )

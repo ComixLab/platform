@@ -243,12 +243,13 @@ def run_export_stage(
     default_formats: tuple[ExportFormat, ...] = DEFAULT_EXPORT_FORMATS,
     default_target: ExportTarget = DEFAULT_EXPORT_TARGET,
     timeout_seconds: float = float(DEFAULT_EXPORTER_TIMEOUT_S),
+    export_id: str | None = None,
 ) -> ExportStageResult:
     """Download Stage 9 PublicationDocument + panel JPEGs and render PDF/PNG/ZIP exports."""
     pub_key = require_artifact_key(message, "publication_key", "publications")
     formats = resolve_formats(message, default_formats)
     target = resolve_target(message, default_target)
-    export_id = resolve_export_id(message)
+    export_id = export_id or resolve_export_id(message)
     with tempfile.TemporaryDirectory(prefix="cxl_export_") as tmp:
         return _export_in_workdir(
             message,

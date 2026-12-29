@@ -7,10 +7,12 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -102,3 +104,38 @@ class StageRunModel(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     job: Mapped[JobModel] = relationship(back_populates="stages")
+
+
+_LIVE_EXPORT = text("status <> 'failed'")
+
+
+class ExportModel(Base):
+    __tablename__ = "exports"
+    __table_args__ = (
+        Index("ix_exports_workspace_job", "workspace_id", "job_id"),
+        Index(
+            "uq_exports_live_fingerprint",
+            "workspace_id",
+            "job_id",
+            "fingerprint",
+            unique=True,
+            postgresql_where=_LIVE_EXPORT,
+            sqlite_where=_LIVE_EXPORT,
+        ),
+    )
+
+    export_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(Text, nullable=False)
+    project_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    job_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    publication_key: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    target: Mapped[str] = mapped_column(String(16), nullable=False)
+    formats: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    export_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

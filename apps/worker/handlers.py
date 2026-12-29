@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from apps.worker.checkpoint import record_output
 from apps.worker.events import log_event
+from apps.worker.export_tracking import ExportTracker
 from apps.worker.handoff import StageHandoff
 from apps.worker.stage_settings import StageSettings
 from apps.worker.stages.analyze import run_analyze_stage
@@ -45,6 +46,7 @@ class StageHandlers(StoryStageHandlers):
         *,
         jobs: JobRepositoryPort,
         handoff: StageHandoff,
+        export_tracker: ExportTracker,
         storage: StoragePort,
         media: MediaProcessorPort,
         settings: StageSettings,
@@ -60,6 +62,7 @@ class StageHandlers(StoryStageHandlers):
     ) -> None:
         self._jobs = jobs
         self._handoff = handoff
+        self.export_tracker = export_tracker
         self._storage = storage
         self._media = media
         self._cfg = settings

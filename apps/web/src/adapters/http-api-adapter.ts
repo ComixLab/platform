@@ -8,7 +8,9 @@ import type {
   ConfirmSpeakersRequest,
   CreateProjectRequest,
   ExportDownloadResponse,
+  ExportListResponse,
   ExportResponse,
+  ExportStatusResponse,
   ExportTriggerRequest,
   ExportTriggerResponse,
   InitUploadRequest,
@@ -166,7 +168,15 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     return this.request(`/v1/jobs/${encodeURIComponent(jobId)}/export`, ctx);
   }
 
-  getExportById(jobId: string, exportId: string, ctx: RequestContext): Promise<ExportResponse> {
+  listExports(jobId: string, ctx: RequestContext): Promise<ExportListResponse> {
+    return this.request(`/v1/jobs/${encodeURIComponent(jobId)}/exports`, ctx);
+  }
+
+  getExportStatus(
+    jobId: string,
+    exportId: string,
+    ctx: RequestContext,
+  ): Promise<ExportStatusResponse> {
     const j = encodeURIComponent(jobId);
     const e = encodeURIComponent(exportId);
     return this.request(`/v1/jobs/${j}/exports/${e}`, ctx);

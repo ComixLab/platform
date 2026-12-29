@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from apps.worker.checkpoint import record_output
 from apps.worker.events import log_event, trace_carrier
+from apps.worker.export_tracking import ExportTracker
 from apps.worker.handoff import StageHandoff
 from apps.worker.stage_settings import StageSettings
 from apps.worker.stages.build_story import run_build_story_stage
@@ -38,6 +41,7 @@ class StoryStageHandlers:
     _stylizer: PanelStylizerPort | None
     _publication_composer: PublicationComposerPort | None
     _publication_exporter: PublicationExporterPort | None
+    export_tracker: ExportTracker
 
     def _succeed(
         self, job: Job, stage_run: StageRun, *, job_state: JobState | None = JobState.RUNNING
@@ -161,8 +165,8 @@ class StoryStageHandlers:
             publication_key=result.publication_key,
         )
 
-    def export_on_demand(self, message: StageMessage) -> None:
-        """Render an API-requested export; never touches the job or its pipeline StageRun."""
+    def export_on_demand(self, message: StageMessage, *, final_attempt: bool = False) -> None:
+        """Render an API-requested export; only a failed Stage 10 may change on the job."""
         with stage_span(
             message.stage.value,
             workspace_id=message.workspace_id,
@@ -171,7 +175,11 @@ class StoryStageHandlers:
             attempt=0,
             carrier=trace_carrier(message),
         ):
-            result = self._run_export(message)
+            result = self.export_tracker.run_on_demand(
+                message, partial(self._run_export, message), final_attempt=final_attempt
+            )
+        if result is None:
+            return
         log_event(
             message,
             "on_demand_export_succeeded",
@@ -182,7 +190,7 @@ class StoryStageHandlers:
             export_key=result.export_key,
         )
 
-    def _run_export(self, message: StageMessage) -> ExportStageResult:
+    def _run_export(self, message: StageMessage, export_id: str) -> ExportStageResult:
         if self._publication_exporter is None:
             raise RuntimeError("PublicationExporterPort is not configured")
         return run_export_stage(
@@ -195,21 +203,24 @@ class StoryStageHandlers:
             default_formats=self._cfg.exporter_formats,
             default_target=self._cfg.exporter_target,
             timeout_seconds=self._cfg.exporter_timeout_s,
+            export_id=export_id,
         )
 
     def _export(self, job: Job, stage_run: StageRun, message: StageMessage) -> None:
-        result = self._run_export(message)
-        stage_run.cache_key = result.cache_key
-        stage_run.output_key = result.export_key
-        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
-        log_event(
-            message,
-            "stage_succeeded",
-            exporter_id=result.exporter_id,
-            export_id=result.export_id,
-            target=result.target,
-            page_count=result.page_count,
-            artifact_count=result.artifact_count,
-            total_bytes=result.total_bytes,
-            export_key=result.export_key,
+        export_key, fingerprint, result = self.export_tracker.run_pipeline(
+            message, partial(self._run_export, message)
         )
+        stage_run.cache_key = result.cache_key if result else fingerprint
+        stage_run.output_key = export_key
+        self._succeed(job, stage_run, job_state=JobState.SUCCEEDED)
+        summary: dict[str, object] = {"reused": True}
+        if result:
+            summary = {
+                "exporter_id": result.exporter_id,
+                "export_id": result.export_id,
+                "target": result.target,
+                "page_count": result.page_count,
+                "artifact_count": result.artifact_count,
+                "total_bytes": result.total_bytes,
+            }
+        log_event(message, "stage_succeeded", export_key=export_key, **summary)

@@ -33,6 +33,7 @@ from packages.core.domain import (
     TranscriptDocument,
     TranscriptResult,
 )
+from packages.core.export_ports import ExportRepositoryPort as ExportRepositoryPort
 from packages.core.render_ports import PublicationComposerPort as PublicationComposerPort
 from packages.core.render_ports import PublicationExporterPort as PublicationExporterPort
 

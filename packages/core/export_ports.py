@@ -1,0 +1,26 @@
+"""Hexagonal Port for export records (ADR-0020)."""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+from packages.core.domain import ExportRecord
+
+
+class ExportRepositoryPort(Protocol):
+    """Tenant-scoped repository: every query MUST filter by workspace_id."""
+
+    def claim(self, record: ExportRecord) -> ExportRecord:
+        """Atomically return the job's non-failed export with the same fingerprint, else
+        store ``record`` and return it."""
+        ...
+
+    def get(self, *, workspace_id: str, job_id: str, export_id: str) -> ExportRecord | None: ...
+
+    def list_for_job(self, *, workspace_id: str, job_id: str) -> list[ExportRecord]:
+        """Return the job's exports, newest first."""
+        ...
+
+    def save(self, record: ExportRecord) -> None:
+        """Update a stored export; a settled (succeeded or failed) one is never changed."""
+        ...

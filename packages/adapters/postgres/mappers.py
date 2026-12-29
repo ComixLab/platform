@@ -3,14 +3,27 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 
 from packages.adapters.postgres.models import (
+    ExportModel,
     JobModel,
     ProjectModel,
     SourceAssetModel,
     StageRunModel,
 )
-from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
+from packages.core.domain import (
+    ExportFormat,
+    ExportRecord,
+    ExportStatus,
+    ExportTarget,
+    Job,
+    JobState,
+    Project,
+    SourceAsset,
+    StageName,
+    StageRun,
+)
 
 
 def _utc(value: datetime) -> datetime:
@@ -69,6 +82,23 @@ def to_job(row: JobModel) -> Job:
             for s in row.stages
         ],
         created_at=_utc(row.created_at),
+    )
+
+
+def to_export(row: ExportModel) -> ExportRecord:
+    return ExportRecord(
+        export_id=row.export_id,
+        workspace_id=row.workspace_id,
+        project_id=row.project_id,
+        job_id=row.job_id,
+        publication_key=row.publication_key,
+        target=cast(ExportTarget, row.target),
+        formats=cast("tuple[ExportFormat, ...]", tuple(row.formats.split(","))),
+        status=ExportStatus(row.status),
+        error_code=row.error_code,
+        export_key=row.export_key,
+        created_at=_utc(row.created_at),
+        updated_at=_utc(row.updated_at),
     )
 
 

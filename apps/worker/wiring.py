@@ -15,9 +15,11 @@ from packages.adapters.in_memory import (
     InMemoryStorageAdapter,
     InMemoryWorkflowAdapter,
 )
+from packages.adapters.in_memory_exports import InMemoryExportRepository
 from packages.adapters.media.ffmpeg import FFmpegMediaAdapter
 from packages.core.domain import StageName
 from packages.core.ports import (
+    ExportRepositoryPort,
     JobRepositoryPort,
     MediaAnalysisPort,
     PagePlannerPort,
@@ -61,12 +63,15 @@ def stages_for_pool(pool: Literal["media", "ai", "render", "all"]) -> tuple[Stag
     )
 
 
-def _build_repositories(cfg: WorkerSettings) -> tuple[JobRepositoryPort, ProjectRepositoryPort]:
-    """Construct job and project repository adapters from worker settings."""
+def _build_repositories(
+    cfg: WorkerSettings,
+) -> tuple[JobRepositoryPort, ProjectRepositoryPort, ExportRepositoryPort]:
+    """Construct job, project and export repository adapters from worker settings."""
     if cfg.repository_backend == "postgres":
         from sqlalchemy.orm import sessionmaker
 
         from packages.adapters.postgres import (
+            PostgresExportRepository,
             PostgresJobRepository,
             PostgresProjectRepository,
             create_db_engine,
@@ -74,8 +79,12 @@ def _build_repositories(cfg: WorkerSettings) -> tuple[JobRepositoryPort, Project
 
         engine = create_db_engine(cfg.database_url.get_secret_value())
         session_factory = sessionmaker(bind=engine)
-        return PostgresJobRepository(session_factory), PostgresProjectRepository(session_factory)
-    return InMemoryJobRepository(), InMemoryProjectRepository()
+        return (
+            PostgresJobRepository(session_factory),
+            PostgresProjectRepository(session_factory),
+            PostgresExportRepository(session_factory),
+        )
+    return InMemoryJobRepository(), InMemoryProjectRepository(), InMemoryExportRepository()
 
 
 def _build_storage(cfg: WorkerSettings) -> StoragePort:
@@ -230,13 +239,14 @@ def _stage_settings(cfg: WorkerSettings) -> StageSettings:
 def build_runner(cfg: WorkerSettings) -> tuple[StageRunner, QueueConsumerPort]:
     """Wire adapters for the configured pool; only build heavy adapters the pool needs."""
     stages = stages_for_pool(cfg.worker_pool)
-    jobs, projects = _build_repositories(cfg)
+    jobs, projects, exports = _build_repositories(cfg)
     workflow, consumer = _build_workflow(cfg)
     composer = _build_publication_composer(cfg) if StageName.COMPOSE in stages else None
     exporter = _build_publication_exporter(cfg) if StageName.EXPORT in stages else None
     runner = StageRunner(
         jobs=jobs,
         projects=projects,
+        exports=exports,
         workflow=workflow,
         storage=_build_storage(cfg),
         media=FFmpegMediaAdapter(
