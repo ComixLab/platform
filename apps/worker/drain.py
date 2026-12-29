@@ -19,6 +19,18 @@ from packages.core.ports import QueueConsumerPort
 logger = logging.getLogger("comixlab.worker")
 
 
+def _log_permanent_failure(stage: StageName, queued: QueuedStageMessage, exc: Exception) -> None:
+    """Log an acked permanent failure, with the message only for errors the worker authors."""
+    extra = (
+        {"error_message": permanent_error_message(exc)}
+        if isinstance(exc, PermanentStageError)
+        else {}
+    )
+    _log_queue_event(
+        "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__, **extra
+    )
+
+
 def _log_queue_event(
     event: str, stage: StageName, queued: QueuedStageMessage, **extra: str
 ) -> None:
@@ -83,14 +95,7 @@ def _process_one(
         runner.handle(queued.message, final_attempt=final_attempt)
     except (PermanentStageError, JobNotFoundError) as exc:
         record_queue_event(stage=stage.value, event="permanent_failure")
-        extra = (
-            {"error_message": permanent_error_message(exc)}
-            if isinstance(exc, PermanentStageError)
-            else {}
-        )
-        _log_queue_event(
-            "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__, **extra
-        )
+        _log_permanent_failure(stage, queued, exc)
     except FailureNotRecordedError as exc:
         record_queue_event(stage=stage.value, event="failure_not_recorded")
         _log_queue_event("queue_failure_not_recorded", stage, queued, error_code=str(exc))
