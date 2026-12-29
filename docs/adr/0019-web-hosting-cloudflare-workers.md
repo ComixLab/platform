@@ -15,7 +15,7 @@
 3. **Proxy rules (SSRF and leakage):** only `GET`, `POST`, `DELETE`; only paths under `/v1/` whose segments match `[A-Za-z0-9._~-]+` (no `.`/`..`, slashes, encoded traversal or absolute URLs); the URL is built from the fixed origin and re-checked; only `Authorization`, `Content-Type`, `Accept`, `Idempotency-Key` and `X-Request-Id` are forwarded; cookies are never forwarded in either direction; responses return only an allowlist of headers (`Content-Type`, `Content-Disposition`, `X-Request-Id`, `WWW-Authenticate`, `Retry-After`) and always carry `Cache-Control: private, no-store`; request bodies are capped at 1 MiB (uploads go direct to R2); redirects are never followed and an Access redirect or HTML 403 page becomes a 502; `workers_dev` and preview URLs are disabled so only the Access-protected custom domain serves the Worker; errors never echo secrets; nothing sensitive is logged.
 4. **Uploads stay direct:** presigned multipart `PUT`s still go from the browser to R2, using the bucket CORS rule that already allows the `app-dev` origin and exposes `ETag`. Only API JSON goes through the proxy.
 5. **Client config:** in production builds `NEXT_PUBLIC_COMIXLAB_API_URL` defaults to the same-origin path `/api`; local `next dev` keeps `http://localhost:8000`, and an absolute URL override still works. The CSP `connect-src` stays `'self'` plus R2 (the API origin is added only when an absolute URL is configured).
-6. **Secrets:** `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` are Worker secrets (`wrangler secret put`), never committed or exposed with `NEXT_PUBLIC_`. The service token `comixlab-web-dev` and its Service Auth policy on the `api-dev` Access app are managed in Cloudflare Zero Trust. It is valid for one year; rotate by creating a new token, updating the two Worker secrets, then deleting the old one.
+6. **Secrets:** `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` are Worker secrets (synced from GitHub secrets by the deploy workflow with `wrangler secret bulk`), never committed or exposed with `NEXT_PUBLIC_`. The service token `comixlab-web-dev` and its Service Auth policy on the `api-dev` Access app are managed in Cloudflare Zero Trust. It is valid for one year; rotate by creating a new token, updating the two Worker secrets, then deleting the old one.
 7. **Deploy:** `.github/workflows/web-deploy.yml` runs `pnpm --filter @comixlab/web cf:deploy` on pushes to `main` that touch `apps/web`, using repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; it skips with a notice when they are absent. Rollback: `wrangler rollback` to the previous Worker version, or redeploy the previous commit.
 
 ## Plan limits
@@ -32,12 +32,6 @@ Cloudflare's Workers limits page lists a 3 MB compressed Worker size on the Free
 ## One-time setup (done by the owner, not by CI)
 
 1. Cloudflare Zero Trust: service token `comixlab-web-dev` and a Service Auth policy on the `api-dev` Access app (done). The `app-dev` Access app already exists.
-2. Worker secrets, run from `apps/web` after the first `wrangler deploy` (or `cf:deploy`), reading from files so the values never appear in chat or shell history:
-   ```bash
-   cd apps/web
-   pnpm exec wrangler secret put CF_ACCESS_CLIENT_ID < ~/.cxl-secrets/cf-access-client-id
-   pnpm exec wrangler secret put CF_ACCESS_CLIENT_SECRET < ~/.cxl-secrets/cf-access-client-secret
-   ```
-   Delete the two files afterwards.
+2. Worker secrets are synced by CI: the repo secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (the Access service token) are pushed into the Worker with `wrangler secret bulk` by the "Sync Worker secrets" step of `web-deploy.yml` after each deploy (values go through stdin, never argv or disk). Set them once with `gh secret set CF_ACCESS_CLIENT_ID < file`; rotate by updating the GitHub secrets and re-running the workflow. Delete any local copies afterwards.
 3. GitHub repo secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts:Edit, plus Workers Routes/Zone edit for the custom domain) and `CLOUDFLARE_ACCOUNT_ID`.
 4. `NEXT_PUBLIC_COMIXLAB_DEV_TOKEN_UI=true` is set in the build step of `web-deploy.yml` (dev-only Worker) so the pasted-JWT box exists until Clerk sign-in lands; remove it when sign-in ships.
