@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -12,20 +11,16 @@ import {
   UserCheck,
 } from "lucide-react";
 import type { JobResponse } from "@comixlab/schemas";
-import { defaultApiAdapter } from "@/adapters/http-api-adapter";
 import { ExportPanel } from "@/components/jobs/export-panel";
 import { SpeakerConfirmCard } from "@/components/jobs/speaker-confirm-card";
 import { ComicButton, ComicCard, SpeechBadge } from "@/components/ui/comic-primitives";
-import { useWorkspace } from "@/components/workspace-context";
+import { useJobPolling } from "@/components/jobs/use-job-polling";
 import {
   computePipelineProgress,
-  isTerminalJobState,
   resolvePipelineSteps,
   type ResolvedStageStep,
   type StageVisualStatus,
 } from "@/domain/pipeline";
-
-const POLL_INTERVAL_MS = 3000;
 
 const STATUS_BADGE_TONE: Record<StageVisualStatus, "muted" | "gold" | "cyan" | "red" | "emerald"> =
   {
@@ -130,48 +125,25 @@ function isStudioReady(job: JobResponse | null, steps: readonly ResolvedStageSte
   return steps.some((s) => s.meta.index === 9 && s.status === "succeeded");
 }
 
-export function PipelineBoard({ jobId }: { jobId: string }) {
-  const { toRequestContext } = useWorkspace();
-  const [job, setJob] = useState<JobResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const fetchJob = useCallback(
-    async (signal?: AbortSignal) => {
-      try {
-        const res = await defaultApiAdapter.getJob(jobId, toRequestContext(signal));
-        setJob(res);
-        setError(null);
-      } catch (err) {
-        if (!signal?.aborted) {
-          setError(err instanceof Error ? err.message : "Could not load job status.");
-        }
-      } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
-      }
-    },
-    [jobId, toRequestContext],
+function CompletionBar({ progress }: { progress: number }) {
+  return (
+    <div className="mt-5">
+      <div className="flex items-center justify-between text-xs font-semibold text-[#111111]">
+        <span>Ten-stage completion</span>
+        <span className="font-mono tabular-nums">{progress}%</span>
+      </div>
+      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border border-[#111111] bg-[#f4efe4]">
+        <div
+          className="h-full bg-[#16a34a] transition-[width] duration-200"
+          style={{ width: `${Math.max(progress, 3)}%` }}
+        />
+      </div>
+    </div>
   );
+}
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchJob(controller.signal);
-    return () => controller.abort();
-  }, [fetchJob]);
-
-  useEffect(() => {
-    if (!job || isTerminalJobState(job.state)) {
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setInterval(() => void fetchJob(controller.signal), POLL_INTERVAL_MS);
-    return () => {
-      window.clearInterval(timer);
-      controller.abort();
-    };
-  }, [job, fetchJob]);
+export function PipelineBoard({ jobId }: { jobId: string }) {
+  const { job, error, loading, refresh } = useJobPolling(jobId);
 
   const steps = resolvePipelineSteps(job?.stages ?? []);
   const progress = computePipelineProgress(steps);
@@ -185,21 +157,10 @@ export function PipelineBoard({ jobId }: { jobId: string }) {
           jobId={jobId}
           state={job?.state ?? null}
           canOpenStudio={canOpenStudio}
-          onRefresh={() => void fetchJob()}
+          onRefresh={refresh}
         />
 
-        <div className="mt-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#111111]">
-            <span>Ten-stage completion</span>
-            <span className="font-mono tabular-nums">{progress}%</span>
-          </div>
-          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border border-[#111111] bg-[#f4efe4]">
-            <div
-              className="h-full bg-[#16a34a] transition-[width] duration-200"
-              style={{ width: `${Math.max(progress, 3)}%` }}
-            />
-          </div>
-        </div>
+        <CompletionBar progress={progress} />
 
         {loading ? <p className="mt-4 text-sm text-[#4a4a4a]">Loading stage runs...</p> : null}
 
@@ -220,7 +181,7 @@ export function PipelineBoard({ jobId }: { jobId: string }) {
       </ComicCard>
 
       {job?.state === "waiting_for_user" ? (
-        <SpeakerConfirmCard jobId={jobId} onConfirmed={() => void fetchJob()} />
+        <SpeakerConfirmCard jobId={jobId} onConfirmed={refresh} />
       ) : null}
 
       <ExportPanel jobId={jobId} canExport={canOpenStudio} exportReady={exportReady} />
