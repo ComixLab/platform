@@ -2,7 +2,7 @@
 
 Single source of truth for what is built, verified, and left. Update it in the same PR that changes a row (see `AGENTS.md` section 4). Scope and phasing live in `docs/prd/PRD.md` section 5; decisions live in `docs/adr/`.
 
-Last updated: 2026-12-28. How things are tested, with what is verified and what is still to test: `docs/TESTING.md` (verification matrix).
+Last updated: 2026-12-30. How things are tested, with what is verified and what is still to test: `docs/TESTING.md` (verification matrix).
 
 Legend: **Done** = merged and verified in dev. **Built** = merged, not verified end to end. **Open** = not started. Open work links to a GitHub issue.
 
@@ -33,6 +33,7 @@ Legend: **Done** = merged and verified in dev. **Built** = merged, not verified 
 | Code-quality gates: size limits, duplicate-block check, Ruff PLR2004/PLR0913 | Done | `scripts/check_code_size.py`, `scripts/check_duplicates.py`, `pyproject.toml`; AI reviewers told to check cross-file DRY and magic values |
 | Checkpointed stage handoff (output key saved before publishing; replay reuses it) | Done | ADR-0013; `StageHandoff.resume`, `StageHandlers._checkpoint` |
 | Queue backlog, wait-time, delivery-outcome and job-outcome metrics; Grafana dashboard and alert rules | Done | ADR-0015; `comixlab.queue.*`, `comixlab.job.outcomes`, `docs/observability/` |
+| Grafana alert for on-demand export failures (`ComixLabExportFailed`) | Built (rule needs a manual import into Grafana; not verified in dev) | `comixlab.export.failures`, counted once per export; `docs/observability/` |
 | OTLP logs export (API + workers), per-pool worker service names, API-to-worker trace propagation, producer/consumer spans for the service graph, Grafana logs/service-map/trace panels | Done (logs verified in Grafana from dev 2026-12-28) | ADR-0015 addendum; `packages/adapters/observability/otel_logs.py` |
 | Logging hardening: single JSON schema + `service` field, one request log line (uvicorn access log off) with workspace/job ids, quiet polling/probes, failure levels and safe `error_location` | Done | `docs/observability/README.md`; `apps/api/middleware/request_log.py`, `packages/adapters/observability/json_log.py` |
 | One log pipeline for API, workers and stdlib/uvicorn loggers; message-free tracebacks; redaction safety net | Done | `packages/adapters/observability/logging_setup.py`, `redaction.py` |

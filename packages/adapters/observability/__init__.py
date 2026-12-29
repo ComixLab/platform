@@ -19,6 +19,7 @@ from packages.adapters.observability.metrics import (
 )
 from packages.adapters.observability.otel_logs import install_logging
 from packages.adapters.observability.queue_metrics import (
+    record_export_failure,
     record_job_outcome,
     record_queue_depth,
     record_queue_event,
@@ -36,6 +37,7 @@ __all__ = [
     "inject_trace_context",
     "parse_otlp_headers",
     "record_drain_metric",
+    "record_export_failure",
     "record_job_outcome",
     "record_queue_depth",
     "record_queue_event",
