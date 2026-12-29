@@ -1,32 +1,36 @@
 import type { Metadata } from "next";
-import { Baloo_2, Comic_Neue, Inter, Noto_Sans_Devanagari } from "next/font/google";
+import localFont from "next/font/local";
 import { ComicMasthead, StudioErrorBoundary } from "@/components/ui/comic-primitives";
 import { WorkspaceProvider } from "@/components/workspace-context";
 import "./globals.css";
 
-const comicNeue = Comic_Neue({
-  weight: ["400", "700"],
-  subsets: ["latin"],
+// Self-hosted OFL fonts (ADR-0019, docs/LICENSES.md); subset woff2 files live in src/fonts.
+const comicNeue = localFont({
+  src: [
+    { path: "../fonts/comic-neue-400.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/comic-neue-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-comic-neue",
   display: "swap",
 });
 
-const baloo2 = Baloo_2({
-  weight: ["500", "700"],
-  subsets: ["latin", "devanagari"],
+const baloo2 = localFont({
+  src: "../fonts/baloo-2-500-700.woff2",
+  weight: "500 700",
   variable: "--font-baloo-2",
   display: "swap",
 });
 
-const notoDevanagari = Noto_Sans_Devanagari({
-  weight: ["400", "700"],
-  subsets: ["devanagari"],
+const notoDevanagari = localFont({
+  src: "../fonts/noto-sans-devanagari-400-700.woff2",
+  weight: "400 700",
   variable: "--font-devanagari",
   display: "swap",
 });
 
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  src: "../fonts/inter-400-700.woff2",
+  weight: "400 700",
   variable: "--font-inter",
   display: "swap",
 });

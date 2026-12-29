@@ -21,4 +21,4 @@ R1-Alpha adds a browser UI (`apps/web`) for upload, pipeline progress, speaker c
 
 - One more toolchain in CI (`web-ci`), documented in README and `docs/TESTING.md`.
 - `eslint-plugin-boundaries` and Prettier from AGENTS.md section 3 are not configured yet; tracked in `docs/STATUS.md`.
-- Hosting (Cloudflare Workers via OpenNext) and Clerk integration need their own ADR/PR; the CORS preflight bypass on Cloudflare Access is already in place, but cookie-less browser calls to an Access-protected `api-dev` still need a service-token or Access-bypass decision.
+- Clerk integration needs its own ADR/PR. Hosting and the cookie-less Access problem are settled in ADR-0019 (Workers via OpenNext plus a same-origin `/api` proxy that adds an Access service token), which supersedes the open Access note here.

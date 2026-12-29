@@ -1,14 +1,17 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+
+// Production defaults to the same-origin /api proxy, which 'self' already covers.
+const configuredApi = process.env.NEXT_PUBLIC_COMIXLAB_API_URL || (isDev ? "http://localhost:8000" : "/api");
 const apiOrigin = (() => {
+  if (configuredApi.startsWith("/")) return "";
   try {
-    return new URL(process.env.NEXT_PUBLIC_COMIXLAB_API_URL || "http://localhost:8000").origin;
+    return new URL(configuredApi).origin;
   } catch {
-    throw new Error("Invalid NEXT_PUBLIC_COMIXLAB_API_URL: expected an absolute URL");
+    throw new Error("Invalid NEXT_PUBLIC_COMIXLAB_API_URL: expected an absolute URL or a /path");
   }
 })();
-
-const isDev = process.env.NODE_ENV !== "production";
 
 // R2 presigned PUTs go straight from the browser to the S3-compatible endpoint.
 const R2_ORIGIN = "https://*.r2.cloudflarestorage.com";
@@ -20,7 +23,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' ${apiOrigin} ${R2_ORIGIN}${isDev ? " ws://localhost:*" : ""}`,
+  `connect-src 'self' ${apiOrigin} ${R2_ORIGIN}${isDev ? " ws://localhost:*" : ""}`.replace("  ", " "),
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

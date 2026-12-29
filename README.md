@@ -99,10 +99,12 @@ pnpm --filter @comixlab/web lint && pnpm --filter @comixlab/web test && pnpm --f
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `NEXT_PUBLIC_COMIXLAB_API_URL` | `http://localhost:8000` | API base URL (absolute URL; an invalid value fails the build/boot loudly). Also feeds the CSP `connect-src`. |
+| `NEXT_PUBLIC_COMIXLAB_API_URL` | `http://localhost:8000` (dev), `/api` (production build) | API base: an absolute URL or a same-origin path. An invalid value fails the build/boot loudly. Absolute URLs also feed the CSP `connect-src`. |
 | `NEXT_PUBLIC_COMIXLAB_DEV_TOKEN_UI` | unset | Set `true` to show the paste-a-JWT box in a production build (dev deployment only). Always shown outside production. |
 
-Auth is a **dev stopgap**: the pasted Clerk JWT lives in memory only and is requested per call (session JWTs last about a minute); Clerk sign-in is a later PR. The browser sends only `Authorization: Bearer`, never `X-Workspace-Id`. The web origin must be in `COMIXLAB_API_CORS_ORIGINS` and `COMIXLAB_AUTH_CLERK_AUTHORIZED_PARTIES`, and the uploads bucket CORS must allow `PUT` and expose `ETag`.
+**Hosting** (ADR-0019): Cloudflare Workers via OpenNext on `app-dev.comixlab.dpdns.org` (`pnpm --filter @comixlab/web cf:build | cf:preview | cf:deploy`). The browser calls the same-origin `/api/v1/*` proxy, which adds the Cloudflare Access service token (Worker secrets `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`; var `COMIXLAB_API_ORIGIN`), so no CORS or Access cookie is needed for API calls. Deploys run from `.github/workflows/web-deploy.yml` when repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` exist.
+
+Auth is a **dev stopgap**: the pasted Clerk JWT lives in memory only and is requested per call (session JWTs last about a minute); Clerk sign-in is a later PR. The browser sends only `Authorization: Bearer`, never `X-Workspace-Id`. The web origin must be in `COMIXLAB_AUTH_CLERK_AUTHORIZED_PARTIES` (and `COMIXLAB_API_CORS_ORIGINS` for direct local calls), and the uploads bucket CORS must allow `PUT` and expose `ETag` (uploads go straight to R2, not through the proxy).
 
 ## API Docs (Swagger)
 
