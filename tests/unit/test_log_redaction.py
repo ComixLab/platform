@@ -45,6 +45,7 @@ def test_sensitive_fields_and_presigned_urls_are_masked_at_any_depth(capsys: Any
         refresh_token="s3cr3t",
         db_password="s3cr3t",
         input_tokens=42,
+        urls={PRESIGNED},
         url=PRESIGNED,
         note=f"retrying {PRESIGNED} with Bearer abcdefgh12345678",
         dsn="postgresql://user:hunter2@db/comixlab",
@@ -87,8 +88,9 @@ def test_stdlib_messages_lose_exception_text(capsys: Any) -> None:
     library = logging.getLogger("some.library")
     library.error("failed: %s", ValueError("transcript: hello"))
     library.error("Traceback (most recent call last):\n ValueError: transcript: hello")
-    first, second = (json.loads(row) for row in capsys.readouterr().out.splitlines())
-    assert first["event"] == "failed: ValueError"
+    library.error("failed: %(err)s", {"err": ValueError("transcript: hello")})
+    first, second, named = (json.loads(row) for row in capsys.readouterr().out.splitlines())
+    assert first["event"] == named["event"] == "failed: ValueError"
     assert second["event"] == "traceback_omitted"
 
 

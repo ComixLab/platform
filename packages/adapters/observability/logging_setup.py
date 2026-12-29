@@ -67,6 +67,10 @@ def _renderer(json_logs: bool) -> Any:
     return _render
 
 
+def _type_name_if_exception(value: Any) -> Any:
+    return type(value).__name__ if isinstance(value, BaseException) else value
+
+
 def _safe_message(record: logging.LogRecord) -> str:
     """First line of a stdlib message, with exception arguments reduced to their type names.
 
@@ -74,9 +78,10 @@ def _safe_message(record: logging.LogRecord) -> str:
     """
     args: Any = record.args
     if isinstance(args, tuple):
-        args = tuple(type(a).__name__ if isinstance(a, BaseException) else a for a in args)
-    raw = record.msg
-    text = type(raw).__name__ if isinstance(raw, BaseException) else str(raw)
+        args = tuple(_type_name_if_exception(a) for a in args)
+    elif isinstance(args, dict):  # named placeholders: `"%(err)s", {"err": exc}`
+        args = {key: _type_name_if_exception(value) for key, value in args.items()}
+    text = str(_type_name_if_exception(record.msg))
     with contextlib.suppress(TypeError, ValueError, KeyError):  # malformed: keep the template
         text = text % args if args else text
     first = text.strip().split("\n", 1)[0]

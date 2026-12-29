@@ -39,7 +39,7 @@ def _scrub(value: Any) -> Any:
         return value
     if isinstance(value, dict):
         return _scrub_mapping(value)
-    if isinstance(value, list | tuple):
+    if isinstance(value, list | tuple | set | frozenset):
         return [_scrub(item) for item in value]
     if isinstance(value, BaseException):
         return type(value).__name__  # messages can embed user text or SQL parameters
