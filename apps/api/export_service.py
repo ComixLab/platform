@@ -160,7 +160,11 @@ def _unrecorded_pipeline_export(
 
 def list_exports(container: Container, job: Job) -> list[ExportSummaryDTO]:
     """The job's exports, newest first."""
-    records = container.exports.list_for_job(workspace_id=job.workspace_id, job_id=job.id)
-    summaries = [_summary(_expire_stale(container, r)) for r in records[:MAX_LISTED_EXPORTS]]
+    records = container.exports.list_for_job(
+        workspace_id=job.workspace_id, job_id=job.id, limit=MAX_LISTED_EXPORTS
+    )
+    summaries = [_summary(_expire_stale(container, r)) for r in records]
+    if len(records) == MAX_LISTED_EXPORTS:  # full page; an older legacy export is past it
+        return summaries
     legacy = _unrecorded_pipeline_export(container, job, records)
     return summaries + ([legacy] if legacy else [])

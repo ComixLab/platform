@@ -30,8 +30,10 @@ class InMemoryExportRepository:
             return None
         return dataclasses.replace(found)
 
-    def list_for_job(self, *, workspace_id: str, job_id: str) -> list[ExportRecord]:
-        return [dataclasses.replace(r) for r in self._for_job(workspace_id, job_id)]
+    def list_for_job(
+        self, *, workspace_id: str, job_id: str, limit: int | None = None
+    ) -> list[ExportRecord]:
+        return [dataclasses.replace(r) for r in self._for_job(workspace_id, job_id)[:limit]]
 
     def save(self, record: ExportRecord) -> None:
         with self._lock:

@@ -72,11 +72,14 @@ class PostgresExportRepository:
             return to_export(row) if row is not None else None
 
     @translate_db_errors
-    def list_for_job(self, *, workspace_id: str, job_id: str) -> list[ExportRecord]:
+    def list_for_job(
+        self, *, workspace_id: str, job_id: str, limit: int | None = None
+    ) -> list[ExportRecord]:
         stmt = (
             select(ExportModel)
             .where(ExportModel.workspace_id == workspace_id, ExportModel.job_id == job_id)
             .order_by(ExportModel.created_at.desc())
+            .limit(limit)
         )
         with self._session_factory() as session:
             return [to_export(row) for row in session.scalars(stmt)]

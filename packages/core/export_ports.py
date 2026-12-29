@@ -17,8 +17,10 @@ class ExportRepositoryPort(Protocol):
 
     def get(self, *, workspace_id: str, job_id: str, export_id: str) -> ExportRecord | None: ...
 
-    def list_for_job(self, *, workspace_id: str, job_id: str) -> list[ExportRecord]:
-        """Return the job's exports, newest first."""
+    def list_for_job(
+        self, *, workspace_id: str, job_id: str, limit: int | None = None
+    ) -> list[ExportRecord]:
+        """Return the job's exports, newest first, at most ``limit`` of them."""
         ...
 
     def save(self, record: ExportRecord) -> None:

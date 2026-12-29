@@ -91,6 +91,8 @@ def test_repository_contract_claim_save_and_tenancy(repo: ExportRepositoryPort) 
     assert repo.claim(later).export_id == later.export_id  # a failed export is not reused
     listed = repo.list_for_job(workspace_id="ws_alpha", job_id="job_1")
     assert [r.export_id for r in listed] == [later.export_id, first.export_id]
+    [newest] = repo.list_for_job(workspace_id="ws_alpha", job_id="job_1", limit=1)
+    assert newest.export_id == later.export_id
 
 
 def test_post_reuses_queued_and_succeeded_exports(tmp_path: Path) -> None:
