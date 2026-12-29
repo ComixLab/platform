@@ -147,63 +147,88 @@ function BrandEmblem() {
   );
 }
 
-export function ComicMasthead() {
-  const pathname = usePathname();
-  const { devTokenEnabled, tokenActive } = useWorkspace();
-  const [open, setOpen] = useState(false);
+function MastheadBrand() {
+  return (
+    <Link href="/" className="flex items-center gap-2.5">
+      <BrandEmblem />
+      <div className="leading-none">
+        <span className="font-comic block text-xl font-bold tracking-tight text-[#111111]">
+          ComixLab
+        </span>
+        <span className="block text-[11px] font-medium text-[#4a4a4a]">
+          Comic studio
+        </span>
+      </div>
+    </Link>
+  );
+}
 
+function AuthToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { tokenActive } = useWorkspace();
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls="api-auth-drawer"
+      onClick={onToggle}
+      className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#111111]/25 bg-[#fffdf7] px-3 text-xs font-semibold text-[#111111] hover:bg-[#f4efe4]"
+    >
+      <KeyRound className="h-3.5 w-3.5 text-[#4a4a4a]" aria-hidden="true" />
+      <span className="hidden sm:inline">{tokenActive ? "Token active" : "API auth"}</span>
+    </button>
+  );
+}
+
+function MastheadNav({
+  pathname,
+  open,
+  onToggle,
+}: {
+  pathname: string | null;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const { devTokenEnabled } = useWorkspace();
   const isHome = pathname === "/";
   const isDemo = pathname === "/studio/demo";
+  return (
+    <nav aria-label="Primary studio navigation" className="flex items-center gap-2">
+      <Link
+        href="/"
+        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+          isHome ? "bg-[#111111] text-[#fffdf7]" : "text-[#111111] hover:bg-[#f4efe4]"
+        }`}
+      >
+        <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Studio desk</span>
+      </Link>
+      <Link
+        href="/studio/demo"
+        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+          isDemo
+            ? "border-2 border-[#111111] bg-[#ffb703] text-[#111111]"
+            : "bg-[#ffb703]/30 text-[#111111] hover:bg-[#ffb703]/50"
+        }`}
+      >
+        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Demo issue</span>
+      </Link>
+      {devTokenEnabled ? <AuthToggle open={open} onToggle={onToggle} /> : null}
+    </nav>
+  );
+}
+
+export function ComicMasthead() {
+  const pathname = usePathname();
+  const { devTokenEnabled } = useWorkspace();
+  const [open, setOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-30 border-b-2 border-[#111111] bg-[#fffdf7]/95 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5">
-          <BrandEmblem />
-          <div className="leading-none">
-            <span className="font-comic block text-xl font-bold tracking-tight text-[#111111]">
-              ComixLab
-            </span>
-            <span className="block text-[11px] font-medium text-[#4a4a4a]">
-              Comic studio
-            </span>
-          </div>
-        </Link>
+        <MastheadBrand />
 
-        <nav aria-label="Primary studio navigation" className="flex items-center gap-2">
-          <Link
-            href="/"
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
-              isHome ? "bg-[#111111] text-[#fffdf7]" : "text-[#111111] hover:bg-[#f4efe4]"
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Studio desk</span>
-          </Link>
-          <Link
-            href="/studio/demo"
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
-              isDemo
-                ? "border-2 border-[#111111] bg-[#ffb703] text-[#111111]"
-                : "bg-[#ffb703]/30 text-[#111111] hover:bg-[#ffb703]/50"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Demo issue</span>
-          </Link>
-          {devTokenEnabled ? (
-            <button
-              type="button"
-              aria-expanded={open}
-              aria-controls="api-auth-drawer"
-              onClick={() => setOpen((prev) => !prev)}
-              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#111111]/25 bg-[#fffdf7] px-3 text-xs font-semibold text-[#111111] hover:bg-[#f4efe4]"
-            >
-              <KeyRound className="h-3.5 w-3.5 text-[#4a4a4a]" aria-hidden="true" />
-              <span className="hidden sm:inline">{tokenActive ? "Token active" : "API auth"}</span>
-            </button>
-          ) : null}
-        </nav>
+        <MastheadNav pathname={pathname} open={open} onToggle={() => setOpen((prev) => !prev)} />
       </div>
 
       {devTokenEnabled && open ? <DevTokenDrawer onClose={() => setOpen(false)} /> : null}

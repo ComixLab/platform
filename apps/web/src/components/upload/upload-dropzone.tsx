@@ -13,6 +13,30 @@ function phaseLabel(phase: UploadPhase, progress: UploadProgress | null): string
   return `Uploading part ${done} of ${total} directly to R2`;
 }
 
+function SelectedFile({ file }: { file: File }) {
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <CheckCircle2 className="h-6 w-6 text-[#16a34a]" aria-hidden="true" />
+      <p className="text-sm font-bold text-[#111111]">{file.name}</p>
+      <p className="font-mono text-xs text-[#4a4a4a]">{formatBytes(file.size)}</p>
+    </div>
+  );
+}
+
+function EmptyPrompt() {
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      <UploadCloud className="h-7 w-7 text-[#111111]" aria-hidden="true" />
+      <span className="text-sm font-bold text-[#111111]">
+        Drop a video file here or click to browse
+      </span>
+      <span className="text-xs text-[#4a4a4a]">
+        MP4, MOV, WebM, or MKV with English, Hindi, or Hinglish audio
+      </span>
+    </div>
+  );
+}
+
 export function UploadDropzone({
   file,
   disabled,
@@ -38,23 +62,7 @@ export function UploadDropzone({
         onChange={(e) => onSelect(e.target.files?.[0] ?? null)}
         className="sr-only"
       />
-      {file ? (
-        <div className="flex flex-col items-center gap-1">
-          <CheckCircle2 className="h-6 w-6 text-[#16a34a]" aria-hidden="true" />
-          <p className="text-sm font-bold text-[#111111]">{file.name}</p>
-          <p className="font-mono text-xs text-[#4a4a4a]">{formatBytes(file.size)}</p>
-        </div>
-      ) : (
-        <div className="flex flex-col items-center gap-1.5">
-          <UploadCloud className="h-7 w-7 text-[#111111]" aria-hidden="true" />
-          <span className="text-sm font-bold text-[#111111]">
-            Drop a video file here or click to browse
-          </span>
-          <span className="text-xs text-[#4a4a4a]">
-            MP4, MOV, WebM, or MKV with English, Hindi, or Hinglish audio
-          </span>
-        </div>
-      )}
+      {file ? <SelectedFile file={file} /> : <EmptyPrompt />}
     </label>
   );
 }
