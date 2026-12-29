@@ -123,6 +123,8 @@ jobs:
         run: |
           pnpm --filter @comixlab/schemas generate
           git diff --exit-code packages/schemas/generated/ts/openapi.v1.ts
+          # A deleted file is regenerated as untracked, which `git diff` alone would not flag.
+          test -z "$(git status --porcelain --untracked-files=all -- packages/schemas/generated/ts)"
       - name: Typecheck schemas and web app
         run: |
           pnpm --filter @comixlab/schemas typecheck
