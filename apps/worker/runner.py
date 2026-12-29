@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from apps.worker.checkpoint import settle_checkpointed
 from apps.worker.events import log_event, permanent_error_message, trace_carrier
 from apps.worker.export_tracking import ExportTracker
 from apps.worker.handlers import StageHandlers, StageSettings
@@ -105,7 +106,7 @@ class StageRunner:
         stage_run = self._get_or_create_stage(job.stages, message.stage)
         if self._skip_if_settled(job, stage_run, message):
             return
-        if self._settle_checkpointed(job, stage_run, message, republish=False):
+        if settle_checkpointed(self._jobs, self._handoff, job, stage_run, message):
             return
 
         if job.state != JobState.SUCCEEDED:  # replays must not reopen a finished job
@@ -246,7 +247,9 @@ class StageRunner:
             log_event(message, "on_demand_export_abandoned", error_code=error_code)
             return  # a lost re-export must not fail a job whose pipeline already succeeded
         stage_run = self._get_or_create_stage(job.stages, message.stage)
-        if self._settle_checkpointed(job, stage_run, message, republish=True):
+        if settle_checkpointed(
+            self._jobs, self._handoff, job, stage_run, message, republish=True
+        ):
             return
         if job.state in (JobState.WAITING_FOR_USER, JobState.SUCCEEDED):
             return
@@ -269,26 +272,6 @@ class StageRunner:
             self._exports.fail_pipeline(message, error_code)
         record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
         log_event(message, "stage_failed", error_code=error_code)
-
-    def _settle_checkpointed(
-        self, job: Job, stage_run: StageRun, message: StageMessage, *, republish: bool
-    ) -> bool:
-        """Close a stage that checkpointed its output but never recorded success.
-
-        If the follow-on stage already ran (or the job finished) the handoff was delivered, so
-        only this stage is marked SUCCEEDED and the job state is left alone. With ``republish``
-        (retries exhausted, nobody will redeliver) an undelivered handoff is published first.
-        """
-        if not stage_run.output_key or stage_run.status not in (JobState.RUNNING, JobState.FAILED):
-            return False
-        delivered = job.state == JobState.SUCCEEDED or self._handoff.delivered(job, message.stage)
-        if not delivered and not (republish and self._handoff.resume(job, stage_run, message)):
-            return False
-        stage_run.status = JobState.SUCCEEDED
-        stage_run.error_code = None
-        self._jobs.save(job)
-        log_event(message, "stage_handoff_settled", output_key=stage_run.output_key)
-        return True
 
     @staticmethod
     def _get_or_create_stage(stages: list[StageRun], stage: StageName) -> StageRun:
