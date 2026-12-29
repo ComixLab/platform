@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { KeyRound, Layers, Sparkles, X } from "lucide-react";
+import { KeyRound, Layers, Sparkles } from "lucide-react";
+import { DevTokenDrawer } from "@/components/ui/dev-token-drawer";
 import { useWorkspace } from "@/components/workspace-context";
 
 type ButtonVariant = "primary" | "secondary" | "gold" | "dark" | "ghost";
@@ -148,7 +149,7 @@ function BrandEmblem() {
 
 export function ComicMasthead() {
   const pathname = usePathname();
-  const { bearerToken, setBearerToken } = useWorkspace();
+  const { devTokenEnabled, tokenActive } = useWorkspace();
   const [open, setOpen] = useState(false);
 
   const isHome = pathname === "/";
@@ -190,44 +191,22 @@ export function ComicMasthead() {
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Demo issue</span>
           </Link>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls="api-auth-drawer"
-            onClick={() => setOpen((prev) => !prev)}
-            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#111111]/25 bg-[#fffdf7] px-3 text-xs font-semibold text-[#111111] hover:bg-[#f4efe4]"
-          >
-            <KeyRound className="h-3.5 w-3.5 text-[#4a4a4a]" aria-hidden="true" />
-            <span className="hidden sm:inline">{bearerToken ? "Token active" : "API auth"}</span>
-          </button>
+          {devTokenEnabled ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls="api-auth-drawer"
+              onClick={() => setOpen((prev) => !prev)}
+              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#111111]/25 bg-[#fffdf7] px-3 text-xs font-semibold text-[#111111] hover:bg-[#f4efe4]"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-[#4a4a4a]" aria-hidden="true" />
+              <span className="hidden sm:inline">{tokenActive ? "Token active" : "API auth"}</span>
+            </button>
+          ) : null}
         </nav>
       </div>
 
-      {open ? (
-        <div id="api-auth-drawer" className="border-t border-[#111111]/15 bg-[#f4efe4] px-4 py-3 sm:px-6">
-          <div className="mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <label className="block flex-1 text-xs font-semibold text-[#111111]">
-              Bearer token (Clerk JWT)
-              <input
-                type="password"
-                value={bearerToken}
-                onChange={(e) => setBearerToken(e.target.value)}
-                className="mt-1 w-full max-w-md rounded-lg border border-[#111111]/30 bg-white px-3 py-2 font-mono text-xs text-[#111111]"
-                placeholder="Paste Clerk session JWT for live API calls"
-              />
-            </label>
-            <button
-              type="button"
-              aria-label="Close API auth settings"
-              onClick={() => setOpen(false)}
-              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[#4a4a4a] hover:bg-black/5"
-            >
-              <X className="h-4 w-4" />
-              <span>Done</span>
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {devTokenEnabled && open ? <DevTokenDrawer onClose={() => setOpen(false)} /> : null}
     </header>
   );
 }

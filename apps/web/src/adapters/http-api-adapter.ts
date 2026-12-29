@@ -37,10 +37,10 @@ export class ApiError extends Error {
   }
 }
 
-function buildHeaders(ctx: RequestContext, hasBody: boolean): Record<string, string> {
+function buildHeaders(token: string | undefined, hasBody: boolean): Record<string, string> {
   const headers: Record<string, string> = {};
-  if (ctx.bearerToken) {
-    headers.Authorization = `Bearer ${ctx.bearerToken}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
   if (hasBody) {
     headers["Content-Type"] = "application/json";
@@ -67,18 +67,31 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     this.baseUrl = (baseUrl ?? getWebEnv().apiBaseUrl).replace(/\/+$/, "");
   }
 
+  private async send(
+    path: string,
+    ctx: RequestContext,
+    init?: { method?: string; body?: unknown },
+  ): Promise<Response> {
+    const hasBody = init?.body !== undefined;
+    const token = await ctx.getToken?.();
+    return fetch(`${this.baseUrl}${path}`, {
+      method: init?.method ?? "GET",
+      headers: buildHeaders(token, hasBody),
+      body: hasBody ? JSON.stringify(init.body) : undefined,
+      signal: ctx.signal,
+    });
+  }
+
   private async request<T>(
     path: string,
     ctx: RequestContext,
     init?: { method?: string; body?: unknown },
   ): Promise<T> {
-    const hasBody = init?.body !== undefined;
-    const res = await fetch(`${this.baseUrl}${path}`, {
-      method: init?.method ?? "GET",
-      headers: buildHeaders(ctx, hasBody),
-      body: hasBody ? JSON.stringify(init.body) : undefined,
-      signal: ctx.signal,
-    });
+    let res = await this.send(path, ctx, init);
+    if (res.status === 401 && ctx.getToken) {
+      // Short-lived JWTs can lapse mid-session; ask the provider for a fresh one exactly once.
+      res = await this.send(path, ctx, init);
+    }
     if (!res.ok) {
       throw new ApiError(res.status, await parseErrorDetail(res));
     }
@@ -151,6 +164,12 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
 
   getExport(jobId: string, ctx: RequestContext): Promise<ExportResponse> {
     return this.request(`/v1/jobs/${encodeURIComponent(jobId)}/export`, ctx);
+  }
+
+  getExportById(jobId: string, exportId: string, ctx: RequestContext): Promise<ExportResponse> {
+    const j = encodeURIComponent(jobId);
+    const e = encodeURIComponent(exportId);
+    return this.request(`/v1/jobs/${j}/exports/${e}`, ctx);
   }
 
   requestExport(

@@ -1,25 +1,11 @@
 /**
- * Direct browser-to-R2 presigned multipart upload adapter with Web Crypto SHA-256.
+ * Direct browser-to-R2 presigned multipart upload adapter.
+ * Streams one part (Blob slice) at a time; the whole file is never read into memory.
  */
 import type { CompletedPartDTO } from "@comixlab/schemas";
 import type { UploadProgress, UploadTransportPort } from "@/ports/api-port";
 
-function bytesToHex(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let hex = "";
-  for (const b of bytes) {
-    hex += b.toString(16).padStart(2, "0");
-  }
-  return hex;
-}
-
 export class BrowserR2UploadAdapter implements UploadTransportPort {
-  async computeSha256(file: File): Promise<string> {
-    const buf = await file.arrayBuffer();
-    const digest = await crypto.subtle.digest("SHA-256", buf);
-    return bytesToHex(digest);
-  }
-
   async uploadMultipart(params: {
     file: File;
     partSizeBytes: number;
@@ -43,8 +29,14 @@ export class BrowserR2UploadAdapter implements UploadTransportPort {
       if (!res.ok) {
         throw new Error(`Part ${part.part_number} upload failed (${res.status})`);
       }
-      const etag = (res.headers.get("ETag") ?? res.headers.get("etag") ?? "").replaceAll('"', "");
-      completed.push({ part_number: part.part_number, etag: etag || `part-${part.part_number}` });
+      const etag = (res.headers.get("ETag") ?? "").replaceAll('"', "");
+      if (!etag) {
+        throw new Error(
+          `Part ${part.part_number} uploaded but R2 did not expose its ETag header. ` +
+            'Add "ETag" to ExposeHeaders in the uploads bucket CORS policy.',
+        );
+      }
+      completed.push({ part_number: part.part_number, etag });
       uploadedBytes += chunk.size;
       onProgress?.({
         completedParts: completed.length,

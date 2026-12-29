@@ -19,9 +19,12 @@ import type {
   SpeakersResponse,
 } from "@comixlab/schemas";
 
+/** Resolves a fresh bearer token for one request; never cached by adapters. */
+export type TokenGetter = () => Promise<string | undefined>;
+
 export interface RequestContext {
-  workspaceId: string;
-  bearerToken?: string;
+  /** Called once per HTTP request (and once more after a 401) so short-lived JWTs stay fresh. */
+  getToken?: TokenGetter;
   signal?: AbortSignal;
 }
 
@@ -53,6 +56,8 @@ export interface ComixLabApiPort {
   ): Promise<JobResponse>;
   getPublication(jobId: string, ctx: RequestContext): Promise<PublicationResponse>;
   getExport(jobId: string, ctx: RequestContext): Promise<ExportResponse>;
+  /** On-demand export manifest by id; the API answers 409 until the render finishes. */
+  getExportById(jobId: string, exportId: string, ctx: RequestContext): Promise<ExportResponse>;
   requestExport(
     jobId: string,
     body: ExportTriggerRequest,
@@ -74,7 +79,6 @@ export interface UploadProgress {
 }
 
 export interface UploadTransportPort {
-  computeSha256(file: File): Promise<string>;
   uploadMultipart(params: {
     file: File;
     partSizeBytes: number;

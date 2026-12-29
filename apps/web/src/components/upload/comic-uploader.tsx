@@ -52,7 +52,7 @@ export function ComicUploader() {
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isBusy = phase === "hashing" || phase === "uploading" || phase === "completing";
+  const isBusy = phase === "uploading" || phase === "completing";
 
   function handleFileChange(selected: File | null) {
     setErrorMessage(null);
@@ -89,8 +89,7 @@ export function ComicUploader() {
     setErrorMessage(null);
 
     try {
-      setPhase("hashing");
-      const sha256 = await defaultUploadAdapter.computeSha256(selectedFile);
+      setPhase("uploading");
       const ctx = toRequestContext(controller.signal);
 
       const project = await defaultApiAdapter.createProject(
@@ -103,7 +102,6 @@ export function ComicUploader() {
         ctx,
       );
 
-      setPhase("uploading");
       const initRes = await defaultApiAdapter.initUpload(
         project.id,
         {
@@ -111,7 +109,6 @@ export function ComicUploader() {
           content_type: contentType,
           size_bytes: selectedFile.size,
           part_size_bytes: PART_SIZE_BYTES,
-          sha256,
         },
         ctx,
       );

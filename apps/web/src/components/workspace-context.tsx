@@ -1,89 +1,65 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { DevTokenProvider } from "@/adapters/dev-token-provider";
 import { getWebEnv } from "@/config/env";
 import type { RequestContext } from "@/ports/api-port";
 
-interface WorkspaceContextValue {
-  workspaceId: string;
-  bearerToken: string;
+interface AuthContextValue {
   apiBaseUrl: string;
-  setWorkspaceId: (value: string) => void;
-  setBearerToken: (value: string) => void;
+  devTokenEnabled: boolean;
+  tokenActive: boolean;
+  setToken: (value: string) => void;
+  clearToken: () => void;
+  /** Identity is stable for the app lifetime: changing the token must not remount screens. */
   toRequestContext: (signal?: AbortSignal) => RequestContext;
 }
 
-const STORAGE_WS_KEY = "comixlab.workspace_id";
-const STORAGE_TOKEN_KEY = "comixlab.bearer_token";
-
-const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const env = getWebEnv();
-  const [workspaceId, setWorkspaceIdState] = useState<string>(env.defaultWorkspaceId);
-  const [bearerToken, setBearerTokenState] = useState<string>("");
+  const [provider] = useState(() => new DevTokenProvider());
+  const [tokenActive, setTokenActive] = useState(false);
 
-  useEffect(() => {
-    try {
-      const savedWs = window.sessionStorage.getItem(STORAGE_WS_KEY);
-      const savedToken = window.sessionStorage.getItem(STORAGE_TOKEN_KEY);
-      if (savedWs) {
-        setWorkspaceIdState(savedWs);
-      }
-      if (savedToken) {
-        setBearerTokenState(savedToken);
-      }
-    } catch {
-      // Ignore storage access failures in private/sandboxed browsing contexts.
-    }
-  }, []);
+  const setToken = useCallback(
+    (value: string) => {
+      provider.set(value);
+      setTokenActive(provider.hasToken());
+    },
+    [provider],
+  );
 
-  const setWorkspaceId = useCallback((value: string) => {
-    const clean = value.trim() || getWebEnv().defaultWorkspaceId;
-    setWorkspaceIdState(clean);
-    try {
-      window.sessionStorage.setItem(STORAGE_WS_KEY, clean);
-    } catch {
-      // Ignore storage errors.
-    }
-  }, []);
-
-  const setBearerToken = useCallback((value: string) => {
-    const clean = value.trim();
-    setBearerTokenState(clean);
-    try {
-      window.sessionStorage.setItem(STORAGE_TOKEN_KEY, clean);
-    } catch {
-      // Ignore storage errors.
-    }
-  }, []);
+  const clearToken = useCallback(() => {
+    provider.clear();
+    setTokenActive(false);
+  }, [provider]);
 
   const toRequestContext = useCallback(
     (signal?: AbortSignal): RequestContext => ({
-      workspaceId,
-      bearerToken: bearerToken || undefined,
+      getToken: () => provider.getToken(),
       signal,
     }),
-    [workspaceId, bearerToken],
+    [provider],
   );
 
-  const value = useMemo<WorkspaceContextValue>(
+  const value = useMemo<AuthContextValue>(
     () => ({
-      workspaceId,
-      bearerToken,
       apiBaseUrl: env.apiBaseUrl,
-      setWorkspaceId,
-      setBearerToken,
+      devTokenEnabled: env.devTokenEnabled,
+      tokenActive,
+      setToken,
+      clearToken,
       toRequestContext,
     }),
-    [workspaceId, bearerToken, env.apiBaseUrl, setWorkspaceId, setBearerToken, toRequestContext],
+    [env.apiBaseUrl, env.devTokenEnabled, tokenActive, setToken, clearToken, toRequestContext],
   );
 
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useWorkspace(): WorkspaceContextValue {
-  const ctx = useContext(WorkspaceContext);
+export function useWorkspace(): AuthContextValue {
+  const ctx = useContext(AuthContext);
   if (!ctx) {
     throw new Error("useWorkspace must be used within WorkspaceProvider");
   }

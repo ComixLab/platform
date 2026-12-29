@@ -4,10 +4,9 @@ import { CheckCircle2, UploadCloud } from "lucide-react";
 import { formatBytes } from "@/domain/pipeline";
 import type { UploadProgress } from "@/ports/api-port";
 
-export type UploadPhase = "idle" | "hashing" | "uploading" | "completing" | "error";
+export type UploadPhase = "idle" | "uploading" | "completing" | "error";
 
 function phaseLabel(phase: UploadPhase, progress: UploadProgress | null): string {
-  if (phase === "hashing") return "Computing SHA-256 checksum";
   if (phase === "completing") return "Finalizing upload and queuing validation";
   const done = progress?.completedParts ?? 0;
   const total = progress?.totalParts ?? 1;
