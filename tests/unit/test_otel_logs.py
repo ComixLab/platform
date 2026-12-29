@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from apps.worker.config import WorkerSettings
-from packages.adapters.observability import otel_logs
+from packages.adapters.observability import configure_logging, emit_json, otel_logs
 
 
 def _local_provider(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
@@ -84,25 +86,17 @@ def test_flush_also_flushes_logs(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "logs" in flushed
 
 
-def test_stdlib_json_lines_are_exported_as_event_and_attributes(
+def test_stdlib_records_are_exported_through_the_shared_pipeline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import json
-    import logging
-
     exporter = _local_provider(monkeypatch)
-    logger = logging.getLogger("comixlab.worker.test")
-    logger.propagate = False
-    logger.setLevel(logging.INFO)
-    logger.addHandler(otel_logs.StdlibJsonLogHandler())
-    logger.warning(json.dumps({"event": "queue_ack_failed", "stage": "s1", "job_id": "job_1"}))
-    logger.info("plain text line")
-    logging.getLogger("opentelemetry.exporter.test").addHandler(otel_logs.StdlibJsonLogHandler())
-    logging.getLogger("opentelemetry.exporter.test").error("export failed")  # skipped: no loop
+    configure_logging(level="INFO", json_logs=True)
+    emit_json(logging.getLogger("comixlab.worker"), logging.WARNING, "queue_ack_failed", job_id="j")
+    logging.getLogger("comixlab.observability").info("plain %s line", "text")
     first, second = (r.log_record for r in exporter.get_finished_logs())
     assert first.body == "queue_ack_failed"
     assert first.severity_text == "WARN"
-    assert dict(first.attributes or {}) == {"stage": "s1", "job_id": "job_1"}
+    assert (first.attributes or {})["job_id"] == "j"
     assert second.body == "plain text line"
 
 
@@ -144,53 +138,38 @@ def test_a_failing_logs_install_does_not_disable_traces_and_metrics(
 def test_failing_provider_does_not_recurse_through_its_own_warning(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import logging
-
     from opentelemetry import logs
 
     def _down(*_a: object, **_k: object) -> None:
         raise OSError("down")
 
     monkeypatch.setattr(logs, "get_logger", _down)
-    root = logging.getLogger()
-    handler = otel_logs.StdlibJsonLogHandler()
-    root.addHandler(handler)
-    try:
-        logging.getLogger("comixlab.worker").warning('{"event": "x"}')  # must not RecursionError
-    finally:
-        root.removeHandler(handler)
+    configure_logging(level="INFO", json_logs=True)
+    logging.getLogger("comixlab.worker").warning("x")  # must not RecursionError
 
 
 def test_third_party_and_in_export_records_are_not_exported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import logging
-
     from opentelemetry.context import _SUPPRESS_INSTRUMENTATION_KEY, attach, detach, set_value
 
     exporter = _local_provider(monkeypatch)
-    handler = otel_logs.StdlibJsonLogHandler()
-
-    def _record(name: str) -> logging.LogRecord:
-        return logging.LogRecord(name, logging.INFO, "f.py", 1, "hello", None, None)
-
-    handler.emit(_record("urllib3.connectionpool"))  # exporter HTTP chatter
-    handler.emit(_record("azure.core.pipeline.policies.http_logging_policy"))
-    handler.emit(_record("comixlabx"))  # prefix match must respect the dot boundary
+    configure_logging(level="INFO", json_logs=True)
+    logging.getLogger("urllib3.connectionpool").warning("hello")  # exporter HTTP chatter
+    logging.getLogger("azure.core.pipeline.policies.http_logging_policy").warning("hello")
+    logging.getLogger("comixlabx").warning("hello")  # prefix match must respect the dot boundary
     token = attach(set_value(_SUPPRESS_INSTRUMENTATION_KEY, True))
     try:
-        handler.emit(_record("comixlab.worker"))  # first-party but emitted mid-export
+        logging.getLogger("comixlab.observability").warning("hello")  # emitted mid-export
     finally:
         detach(token)
     assert exporter.get_finished_logs() == ()
-    handler.emit(_record("packages.adapters.azure_queue"))
+    logging.getLogger("packages.adapters.azure_queue").warning("hello")
     assert len(exporter.get_finished_logs()) == 1
 
 
-def test_handler_never_raises_on_a_bad_log_call(monkeypatch: pytest.MonkeyPatch) -> None:
-    import logging
-
-    _local_provider(monkeypatch)
-    handler = otel_logs.StdlibJsonLogHandler()
-    bad = logging.LogRecord("comixlab.worker", logging.INFO, "f.py", 1, "a %s %s", (1,), None)
-    handler.emit(bad)  # getMessage() raises TypeError; handleError reports it instead
+def test_a_malformed_log_call_never_raises(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging(level="INFO", json_logs=True)
+    capsys.readouterr()
+    logging.getLogger("comixlab.worker").warning("a %s %s", 1)
+    assert '"a %s %s"' in capsys.readouterr().out

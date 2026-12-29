@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 
 from apps.api.config import Settings
@@ -84,37 +85,27 @@ def test_request_log_never_contains_authorization(capsys: Any) -> None:
     assert "super-secret-token" not in out
 
 
-class _Collect(logging.Handler):
-    def __init__(self) -> None:
-        super().__init__()
-        self.records: list[logging.LogRecord] = []
-
-    def emit(self, record: logging.LogRecord) -> None:
-        self.records.append(record)
+def _lines(capsys: Any) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines() if line]
 
 
 def test_every_service_stamps_the_same_schema(capsys: Any) -> None:
     configure_logging(level="INFO", json_logs=True, service="comixlab-test")
-    import structlog
-
+    capsys.readouterr()
     structlog.get_logger("t").info("api_event")
-    api_line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     logger = logging.getLogger("comixlab.worker")
-    collect = _Collect()
-    logger.addHandler(collect)
-    try:
-        emit_json(logger, logging.WARNING, "worker_event", job_id="job_1", skipped=None)
-    finally:
-        logger.removeHandler(collect)
-    worker_line = json.loads(collect.records[-1].getMessage())
-    shared = {"event", "level", "timestamp", "service"}
-    assert shared <= api_line.keys() and shared <= worker_line.keys()
-    assert api_line["service"] == worker_line["service"] == "comixlab-test"
+    emit_json(logger, logging.WARNING, "worker_event", job_id="job_1", skipped=None)
+    logging.getLogger("some.library").warning("library_event")
+    api_line, worker_line, library_line = _lines(capsys)
+    for line in (api_line, worker_line, library_line):
+        assert {"event", "level", "timestamp", "service"} <= line.keys()
+        assert line["service"] == "comixlab-test"
     assert worker_line["level"] == "warning" and "skipped" not in worker_line
+    assert library_line["logger"] == "some.library"
     configure_logging(level="INFO", json_logs=True)
 
 
-def test_log_event_honours_level_and_carries_correlation_ids() -> None:
+def test_log_event_honours_level_and_carries_correlation_ids(capsys: Any) -> None:
     message = StageMessage(
         job_id="job_a",
         workspace_id="ws_a",
@@ -122,19 +113,12 @@ def test_log_event_honours_level_and_carries_correlation_ids() -> None:
         stage=StageName.VALIDATE,
         idempotency_key="idem_a",
     )
-    collect = _Collect()
-    logger = logging.getLogger("comixlab.worker")
-    previous_level = logger.level
-    logger.addHandler(collect)
-    logger.setLevel(logging.INFO)
-    try:
-        log_event(message, "stage_failed", level=logging.ERROR, error_code="Boom")
-    finally:
-        logger.removeHandler(collect)
-        logger.setLevel(previous_level)
-    record = collect.records[-1]
-    payload = json.loads(record.getMessage())
-    assert record.levelno == logging.ERROR and payload["level"] == "error"
+    configure_logging(level="INFO", json_logs=True)
+    capsys.readouterr()
+    log_event(message, "stage_failed", level=logging.ERROR, error_code="Boom")
+    log_event(message, "hidden", level=logging.DEBUG)
+    (payload,) = _lines(capsys)
+    assert payload["level"] == "error"
     assert (payload["workspace_id"], payload["project_id"], payload["job_id"]) == (
         "ws_a",
         "prj_a",

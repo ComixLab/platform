@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import logging
-import os
 import traceback
 
 from packages.adapters.observability import current_trace_fields, emit_json
+from packages.adapters.observability.redaction import frame_label
 from packages.core.domain import StageMessage
 from packages.core.errors import PermanentStageError
 
@@ -34,8 +34,7 @@ def exception_location(exc: BaseException) -> str | None:
     frames = traceback.extract_tb(exc.__traceback__)
     if not frames:
         return None
-    last = frames[-1]
-    return f"{os.path.basename(last.filename)}:{last.lineno} in {last.name}"
+    return frame_label(frames[-1])
 
 
 def failure_fields(exc: Exception) -> dict[str, object]:
