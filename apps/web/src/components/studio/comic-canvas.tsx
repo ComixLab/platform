@@ -69,6 +69,55 @@ function PanelPlaceholderBackdrop({ panel }: { panel: PublicationPanelDTO }) {
   );
 }
 
+function bubbleFontClass(bubble: PublicationBubbleDTO): string {
+  if (bubble.script === "devanagari") return "font-devanagari";
+  return bubble.kind === "caption" ? "font-sans tracking-wide" : "font-comic";
+}
+
+function BubbleButton({
+  bubble,
+  selected,
+  onSelect,
+}: {
+  bubble: PublicationBubbleDTO;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const size = bubble.kind === "sfx" ? "text-sm tracking-wider sm:text-base" : "text-[11px] sm:text-xs";
+  const ring = selected ? "ring-2 ring-[#0096c7] ring-offset-1" : "hover:ring-2 hover:ring-[#e63946]";
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect();
+      }}
+      style={{
+        left: toPercent(bubble.box.x),
+        top: toPercent(bubble.box.y),
+        width: toPercent(bubble.box.w),
+        height: toPercent(bubble.box.h),
+      }}
+      aria-label={`Edit ${bubble.kind} bubble: ${bubble.text}`}
+      className={`absolute flex cursor-pointer items-center justify-center overflow-hidden p-1.5 text-center leading-tight font-bold text-[#111111] ${bubbleFontClass(bubble)} ${size} ${ring}`}
+    >
+      <span className="line-clamp-4 break-words">{bubble.text}</span>
+    </button>
+  );
+}
+
+function panelFrameStyle(panel: PublicationPanelDTO, selected: boolean): React.CSSProperties {
+  return {
+    left: toPercent(panel.box.x),
+    top: toPercent(panel.box.y),
+    width: toPercent(panel.box.w),
+    height: toPercent(panel.box.h),
+    borderWidth: `${Math.max(2, Math.round(panel.border_width_px * 0.75))}px`,
+    borderColor: selected ? "#0096c7" : panel.border_color,
+    borderRadius: `${panel.corner_radius_px}px`,
+  };
+}
+
 function PanelItem({
   panel,
   selectedPanelId,
@@ -86,15 +135,7 @@ function PanelItem({
   return (
     <div
       onClick={() => onSelectPanel(panel.panel_id)}
-      style={{
-        left: toPercent(panel.box.x),
-        top: toPercent(panel.box.y),
-        width: toPercent(panel.box.w),
-        height: toPercent(panel.box.h),
-        borderWidth: `${Math.max(2, Math.round(panel.border_width_px * 0.75))}px`,
-        borderColor: isPanelSelected ? "#0096c7" : panel.border_color,
-        borderRadius: `${panel.corner_radius_px}px`,
-      }}
+      style={panelFrameStyle(panel, isPanelSelected)}
       className="absolute overflow-hidden border-solid bg-[#fffdf7] select-none"
     >
       <PanelPlaceholderBackdrop panel={panel} />
@@ -110,41 +151,14 @@ function PanelItem({
         ))}
       </svg>
 
-      {panel.bubbles.map((bubble) => {
-        const isSelected = isPanelSelected && selectedBubbleId === bubble.id;
-        const fontClass =
-          bubble.script === "devanagari"
-            ? "font-devanagari"
-            : bubble.kind === "caption"
-              ? "font-sans tracking-wide"
-              : "font-comic";
-        return (
-          <button
-            key={bubble.id}
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectBubble(panel.panel_id, bubble.id);
-            }}
-            style={{
-              left: toPercent(bubble.box.x),
-              top: toPercent(bubble.box.y),
-              width: toPercent(bubble.box.w),
-              height: toPercent(bubble.box.h),
-            }}
-            aria-label={`Edit ${bubble.kind} bubble: ${bubble.text}`}
-            className={`absolute flex cursor-pointer items-center justify-center overflow-hidden p-1.5 text-center leading-tight font-bold text-[#111111] ${fontClass} ${
-              bubble.kind === "sfx" ? "text-sm tracking-wider sm:text-base" : "text-[11px] sm:text-xs"
-            } ${
-              isSelected
-                ? "ring-2 ring-[#0096c7] ring-offset-1"
-                : "hover:ring-2 hover:ring-[#e63946]"
-            }`}
-          >
-            <span className="line-clamp-4 break-words">{bubble.text}</span>
-          </button>
-        );
-      })}
+      {panel.bubbles.map((bubble) => (
+        <BubbleButton
+          key={bubble.id}
+          bubble={bubble}
+          selected={isPanelSelected && selectedBubbleId === bubble.id}
+          onSelect={() => onSelectBubble(panel.panel_id, bubble.id)}
+        />
+      ))}
     </div>
   );
 }
