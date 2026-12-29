@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
+from apps.worker.events import permanent_error_message
 from apps.worker.runner import StageRunner
 from packages.adapters.observability import (
     record_queue_depth,
@@ -82,8 +83,13 @@ def _process_one(
         runner.handle(queued.message, final_attempt=final_attempt)
     except (PermanentStageError, JobNotFoundError) as exc:
         record_queue_event(stage=stage.value, event="permanent_failure")
+        extra = (
+            {"error_message": permanent_error_message(exc)}
+            if isinstance(exc, PermanentStageError)
+            else {}
+        )
         _log_queue_event(
-            "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__
+            "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__, **extra
         )
     except FailureNotRecordedError as exc:
         record_queue_event(stage=stage.value, event="failure_not_recorded")
