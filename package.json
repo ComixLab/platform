@@ -13,5 +13,12 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "codegen:schemas": "pnpm --filter @comixlab/schemas generate"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss": ">=8.5.18",
+      "parse5": ">=8.1.1",
+      "tinypool": ">=2.1.2"
+    }
   }
 }
