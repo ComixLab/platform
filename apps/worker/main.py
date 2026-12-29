@@ -33,7 +33,6 @@ def _configure_worker_observability(cfg: WorkerSettings) -> None:
     configure_sentry(
         dsn=cfg.obs_sentry_dsn.get_secret_value(),
         environment=cfg.env,
-        traces_sample_rate=cfg.obs_sentry_traces_sample_rate,
     )
     configure_otel(
         service_name=cfg.obs_service_name,

@@ -88,7 +88,7 @@ def test_latency_histograms_cover_long_stage_durations(monkeypatch: pytest.Monke
 
 
 def test_sentry_events_lose_exception_messages_but_keep_types() -> None:
-    from packages.adapters.observability import _scrub_sentry_event
+    from packages.adapters.observability.sentry_setup import _scrub_sentry_event
 
     event = {
         "message": "SECRET TRANSCRIPT",
