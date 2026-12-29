@@ -31,7 +31,7 @@ worker-independent view.
 - **Tracebacks:** `exc_info` becomes `error_type`, `stack` (`file:line in function`) and `caused_by` (types only), never messages, source or locals. Uncaught exceptions are logged the same way as `unhandled_exception`. Stdlib messages keep only their first line, and exception arguments are reduced to type names. Failures before `configure_logging` runs (for example an import error at boot) still print Python's plain traceback.
 - **Redaction safety net** (`redaction.py`): values of keys containing authorization, cookie, token, secret, password or API key are masked, as are URL query strings (presigned URLs), URL credentials and bearer/basic credentials. It is a backstop, not permission: never log secrets, tokens, presigned URLs or raw user content.
 - **Logs over OTLP (`/v1/logs`):** first-party lines are also exported (after redaction) to Grafana Cloud Loki with the active trace context, so Grafana links a log line to its trace. Third-party library logs are never exported. See `otel_logs.py`.
-- **API HTTP logs:** `RequestContextMiddleware` emits exactly one `http_request_completed` per request (uvicorn's access log is disabled with `--no-access-log` in `apps/api/Dockerfile`) with `request_id`, `method`, `path`, `route`, `status_code`, `duration_ms`, `workspace_id` (from the authenticated principal), `project_id`/`job_id` (path params) and trace ids. Levels: 5xx `error`, other 4xx `warning`, successful `GET /healthz`, `/readyz`, `/v1/jobs/{job_id}` and `/v1/jobs/{job_id}/exports/{export_id}` `debug` (a 409 stays a `warning`, since it can mean a failed export), everything else `info`. Set `COMIXLAB_OBS_LOG_LEVEL=DEBUG` to see polling.
+- **API HTTP logs:** `RequestContextMiddleware` emits exactly one `http_request_completed` per request (uvicorn's access log is disabled with `--no-access-log` in `apps/api/Dockerfile`) with `request_id`, `method`, `path`, `route`, `status_code`, `duration_ms`, `workspace_id` (from the authenticated principal), `project_id`/`job_id` (path params) and trace ids. Levels: 5xx `error`, other 4xx `warning`, successful `GET /healthz`, `/readyz`, `/v1/jobs/{job_id}` and `/v1/jobs/{job_id}/exports/{export_id}` `debug` (4xx stays a `warning`; a failed export answers `200` with `status: failed` and is reported by the worker logs), everything else `info`. Set `COMIXLAB_OBS_LOG_LEVEL=DEBUG` to see polling.
 - **Worker event logs:** `apps/worker/events.py` emits JSON lines with `workspace_id`, `project_id`, `job_id`, `stage`, `trace_id`, `span_id`, and `duration_ms` on failures. `stage_failed` is `error` when the job is lost and `warning` while the queue will redeliver; it carries `error_code`, `error_location` (`file:line in function` of the raising frame, never the message) and, for deliberate `PermanentStageError`s only, a bounded `error_message`. Queue-level events (`queue_message_*`) describe the ack/retry decision and avoid repeating the error details.
 - **Readiness probe:** `GET /readyz` executes `SELECT 1` against Postgres when configured and returns `503` if the database is unreachable.
 - **Stage timestamps:** `stage_runs.started_at` and `stage_runs.completed_at` (Alembic migration `0002_stage_run_timestamps`) record per-stage execution windows in Postgres.
@@ -67,6 +67,18 @@ Re-import the JSON (Dashboards > New > Import, same uid) after changing it.
 | A new custom metric | A `record_*` helper using `counter` / `histogram` / `gauge` (keep labels bounded) | Add a panel or alert rule for it. |
 
 ## Rollout order
+
+Migrations are never applied automatically (no image or workflow runs Alembic).
+
+**Export records (ADR-0020), in this order:**
+
+1. `alembic upgrade head` (`0003_exports`, `0004_export_backend`; additive, old images are unaffected).
+2. Merge (publishes new images; the web app deploys automatically).
+3. Deploy the render worker image.
+4. Deploy the API immediately after, and restart it. Its `COMIXLAB_EXPORTER_BACKEND` must equal the
+   render worker's (both images set `playwright`).
+
+**Stage timestamps rollout:**
 
 1. **Run the Alembic migration first:** `COMIXLAB_DATABASE_URL=<dev url> uv run alembic upgrade head` applies
    `0002_stage_run_timestamps` (two nullable columns, safe on a live table). The new images select those

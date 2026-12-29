@@ -93,6 +93,7 @@ def _build_env(tmp_path: Path) -> tuple[Container, StageRunner, TestClient, str]
     runner = StageRunner(
         jobs=container.jobs,
         projects=container.projects,
+        exports=container.exports,
         workflow=container.workflow,
         storage=container.storage,
         media=FFmpegMediaAdapter(),

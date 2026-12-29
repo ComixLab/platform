@@ -15,14 +15,15 @@ export interface PollOptions {
 export const POLL_DEFAULTS = {
   initialDelayMs: 1_500,
   maxDelayMs: 10_000,
-  timeoutMs: 180_000,
+  // Queue wait plus a few render attempts can take several minutes.
+  timeoutMs: 20 * 60_000,
 } as const;
 
 const BACKOFF_FACTOR = 1.6;
 
 export class PollTimeoutError extends Error {
   constructor() {
-    super("Timed out waiting for the export to finish.");
+    super("Still waiting for the export. Reload the page to check again.");
     this.name = "PollTimeoutError";
   }
 }

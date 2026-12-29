@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/jobs/{job_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Exports
+         * @description List a job's exports, newest first, so a reloaded page finds earlier downloads.
+         */
+        get: operations["get_job_exports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/jobs/{job_id}/exports/{export_id}": {
         parameters: {
             query?: never;
@@ -113,7 +133,7 @@ export interface paths {
         };
         /**
          * Get Export
-         * @description Return the ExportDocument v1.0 manifest for one export id (409 until it is ready).
+         * @description Return one export's status (queued, running, succeeded, failed) and its manifest.
          */
         get: operations["get_export"];
         put?: never;
@@ -357,7 +377,7 @@ export interface paths {
         put?: never;
         /**
          * Request Publication Export
-         * @description Queue an on-demand Stage 10 export tracked by its own id, independent of the pipeline.
+         * @description Queue an on-demand export, or return the identical one already queued or rendered.
          */
         post: operations["request_publication_export"];
         delete?: never;
@@ -480,6 +500,14 @@ export interface components {
             url: string;
         };
         /**
+         * ExportListResponse
+         * @description A job's exports, newest first.
+         */
+        ExportListResponse: {
+            /** Exports */
+            exports: components["schemas"]["ExportSummaryDTO"][];
+        };
+        /**
          * ExportResponse
          * @description Stage 10 ExportDocument v1.0 manifest returned by GET /v1/jobs/{job_id}/export.
          */
@@ -523,6 +551,55 @@ export interface components {
             workspace_id: string;
         };
         /**
+         * ExportStatus
+         * @description Lifecycle of one export; SUCCEEDED and FAILED are final.
+         * @enum {string}
+         */
+        ExportStatus: "queued" | "running" | "succeeded" | "failed";
+        /**
+         * ExportStatusResponse
+         * @description GET /v1/jobs/{job_id}/exports/{export_id}; ``manifest`` is set once it succeeded.
+         */
+        ExportStatusResponse: {
+            /** Created At */
+            created_at: string;
+            /** Error Code */
+            error_code?: string | null;
+            /** Export Id */
+            export_id: string;
+            /** Formats */
+            formats: ("pdf" | "png" | "zip")[];
+            /** Job Id */
+            job_id: string;
+            manifest?: components["schemas"]["ExportResponse"] | null;
+            status: components["schemas"]["ExportStatus"];
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "print" | "screen";
+        };
+        /**
+         * ExportSummaryDTO
+         * @description State of one export of a job.
+         */
+        ExportSummaryDTO: {
+            /** Created At */
+            created_at: string;
+            /** Error Code */
+            error_code?: string | null;
+            /** Export Id */
+            export_id: string;
+            /** Formats */
+            formats: ("pdf" | "png" | "zip")[];
+            status: components["schemas"]["ExportStatus"];
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "print" | "screen";
+        };
+        /**
          * ExportTriggerRequest
          * @description Request body for POST /v1/publications/{job_id}/exports.
          */
@@ -538,7 +615,9 @@ export interface components {
         };
         /**
          * ExportTriggerResponse
-         * @description 202 Accepted response; poll GET /v1/jobs/{job_id}/exports/{export_id} for the manifest.
+         * @description 202 Accepted response; poll GET /v1/jobs/{job_id}/exports/{export_id} for its status.
+         *
+         *     ``export_id`` is an existing export when an identical one is queued, running or done.
          */
         ExportTriggerResponse: {
             /** Export Id */
@@ -549,12 +628,7 @@ export interface components {
             job_id: string;
             /** Publication Key */
             publication_key: string;
-            /**
-             * Status
-             * @default queued
-             * @constant
-             */
-            status: "queued";
+            status: components["schemas"]["ExportStatus"];
             /**
              * Target
              * @enum {string}
@@ -1380,6 +1454,58 @@ export interface operations {
             };
         };
     };
+    get_job_exports: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-Id"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportListResponse"];
+                };
+            };
+            /** @description Missing, invalid, or expired bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request validation failed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Persistence backend unavailable; retry. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_export: {
         parameters: {
             query?: never;
@@ -1400,7 +1526,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ExportResponse"];
+                    "application/json": components["schemas"]["ExportStatusResponse"];
                 };
             };
             /** @description Missing, invalid, or expired bearer token. */
@@ -1412,13 +1538,6 @@ export interface operations {
             };
             /** @description Job or export id not found. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Export is queued or still rendering. */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1478,7 +1597,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Export is queued or still rendering. */
+            /** @description Export is not finished, or it failed. */
             409: {
                 headers: {
                     [name: string]: unknown;

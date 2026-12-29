@@ -300,6 +300,24 @@
         "title": "ExportDownloadResponse",
         "type": "object"
       },
+      "ExportListResponse": {
+        "additionalProperties": false,
+        "description": "A job's exports, newest first.",
+        "properties": {
+          "exports": {
+            "items": {
+              "$ref": "#/components/schemas/ExportSummaryDTO"
+            },
+            "title": "Exports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exports"
+        ],
+        "title": "ExportListResponse",
+        "type": "object"
+      },
       "ExportResponse": {
         "additionalProperties": false,
         "description": "Stage 10 ExportDocument v1.0 manifest returned by GET /v1/jobs/{job_id}/export.",
@@ -406,6 +424,146 @@
         "title": "ExportResponse",
         "type": "object"
       },
+      "ExportStatus": {
+        "description": "Lifecycle of one export; SUCCEEDED and FAILED are final.",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed"
+        ],
+        "title": "ExportStatus",
+        "type": "string"
+      },
+      "ExportStatusResponse": {
+        "additionalProperties": false,
+        "description": "GET /v1/jobs/{job_id}/exports/{export_id}; ``manifest`` is set once it succeeded.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "export_id": {
+            "title": "Export Id",
+            "type": "string"
+          },
+          "formats": {
+            "items": {
+              "enum": [
+                "pdf",
+                "png",
+                "zip"
+              ],
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "manifest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExportStatus"
+          },
+          "target": {
+            "enum": [
+              "print",
+              "screen"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "export_id",
+          "status",
+          "target",
+          "formats",
+          "created_at",
+          "job_id"
+        ],
+        "title": "ExportStatusResponse",
+        "type": "object"
+      },
+      "ExportSummaryDTO": {
+        "additionalProperties": false,
+        "description": "State of one export of a job.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "export_id": {
+            "title": "Export Id",
+            "type": "string"
+          },
+          "formats": {
+            "items": {
+              "enum": [
+                "pdf",
+                "png",
+                "zip"
+              ],
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExportStatus"
+          },
+          "target": {
+            "enum": [
+              "print",
+              "screen"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "export_id",
+          "status",
+          "target",
+          "formats",
+          "created_at"
+        ],
+        "title": "ExportSummaryDTO",
+        "type": "object"
+      },
       "ExportTriggerRequest": {
         "additionalProperties": false,
         "description": "Request body for POST /v1/publications/{job_id}/exports.",
@@ -439,7 +597,7 @@
       },
       "ExportTriggerResponse": {
         "additionalProperties": false,
-        "description": "202 Accepted response; poll GET /v1/jobs/{job_id}/exports/{export_id} for the manifest.",
+        "description": "202 Accepted response; poll GET /v1/jobs/{job_id}/exports/{export_id} for its status.\n\n``export_id`` is an existing export when an identical one is queued, running or done.",
         "properties": {
           "export_id": {
             "title": "Export Id",
@@ -466,10 +624,7 @@
             "type": "string"
           },
           "status": {
-            "const": "queued",
-            "default": "queued",
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/ExportStatus"
           },
           "target": {
             "enum": [
@@ -485,7 +640,8 @@
           "export_id",
           "publication_key",
           "formats",
-          "target"
+          "target",
+          "status"
         ],
         "title": "ExportTriggerResponse",
         "type": "object"
@@ -2457,9 +2613,75 @@
         ]
       }
     },
+    "/v1/jobs/{job_id}/exports": {
+      "get": {
+        "description": "List a job's exports, newest first, so a reloaded page finds earlier downloads.",
+        "operationId": "get_job_exports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer token."
+          },
+          "404": {
+            "description": "Job not found."
+          },
+          "422": {
+            "description": "Request validation failed."
+          },
+          "503": {
+            "description": "Persistence backend unavailable; retry."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job Exports",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/v1/jobs/{job_id}/exports/{export_id}": {
       "get": {
-        "description": "Return the ExportDocument v1.0 manifest for one export id (409 until it is ready).",
+        "description": "Return one export's status (queued, running, succeeded, failed) and its manifest.",
         "operationId": "get_export",
         "parameters": [
           {
@@ -2502,7 +2724,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExportResponse"
+                  "$ref": "#/components/schemas/ExportStatusResponse"
                 }
               }
             },
@@ -2513,9 +2735,6 @@
           },
           "404": {
             "description": "Job or export id not found."
-          },
-          "409": {
-            "description": "Export is queued or still rendering."
           },
           "422": {
             "description": "Request validation failed."
@@ -2607,7 +2826,7 @@
             "description": "Job, export or format not found."
           },
           "409": {
-            "description": "Export is queued or still rendering."
+            "description": "Export is not finished, or it failed."
           },
           "422": {
             "description": "Request validation failed."
@@ -3372,7 +3591,7 @@
     },
     "/v1/publications/{job_id}/exports": {
       "post": {
-        "description": "Queue an on-demand Stage 10 export tracked by its own id, independent of the pipeline.",
+        "description": "Queue an on-demand export, or return the identical one already queued or rendered.",
         "operationId": "request_publication_export",
         "parameters": [
           {

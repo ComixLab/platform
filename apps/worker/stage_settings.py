@@ -8,8 +8,10 @@ from packages.core.domain import (
     DEFAULT_COMPOSER_DPI,
     DEFAULT_EXPORT_FORMATS,
     DEFAULT_EXPORT_TARGET,
+    DEFAULT_EXPORTER_BACKEND,
     DEFAULT_EXPORTER_TIMEOUT_S,
     DEFAULT_PAGE_FORMAT,
+    ExporterBackend,
     ExportFormat,
     ExportTarget,
     PageFormatPreset,
@@ -40,4 +42,5 @@ class StageSettings:
     composer_dpi: int = DEFAULT_COMPOSER_DPI
     exporter_formats: tuple[ExportFormat, ...] = DEFAULT_EXPORT_FORMATS
     exporter_target: ExportTarget = DEFAULT_EXPORT_TARGET
+    exporter_backend: ExporterBackend = DEFAULT_EXPORTER_BACKEND
     exporter_timeout_s: float = float(DEFAULT_EXPORTER_TIMEOUT_S)

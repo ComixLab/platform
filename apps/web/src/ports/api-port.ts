@@ -8,7 +8,9 @@ import type {
   ConfirmSpeakersRequest,
   CreateProjectRequest,
   ExportDownloadResponse,
+  ExportListResponse,
   ExportResponse,
+  ExportStatusResponse,
   ExportTriggerRequest,
   ExportTriggerResponse,
   InitUploadRequest,
@@ -56,8 +58,14 @@ export interface ComixLabApiPort {
   ): Promise<JobResponse>;
   getPublication(jobId: string, ctx: RequestContext): Promise<PublicationResponse>;
   getExport(jobId: string, ctx: RequestContext): Promise<ExportResponse>;
-  /** On-demand export manifest by id; the API answers 409 until the render finishes. */
-  getExportById(jobId: string, exportId: string, ctx: RequestContext): Promise<ExportResponse>;
+  /** The job's exports, newest first. */
+  listExports(jobId: string, ctx: RequestContext): Promise<ExportListResponse>;
+  /** One export's status; `manifest` is set once it succeeded. */
+  getExportStatus(
+    jobId: string,
+    exportId: string,
+    ctx: RequestContext,
+  ): Promise<ExportStatusResponse>;
   requestExport(
     jobId: string,
     body: ExportTriggerRequest,

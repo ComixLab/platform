@@ -1,67 +1,38 @@
-"""Stage 10 export endpoints: manifests, on-demand re-export and presigned downloads."""
+"""Stage 10 export endpoints: status, listing, on-demand export and presigned downloads."""
 
 from __future__ import annotations
 
-import json
-import tempfile
-from pathlib import Path
-
 import structlog
 from fastapi import APIRouter, HTTPException
-from pydantic import ValidationError
 
 from apps.api import speaker_review as review
 from apps.api.dependencies import Container
 from apps.api.export_dto import (
     ExportDownloadResponse,
+    ExportListResponse,
     ExportResponse,
+    ExportStatusResponse,
     ExportTriggerRequest,
     ExportTriggerResponse,
 )
+from apps.api.export_service import export_status, list_exports, load_manifest, request_export
 from apps.api.openapi import COMMON_ERRORS
 from apps.api.routers.deps import ContainerDep, WorkspaceDep
-from packages.adapters.observability import with_trace_context
 from packages.core.domain import (
     EXPORT_CONTENT_TYPES,
     EXPORT_ID_PATTERN,
     ExportFormat,
-    ExportTarget,
+    ExportRecord,
+    ExportStatus,
     Job,
     JobState,
-    StageMessage,
     StageName,
-    export_manifest_key,
     is_tenant_job_artifact_key,
     new_export_id,
 )
-from packages.core.errors import StorageObjectNotFoundError
 
 logger = structlog.get_logger("comixlab.api")
 exports_router = APIRouter(prefix="/v1", tags=["jobs"], responses=COMMON_ERRORS)
-
-
-def _download_and_parse(
-    container: Container, job_id: str, output_key: str, *, missing: HTTPException | None = None
-) -> ExportResponse:
-    with tempfile.TemporaryDirectory(prefix="cxl_api_exp_") as tmp_dir:
-        target = Path(tmp_dir) / "export.v1.json"
-        try:
-            container.storage.download_file(
-                bucket=container.settings.media_story_bucket,
-                object_key=output_key,
-                dest_path=target,
-            )
-        except (StorageObjectNotFoundError, FileNotFoundError) as exc:
-            if missing is not None:
-                raise missing from exc
-            logger.error("export_artifact_missing", job_id=job_id)
-            raise HTTPException(status_code=500, detail="Export manifest unavailable") from exc
-        try:
-            raw = json.loads(target.read_text(encoding="utf-8"))
-            return ExportResponse.model_validate(raw)
-        except (UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
-            logger.error("export_artifact_corrupt", job_id=job_id)
-            raise HTTPException(status_code=500, detail="Export manifest corrupt") from exc
 
 
 @exports_router.get(
@@ -88,34 +59,41 @@ def get_job_export(
     ):
         logger.error("export_artifact_invalid_key", job_id=job.id)
         raise HTTPException(status_code=500, detail="Invalid export manifest key")
-    return _download_and_parse(container, job.id, stage_run.output_key)
+    return load_manifest(container, job.id, stage_run.output_key)
 
 
-def _load_export(
+def _require_export(
     container: Container, workspace_id: str, job_id: str, export_id: str
-) -> ExportResponse:
-    """Load the manifest of one export (pipeline or on-demand) by its id; 409 while pending."""
+) -> ExportStatusResponse:
     job = review.require_job(container, workspace_id, job_id)
     if not EXPORT_ID_PATTERN.fullmatch(export_id):
         raise HTTPException(status_code=404, detail="Export not found")
-    key = export_manifest_key(job.workspace_id, job.project_id, job.id, export_id)
-    pending = HTTPException(status_code=409, detail="Export is not ready yet")
-    return _download_and_parse(container, job.id, key, missing=pending)
+    return export_status(container, job, export_id)
+
+
+@exports_router.get(
+    "/jobs/{job_id}/exports",
+    response_model=ExportListResponse,
+    responses={404: {"description": "Job not found."}},
+)
+def get_job_exports(
+    job_id: str, workspace_id: WorkspaceDep, container: ContainerDep
+) -> ExportListResponse:
+    """List a job's exports, newest first, so a reloaded page finds earlier downloads."""
+    job = review.require_job(container, workspace_id, job_id)
+    return ExportListResponse(exports=list_exports(container, job))
 
 
 @exports_router.get(
     "/jobs/{job_id}/exports/{export_id}",
-    response_model=ExportResponse,
-    responses={
-        404: {"description": "Job or export id not found."},
-        409: {"description": "Export is queued or still rendering."},
-    },
+    response_model=ExportStatusResponse,
+    responses={404: {"description": "Job or export id not found."}},
 )
 def get_export(
     job_id: str, export_id: str, workspace_id: WorkspaceDep, container: ContainerDep
-) -> ExportResponse:
-    """Return the ExportDocument v1.0 manifest for one export id (409 until it is ready)."""
-    return _load_export(container, workspace_id, job_id, export_id)
+) -> ExportStatusResponse:
+    """Return one export's status (queued, running, succeeded, failed) and its manifest."""
+    return _require_export(container, workspace_id, job_id, export_id)
 
 
 @exports_router.get(
@@ -123,7 +101,7 @@ def get_export(
     response_model=ExportDownloadResponse,
     responses={
         404: {"description": "Job, export or format not found."},
-        409: {"description": "Export is queued or still rendering."},
+        409: {"description": "Export is not finished, or it failed."},
     },
 )
 def get_export_download(
@@ -134,7 +112,11 @@ def get_export_download(
     container: ContainerDep,
 ) -> ExportDownloadResponse:
     """Return a short-lived presigned URL for one artifact (the API never proxies bytes)."""
-    manifest = _load_export(container, workspace_id, job_id, export_id)
+    export = _require_export(container, workspace_id, job_id, export_id)
+    manifest = export.manifest
+    if manifest is None:
+        detail = "Export failed" if export.status == ExportStatus.FAILED else "Export is not ready"
+        raise HTTPException(status_code=409, detail=detail)
     artifact = next((a for a in manifest.artifacts if a.format == fmt), None)
     if artifact is None:
         raise HTTPException(status_code=404, detail="Format not part of this export")
@@ -174,33 +156,19 @@ def _composed_publication_key(job: Job) -> str:
     return compose_run.output_key
 
 
-def _enqueue_export(
-    container: Container,
-    job: Job,
-    export_id: str,
-    publication_key: str,
-    formats: list[ExportFormat],
-    target: ExportTarget,
-) -> None:
-    payload = {
-        "publication_key": publication_key,
-        "formats": formats,
-        "target": target,
-        "export_id": export_id,
-    }
-    message = StageMessage(
-        job_id=job.id,
+def _new_record(
+    container: Container, job: Job, publication_key: str, body: ExportTriggerRequest
+) -> ExportRecord:
+    return ExportRecord(
+        export_id=new_export_id(),
         workspace_id=job.workspace_id,
         project_id=job.project_id,
-        stage=StageName.EXPORT,
-        idempotency_key=f"{job.id}:export:{export_id}",
-        payload=with_trace_context(payload, queue=StageName.EXPORT.value),
+        job_id=job.id,
+        publication_key=publication_key,
+        target=body.target,
+        formats=tuple(body.formats),
+        backend=container.settings.exporter_backend,
     )
-    try:
-        container.workflow.enqueue_stage(message)
-    except Exception as exc:
-        logger.error("export_enqueue_failed", job_id=job.id, error_type=type(exc).__name__)
-        raise HTTPException(status_code=503, detail="Failed to enqueue export. Try again.") from exc
 
 
 @exports_router.post(
@@ -219,18 +187,17 @@ def request_publication_export(
     workspace_id: WorkspaceDep,
     container: ContainerDep,
 ) -> ExportTriggerResponse:
-    """Queue an on-demand Stage 10 export tracked by its own id, independent of the pipeline."""
+    """Queue an on-demand export, or return the identical one already queued or rendered."""
     job = review.require_job(container, workspace_id, job_id)
     if job.state == JobState.CANCELLED:
         raise HTTPException(status_code=409, detail="Job is cancelled")
     publication_key = _composed_publication_key(job)
-    formats = list(dict.fromkeys(body.formats))
-    export_id = new_export_id()
-    _enqueue_export(container, job, export_id, publication_key, formats, body.target)
+    export = request_export(container, job, _new_record(container, job, publication_key, body))
     return ExportTriggerResponse(
         job_id=job.id,
-        export_id=export_id,
-        publication_key=publication_key,
-        formats=formats,
-        target=body.target,
+        export_id=export.export_id,
+        publication_key=export.publication_key,
+        formats=list(export.formats),
+        target=export.target,
+        status=export.status,
     )

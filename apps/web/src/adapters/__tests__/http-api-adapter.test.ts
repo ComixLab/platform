@@ -58,16 +58,16 @@ describe("HttpComixLabApiAdapter", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("reads an on-demand export by id and reports 409 as a conflict", async () => {
+  it("signs a download by export id and reports 409 as a conflict", async () => {
     const fetchMock = vi.fn(async () => json(409, { detail: "not ready" }));
     vi.stubGlobal("fetch", fetchMock);
     const api = new HttpComixLabApiAdapter("https://api.test");
 
-    const err = await api.getExportById("job_1", "exp_abc", {}).catch((e: unknown) => e);
+    const err = await api.getExportDownload("job_1", "exp_abc", "pdf", {}).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).isConflict).toBe(true);
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe(
-      "https://api.test/v1/jobs/job_1/exports/exp_abc",
+      "https://api.test/v1/jobs/job_1/exports/exp_abc/files/pdf",
     );
   });
 });

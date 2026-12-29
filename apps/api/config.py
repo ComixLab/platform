@@ -7,7 +7,11 @@ from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from packages.core.domain import DEFAULT_DOWNLOAD_URL_TTL_S
+from packages.core.domain import (
+    DEFAULT_DOWNLOAD_URL_TTL_S,
+    DEFAULT_EXPORTER_BACKEND,
+    ExporterBackend,
+)
 
 
 class Settings(BaseSettings):
@@ -21,6 +25,8 @@ class Settings(BaseSettings):
     media_exports_bucket: str = "cxl-exports-dev"
     export_download_url_ttl_s: int = DEFAULT_DOWNLOAD_URL_TTL_S
     media_max_upload_mb: int = 2048
+    # Must equal the render worker's backend: it is part of the export fingerprint.
+    exporter_backend: ExporterBackend = DEFAULT_EXPORTER_BACKEND
     # Swagger UI / ReDoc / openapi.json. None = on everywhere except env == "prod".
     api_docs_enabled: bool | None = None
 

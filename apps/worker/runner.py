@@ -5,14 +5,17 @@ from __future__ import annotations
 import logging
 import time
 
+from apps.worker.checkpoint import settle_checkpointed
 from apps.worker.events import (
     failure_fields,
     log_event,
     trace_carrier,
 )
+from apps.worker.export_tracking import ExportTracker
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
 from apps.worker.stages.export_request import is_on_demand_export
+from packages.adapters.in_memory_exports import InMemoryExportRepository
 from packages.adapters.observability import (
     capture_stage_exception,
     record_job_outcome,
@@ -22,6 +25,7 @@ from packages.adapters.observability import (
 from packages.core.domain import Job, JobState, StageMessage, StageName, StageRun, utc_now
 from packages.core.errors import FailureNotRecordedError, JobNotFoundError, PermanentStageError
 from packages.core.ports import (
+    ExportRepositoryPort,
     JobRepositoryPort,
     MediaAnalysisPort,
     MediaProcessorPort,
@@ -61,13 +65,17 @@ class StageRunner:
         publication_composer: PublicationComposerPort | None = None,
         publication_exporter: PublicationExporterPort | None = None,
         projects: ProjectRepositoryPort | None = None,
+        exports: ExportRepositoryPort | None = None,
         settings: StageSettings | None = None,
     ) -> None:
         self._jobs = jobs
         self._handoff = StageHandoff(workflow)
+        records = exports or InMemoryExportRepository()
+        self._exports = ExportTracker(jobs, records, storage, settings)
         self._handlers = StageHandlers(
             jobs=jobs,
             handoff=self._handoff,
+            export_tracker=self._exports,
             storage=storage,
             media=media,
             transcriber=transcriber,
@@ -93,16 +101,18 @@ class StageRunner:
             raise JobNotFoundError(f"Job not found: {message.job_id}")
         if job.state == JobState.CANCELLED:
             log_event(message, "stage_skipped_job_cancelled")
+            if is_on_demand_export(message):
+                self._exports.fail_on_demand(message, "JobCancelled")
             return
 
         if is_on_demand_export(message):
-            self._handlers.export_on_demand(message)
+            self._handlers.export_on_demand(message, final_attempt=final_attempt)
             return
 
         stage_run = self._get_or_create_stage(job.stages, message.stage)
         if self._skip_if_settled(job, stage_run, message):
             return
-        if self._settle_checkpointed(job, stage_run, message, republish=False):
+        if settle_checkpointed(self._jobs, self._handoff, job, stage_run, message):
             return
 
         if job.state != JobState.SUCCEEDED:  # replays must not reopen a finished job
@@ -194,6 +204,8 @@ class StageRunner:
             if message.stage == TERMINAL_STAGE and job.state != JobState.SUCCEEDED:
                 job.state = JobState.SUCCEEDED
                 self._jobs.save(job)
+            if message.stage == StageName.EXPORT:
+                self._exports.settle_skipped(message, stage_run.output_key)
             log_event(message, "stage_skipped_already_succeeded")
             return True
         if stage_run.status == JobState.WAITING_FOR_USER:
@@ -224,6 +236,8 @@ class StageRunner:
         except Exception as save_exc:
             # Never let the caller ack a message whose failure was not recorded.
             raise FailureNotRecordedError(type(save_exc).__name__) from exc
+        if message.stage == StageName.EXPORT and job.state == JobState.FAILED:
+            self._exports.fail_pipeline(message, type(exc).__name__)
         log_event(
             message,
             "stage_failed",
@@ -239,12 +253,15 @@ class StageRunner:
         if job is None or job.state == JobState.CANCELLED:
             return
         if is_on_demand_export(message):
+            self._exports.fail_on_demand(message, error_code)
             log_event(
                 message, "on_demand_export_abandoned", level=logging.WARNING, error_code=error_code
             )
             return  # a lost re-export must not fail a job whose pipeline already succeeded
         stage_run = self._get_or_create_stage(job.stages, message.stage)
-        if self._settle_checkpointed(job, stage_run, message, republish=True):
+        if settle_checkpointed(
+            self._jobs, self._handoff, job, stage_run, message, republish=True
+        ):
             return
         if job.state in (JobState.WAITING_FOR_USER, JobState.SUCCEEDED):
             return
@@ -263,28 +280,10 @@ class StageRunner:
         stage_run.completed_at = utc_now()
         job.state = JobState.FAILED
         self._jobs.save(job)
+        if message.stage == StageName.EXPORT:
+            self._exports.fail_pipeline(message, error_code)
         record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
         log_event(message, "stage_failed", level=logging.ERROR, error_code=error_code)
-
-    def _settle_checkpointed(
-        self, job: Job, stage_run: StageRun, message: StageMessage, *, republish: bool
-    ) -> bool:
-        """Close a stage that checkpointed its output but never recorded success.
-
-        If the follow-on stage already ran (or the job finished) the handoff was delivered, so
-        only this stage is marked SUCCEEDED and the job state is left alone. With ``republish``
-        (retries exhausted, nobody will redeliver) an undelivered handoff is published first.
-        """
-        if not stage_run.output_key or stage_run.status not in (JobState.RUNNING, JobState.FAILED):
-            return False
-        delivered = job.state == JobState.SUCCEEDED or self._handoff.delivered(job, message.stage)
-        if not delivered and not (republish and self._handoff.resume(job, stage_run, message)):
-            return False
-        stage_run.status = JobState.SUCCEEDED
-        stage_run.error_code = None
-        self._jobs.save(job)
-        log_event(message, "stage_handoff_settled", output_key=stage_run.output_key)
-        return True
 
     @staticmethod
     def _get_or_create_stage(stages: list[StageRun], stage: StageName) -> StageRun:

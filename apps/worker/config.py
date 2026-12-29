@@ -7,7 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from packages.core.domain.export import (
     DEFAULT_EXPORT_TARGET,
+    DEFAULT_EXPORTER_BACKEND,
     DEFAULT_EXPORTER_TIMEOUT_S,
+    ExporterBackend,
     ExportTarget,
 )
 from packages.core.domain.page_plan import (
@@ -87,7 +89,7 @@ class WorkerSettings(BaseSettings):
     )
     composer_dpi: int = Field(default=DEFAULT_COMPOSER_DPI, ge=72, le=600)
     # Default stub: only the render image (Dockerfile.render) ships Playwright, Chromium and fonts.
-    exporter_backend: Literal["stub", "playwright"] = "stub"
+    exporter_backend: ExporterBackend = DEFAULT_EXPORTER_BACKEND
     exporter_target: ExportTarget = DEFAULT_EXPORT_TARGET
     # os.pathsep-separated directories searched for the comic fonts embedded in exports.
     exporter_font_dirs: str = DEFAULT_EXPORTER_FONT_DIRS

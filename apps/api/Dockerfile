@@ -10,8 +10,10 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 FROM python:3.12-slim-bookworm AS runtime
 
+# COMIXLAB_EXPORTER_BACKEND mirrors apps/worker/Dockerfile.render (export fingerprint, ADR-0020).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    COMIXLAB_EXPORTER_BACKEND=playwright \
     PATH="/app/.venv/bin:$PATH"
 
 RUN addgroup --system --gid 10001 comixlab \
