@@ -51,4 +51,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build and deploy
         if: steps.creds.outputs.ready == 'true'
-        run: pnpm --filter @comixlab/web cf:deploy
+        # next/font/google fetches at build time and fails intermittently (ADR-0019), so retry the whole build.
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @comixlab/web cf:deploy && exit 0
+            echo "::warning::deploy attempt $attempt failed"
+          done
+          exit 1

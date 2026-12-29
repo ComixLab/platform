@@ -24,8 +24,8 @@ Cloudflare's Workers limits page lists a 3 MB compressed Worker size on the Free
 
 ## Consequences
 
-- **Size is unmeasured.** The OpenNext bundle was not built when this ADR was written (installs were disallowed in the authoring environment). After `pnpm install`, run `pnpm --filter @comixlab/web cf:build` and `wrangler deploy --dry-run --outdir dist` and record the gzip size here. If it exceeds 3 MB: trim dependencies, move to the Paid plan ($5 per month) or fall back to Vercel.
-- `pnpm-lock.yaml` must be regenerated with `pnpm install` after the new devDependencies (`@opennextjs/cloudflare`, `wrangler`); frozen-lockfile CI fails until then.
+- **Size measured on a GitHub runner** (`wrangler deploy --dry-run --outdir dist` after `opennextjs-cloudflare build`, OpenNext 1.21.2, Next 15.5.31): `Total Upload: 4814.66 KiB / gzip: 998.50 KiB`, about a third of the 3 MB Free limit. Re-measure when dependencies or routes grow; if it ever exceeds 3 MB: trim dependencies, move to the Paid plan ($5 per month) or fall back to Vercel.
+- **Build-time Google Fonts fetch is flaky.** `next/font/google` failed in 2 of 3 OpenNext builds on the runner (`TypeError ... next/font` while parsing the Google response) although plain `next build` in `web-ci` passed. The deploy workflow retries the build up to 3 times. A self-hosted font (`next/font/local`, files added with a `docs/LICENSES.md` entry) would remove the network dependency; tracked as a follow-up.
 - The Worker holds a credential that can reach `api-dev`; the proxy allowlist and the API's own Clerk JWT check are the controls. Anyone who can reach `app-dev` can call allowed `/v1/*` routes with their own bearer token, which is the same exposure as the public API.
 - Free-plan CPU limits could affect heavy server rendering; pages are thin and call the API, so this is expected to be fine.
 
