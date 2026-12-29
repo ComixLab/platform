@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import json
 import logging
 
 from apps.worker.events import permanent_error_message
 from apps.worker.runner import StageRunner
 from packages.adapters.observability import (
+    emit_json,
     record_queue_depth,
     record_queue_event,
     record_queue_wait,
@@ -26,16 +26,37 @@ def _log_permanent_failure(stage: StageName, queued: QueuedStageMessage, exc: Ex
         if isinstance(exc, PermanentStageError)
         else {}
     )
+    # stage_failed (runner) already logged the failure at error level; this records the ack.
+    level = logging.WARNING if isinstance(exc, PermanentStageError) else logging.ERROR
     _log_queue_event(
-        "queue_message_permanent_failure", stage, queued, error_code=type(exc).__name__, **extra
+        "queue_message_permanent_failure",
+        stage,
+        queued,
+        level=level,
+        error_code=type(exc).__name__,
+        **extra,
     )
 
 
 def _log_queue_event(
-    event: str, stage: StageName, queued: QueuedStageMessage, **extra: str
+    event: str,
+    stage: StageName,
+    queued: QueuedStageMessage,
+    *,
+    level: int = logging.ERROR,
+    **extra: str | None,
 ) -> None:
-    logger.error(
-        json.dumps({"event": event, "stage": stage.value, "job_id": queued.message.job_id, **extra})
+    message = queued.message
+    emit_json(
+        logger,
+        level,
+        event,
+        workspace_id=message.workspace_id,
+        project_id=message.project_id,
+        job_id=message.job_id,
+        stage=stage.value,
+        dequeue_count=queued.dequeue_count,
+        **extra,
     )
 
 
@@ -44,7 +65,13 @@ def _ack(consumer: QueueConsumerPort, stage: StageName, queued: QueuedStageMessa
     try:
         consumer.delete_message(stage, queued.receipt)
     except Exception as exc:
-        _log_queue_event("queue_ack_failed", stage, queued, error_code=type(exc).__name__)
+        _log_queue_event(
+            "queue_ack_failed",
+            stage,
+            queued,
+            level=logging.WARNING,
+            error_code=type(exc).__name__,
+        )
 
 
 def _delay(
@@ -53,7 +80,13 @@ def _delay(
     try:
         consumer.set_retry_delay(stage, queued.receipt, seconds)
     except Exception as exc:
-        _log_queue_event("queue_delay_failed", stage, queued, error_code=type(exc).__name__)
+        _log_queue_event(
+            "queue_delay_failed",
+            stage,
+            queued,
+            level=logging.WARNING,
+            error_code=type(exc).__name__,
+        )
 
 
 def _fail_exhausted(
@@ -74,6 +107,25 @@ def _fail_exhausted(
     record_queue_event(stage=stage.value, event="retries_exhausted")
     _log_queue_event("queue_message_max_retries_exceeded", stage, queued)
     _ack(consumer, stage, queued)
+
+
+def _schedule_retry(
+    consumer: QueueConsumerPort,
+    stage: StageName,
+    queued: QueuedStageMessage,
+    exc: Exception,
+    retry_delay_seconds: int,
+) -> None:
+    record_queue_event(stage=stage.value, event="retry_scheduled")
+    # The runner's stage_failed warning already holds the error location; keep this one terse.
+    _log_queue_event(
+        "queue_message_retryable_failure",
+        stage,
+        queued,
+        level=logging.INFO,
+        error_code=type(exc).__name__,
+    )
+    _delay(consumer, stage, queued, retry_delay_seconds)
 
 
 def _process_one(
@@ -102,14 +154,14 @@ def _process_one(
         _delay(consumer, stage, queued, retry_delay_seconds)
         return
     except Exception as exc:
-        code = type(exc).__name__
         if not final_attempt:
-            record_queue_event(stage=stage.value, event="retry_scheduled")
-            _log_queue_event("queue_message_retryable_failure", stage, queued, error_code=code)
-            _delay(consumer, stage, queued, retry_delay_seconds)
+            _schedule_retry(consumer, stage, queued, exc, retry_delay_seconds)
             return
         record_queue_event(stage=stage.value, event="retries_exhausted")
-        _log_queue_event("queue_message_max_retries_exceeded", stage, queued, error_code=code)
+        # stage_failed (runner) carries the error location; this records giving up on the message.
+        _log_queue_event(
+            "queue_message_max_retries_exceeded", stage, queued, error_code=type(exc).__name__
+        )
     _ack(consumer, stage, queued)
 
 
@@ -125,14 +177,12 @@ def _report_depths(consumer: QueueConsumerPort, stages: tuple[StageName, ...]) -
         try:
             record_queue_depth(queue=stage.value, depth=consumer.approximate_depth(stage))
         except Exception as exc:
-            logger.warning(
-                json.dumps(
-                    {
-                        "event": "queue_depth_failed",
-                        "stage": stage.value,
-                        "error": type(exc).__name__,
-                    }
-                )
+            emit_json(
+                logger,
+                logging.WARNING,
+                "queue_depth_failed",
+                stage=stage.value,
+                error_code=type(exc).__name__,
             )
 
 

@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import time
 
-from apps.worker.events import log_event, permanent_error_message, trace_carrier
+from apps.worker.events import (
+    failure_fields,
+    log_event,
+    trace_carrier,
+)
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
 from apps.worker.stages.export_request import is_on_demand_export
@@ -219,11 +224,13 @@ class StageRunner:
         except Exception as save_exc:
             # Never let the caller ack a message whose failure was not recorded.
             raise FailureNotRecordedError(type(save_exc).__name__) from exc
-        extra: dict[str, object] = {}
-        if isinstance(exc, PermanentStageError):
-            extra["error_message"] = permanent_error_message(exc)
         log_event(
-            message, "stage_failed", error_code=type(exc).__name__, duration_ms=duration_ms, **extra
+            message,
+            "stage_failed",
+            # error while the job is lost; warning while the queue will still redeliver
+            level=logging.ERROR if job.state == JobState.FAILED else logging.WARNING,
+            duration_ms=duration_ms,
+            **failure_fields(exc),
         )
 
     def fail_job(self, message: StageMessage, *, error_code: str) -> None:
@@ -232,7 +239,9 @@ class StageRunner:
         if job is None or job.state == JobState.CANCELLED:
             return
         if is_on_demand_export(message):
-            log_event(message, "on_demand_export_abandoned", error_code=error_code)
+            log_event(
+                message, "on_demand_export_abandoned", level=logging.WARNING, error_code=error_code
+            )
             return  # a lost re-export must not fail a job whose pipeline already succeeded
         stage_run = self._get_or_create_stage(job.stages, message.stage)
         if self._settle_checkpointed(job, stage_run, message, republish=True):
@@ -255,7 +264,7 @@ class StageRunner:
         job.state = JobState.FAILED
         self._jobs.save(job)
         record_job_outcome(state=JobState.FAILED.value, final_stage=message.stage.value)
-        log_event(message, "stage_failed", error_code=error_code)
+        log_event(message, "stage_failed", level=logging.ERROR, error_code=error_code)
 
     def _settle_checkpointed(
         self, job: Job, stage_run: StageRun, message: StageMessage, *, republish: bool

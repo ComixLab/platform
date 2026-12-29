@@ -163,7 +163,10 @@ def get_current_principal(
 
 
 def get_workspace_id(
+    request: Request,
     principal: Annotated[AuthPrincipal, Depends(get_current_principal)],
 ) -> str:
     """Resolve the active workspace_id from the authenticated principal."""
+    # Read by the request-log middleware; a contextvar set here would not escape the threadpool.
+    request.state.workspace_id = principal.workspace_id
     return principal.workspace_id

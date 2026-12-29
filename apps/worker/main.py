@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 
 from apps.worker.config import WorkerSettings
@@ -12,6 +11,7 @@ from packages.adapters.observability import (
     configure_logging,
     configure_otel,
     configure_sentry,
+    emit_json,
     flush_observability,
     record_drain_metric,
 )
@@ -21,11 +21,15 @@ logger = logging.getLogger("comixlab.worker")
 
 def _log_json(event: str, **extra: object) -> None:
     """Emit structured JSON log line."""
-    logger.info(json.dumps({"event": event, **extra}))
+    emit_json(logger, logging.INFO, event, **extra)
 
 
 def _configure_worker_observability(cfg: WorkerSettings) -> None:
-    configure_logging(level=cfg.obs_log_level, json_logs=cfg.obs_log_json)
+    configure_logging(
+        level=cfg.obs_log_level,
+        json_logs=cfg.obs_log_json,
+        service=cfg.obs_service_name,
+    )
     configure_sentry(
         dsn=cfg.obs_sentry_dsn.get_secret_value(),
         environment=cfg.env,

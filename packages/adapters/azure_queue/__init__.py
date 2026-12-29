@@ -7,6 +7,7 @@ import logging
 from dataclasses import asdict
 from typing import Any
 
+from packages.adapters.observability import emit_json
 from packages.core.domain import (
     QueuedStageMessage,
     QueueReceipt,
@@ -80,14 +81,12 @@ class AzureStorageQueueWorkflowAdapter:
         for raw in raw_messages:
             message = _parse_stage_message(raw.content)
             if message is None:
-                logger.warning(
-                    json.dumps(
-                        {
-                            "event": "queue_message_malformed_deleted",
-                            "queue": queue_name,
-                            "message_id": str(raw.id),
-                        }
-                    )
+                emit_json(
+                    logger,
+                    logging.WARNING,
+                    "queue_message_malformed_deleted",
+                    queue=queue_name,
+                    message_id=str(raw.id),
                 )
                 queue_client.delete_message(raw.id, raw.pop_receipt)
                 continue

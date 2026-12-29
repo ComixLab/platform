@@ -36,7 +36,11 @@ logger = structlog.get_logger("comixlab.api")
 
 def _configure_observability(cfg: Settings) -> bool:
     """Set up logging, Sentry and OTel; return whether OTel instrumentation is enabled."""
-    configure_logging(level=cfg.obs_log_level, json_logs=cfg.obs_log_json)
+    configure_logging(
+        level=cfg.obs_log_level,
+        json_logs=cfg.obs_log_json,
+        service=cfg.obs_service_name,
+    )
     configure_sentry(
         dsn=cfg.obs_sentry_dsn.get_secret_value(),
         environment=cfg.env,
@@ -111,7 +115,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         FastAPIInstrumentor.instrument_app(application)
     _register_exception_handlers(application)
     for router in (
-    health_router,
+        health_router,
         projects_router,
         uploads_router,
         jobs_router,
