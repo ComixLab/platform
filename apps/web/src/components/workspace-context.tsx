@@ -20,8 +20,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const env = getWebEnv();
-  const [workspaceId, setWorkspaceIdState] = useState&lt;string&gt;(env.defaultWorkspaceId);
-  const [bearerToken, setBearerTokenState] = useState&lt;string&gt;("");
+  const [workspaceId, setWorkspaceIdState] = useState<string>(env.defaultWorkspaceId);
+  const [bearerToken, setBearerTokenState] = useState<string>("");
 
   useEffect(() => {
     try {
@@ -67,7 +67,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [workspaceId, bearerToken],
   );
 
-  const value = useMemo&lt;WorkspaceContextValue&gt;(
+  const value = useMemo<WorkspaceContextValue>(
     () => ({
       workspaceId,
       bearerToken,

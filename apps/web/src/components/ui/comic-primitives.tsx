@@ -16,7 +16,7 @@ const BUTTON_STYLES: Record<ButtonVariant, string> = {
   ghost: "bg-transparent text-[#111111] border-transparent shadow-none hover:bg-[#f4efe4]",
 };
 
-export interface ComicButtonProps extends React.ButtonHTMLAttributes&lt;HTMLButtonElement&gt; {
+export interface ComicButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   compact?: boolean;
 }
@@ -54,7 +54,7 @@ export function ComicCard({
   quiet?: boolean;
 }) {
   const surface = quiet ? "studio-panel-quiet" : "studio-surface";
-  return <section className={`${surface} rounded-xl ${className}`}>{children}&lt;/section&gt;;
+  return <section className={`${surface} rounded-xl ${className}`}>{children}</section>;
 }
 
 type BadgeTone = "ink" | "gold" | "cyan" | "red" | "emerald" | "muted";
@@ -82,7 +82,7 @@ export function SpeechBadge({
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${BADGE_TONES[tone]} ${className}`}
     >
       {children}
-    &lt;/span&gt;
+    </span>
   );
 }
 
@@ -142,7 +142,7 @@ function BrandEmblem() {
       <rect x="19" y="5" width="12" height="12" rx="2" fill="#FFB703" />
       <rect x="5" y="19" width="26" height="12" rx="2" fill="#FFFDF7" />
       <path d="M11 25H23" stroke="#111111" strokeWidth="2.2" strokeLinecap="round" />
-    &lt;/svg&gt;
+    </svg>
   );
 }
 
@@ -155,7 +155,7 @@ export function ComicMasthead() {
   const isDemo = pathname === "/studio/demo";
 
   return (
-    &lt;header className=&quot;sticky top-0 z-30 border-b-2 border-[#111111] bg-[#fffdf7]/95 backdrop-blur-md&quot;&gt;
+    <header className="sticky top-0 z-30 border-b-2 border-[#111111] bg-[#fffdf7]/95 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5">
           <BrandEmblem />
@@ -228,6 +228,6 @@ export function ComicMasthead() {
           </div>
         </div>
       ) : null}
-    &lt;/header&gt;
+    </header>
   );
 }

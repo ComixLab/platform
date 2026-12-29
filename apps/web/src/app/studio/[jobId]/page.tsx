@@ -6,5 +6,5 @@ export default async function StudioPage({
   params: Promise<{ jobId: string }>;
 }) {
   const { jobId } = await params;
-  return &lt;ComicStudio jobId={decodeURIComponent(jobId)} /&gt;;
+  return <ComicStudio jobId={decodeURIComponent(jobId)} />;
 }

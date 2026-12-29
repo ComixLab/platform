@@ -47,7 +47,7 @@ export function SpeakerConfirmCard({ jobId, onConfirmed }: SpeakerConfirmCardPro
     return () => controller.abort();
   }, [jobId, toRequestContext]);
 
-  async function handleConfirm(event: React.FormEvent&lt;HTMLFormElement&gt;) {
+  async function handleConfirm(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!data) {
       return;
@@ -75,7 +75,7 @@ export function SpeakerConfirmCard({ jobId, onConfirmed }: SpeakerConfirmCardPro
   }
 
   return (
-    &lt;ComicCard className=&quot;border-[#e63946] p-6&quot;&gt;
+    <ComicCard className="border-[#e63946] p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <UserCheck className="h-5 w-5 text-[#e63946]" aria-hidden="true" />
@@ -137,6 +137,6 @@ export function SpeakerConfirmCard({ jobId, onConfirmed }: SpeakerConfirmCardPro
           </div>
         </form>
       ) : null}
-    &lt;/ComicCard&gt;
+    </ComicCard>
   );
 }

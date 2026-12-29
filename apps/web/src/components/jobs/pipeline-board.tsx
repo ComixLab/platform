@@ -38,23 +38,23 @@ const STATUS_BADGE_TONE: Record<StageVisualStatus, "muted" | "gold" | "cyan" | "
 
 function StageStatusIcon({ status }: { status: StageVisualStatus }) {
   if (status === "succeeded") {
-    return &lt;CheckCircle2 className=&quot;h-4 w-4 text-[#16a34a]&quot; aria-hidden=&quot;true&quot; /&gt;;
+    return <CheckCircle2 className="h-4 w-4 text-[#16a34a]" aria-hidden="true" />;
   }
   if (status === "running") {
-    return &lt;Loader2 className=&quot;h-4 w-4 animate-spin text-[#0096c7]&quot; aria-hidden=&quot;true&quot; /&gt;;
+    return <Loader2 className="h-4 w-4 animate-spin text-[#0096c7]" aria-hidden="true" />;
   }
   if (status === "waiting_for_user") {
-    return &lt;UserCheck className=&quot;h-4 w-4 text-[#d97706]&quot; aria-hidden=&quot;true&quot; /&gt;;
+    return <UserCheck className="h-4 w-4 text-[#d97706]" aria-hidden="true" />;
   }
   if (status === "failed") {
-    return &lt;AlertCircle className=&quot;h-4 w-4 text-[#e63946]&quot; aria-hidden=&quot;true&quot; /&gt;;
+    return <AlertCircle className="h-4 w-4 text-[#e63946]" aria-hidden="true" />;
   }
-  return &lt;Clock className=&quot;h-4 w-4 text-[#4a4a4a]/60&quot; aria-hidden=&quot;true&quot; /&gt;;
+  return <Clock className="h-4 w-4 text-[#4a4a4a]/60" aria-hidden="true" />;
 }
 
 function StageCard({ step }: { step: ResolvedStageStep }) {
   return (
-    &lt;li className=&quot;flex flex-col justify-between rounded-lg border border-[#111111]/20 bg-[#fffdf7] p-3.5&quot;&gt;
+    <li className="flex flex-col justify-between rounded-lg border border-[#111111]/20 bg-[#fffdf7] p-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-xs font-bold text-[#4a4a4a]">
           {String(step.meta.index).padStart(2, "0")}
@@ -76,7 +76,7 @@ function StageCard({ step }: { step: ResolvedStageStep }) {
           {step.errorCode}
         </p>
       ) : null}
-    &lt;/li&gt;
+    </li>
   );
 }
 
@@ -92,7 +92,7 @@ function PipelineHeader({
   onRefresh: () => void;
 }) {
   return (
-    &lt;div className=&quot;flex flex-wrap items-start justify-between gap-4&quot;&gt;
+    <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-comic text-3xl font-bold text-[#111111]">Pipeline status</h1>
@@ -116,7 +116,7 @@ function PipelineHeader({
           </Link>
         ) : null}
       </div>
-    &lt;/div&gt;
+    </div>
   );
 }
 
@@ -169,7 +169,7 @@ export function PipelineBoard({ jobId }: { jobId: string }) {
   const canOpenStudio = isStudioReady(job, steps);
 
   return (
-    &lt;div className=&quot;space-y-6&quot;&gt;
+    <div className="space-y-6">
       <ComicCard className="p-6">
         <PipelineHeader
           jobId={jobId}
@@ -214,6 +214,6 @@ export function PipelineBoard({ jobId }: { jobId: string }) {
       ) : null}
 
       <ExportPanel jobId={jobId} canExport={canOpenStudio} />
-    &lt;/div&gt;
+    </div>
   );
 }

@@ -56,7 +56,7 @@ export function UploadDropzone({
           </span>
         </div>
       )}
-    &lt;/label&gt;
+    </label>
   );
 }
 
@@ -72,7 +72,7 @@ export function UploadProgressBar({
       ? Math.round((progress.uploadedBytes / progress.totalBytes) * 100)
       : 0;
   return (
-    &lt;div className=&quot;space-y-2 rounded-lg border-2 border-[#111111] bg-[#f4efe4] p-3.5&quot;&gt;
+    <div className="space-y-2 rounded-lg border-2 border-[#111111] bg-[#f4efe4] p-3.5">
       <div className="flex items-center justify-between text-xs font-semibold text-[#111111]">
         <span>{phaseLabel(phase, progress)}</span>
         <span className="font-mono tabular-nums">{pct}%</span>
@@ -83,6 +83,6 @@ export function UploadProgressBar({
           style={{ width: `${Math.max(pct, 6)}%` }}
         />
       </div>
-    &lt;/div&gt;
+    </div>
   );
 }

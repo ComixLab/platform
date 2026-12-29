@@ -19,7 +19,7 @@ import {
 
 const EDITABLE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
-function useStudioShortcuts(dispatch: React.Dispatch&lt;EditorAction&gt;) {
+function useStudioShortcuts(dispatch: React.Dispatch<EditorAction>) {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
@@ -52,7 +52,7 @@ function LoadedStudio({
   const selectedBubble = findSelectedBubble(state);
 
   return (
-    &lt;div className=&quot;space-y-4&quot;&gt;
+    <div className="space-y-4">
       <ComicCard className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
@@ -193,7 +193,7 @@ function LoadedStudio({
           />
         </aside>
       </div>
-    &lt;/div&gt;
+    </div>
   );
 }
 
@@ -267,5 +267,5 @@ export function ComicStudio({ jobId }: { jobId: string }) {
     );
   }
 
-  return &lt;LoadedStudio publication={publication} isDemo={isDemo} /&gt;;
+  return <LoadedStudio publication={publication} isDemo={isDemo} />;
 }

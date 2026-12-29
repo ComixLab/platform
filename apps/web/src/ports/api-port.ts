@@ -26,44 +26,44 @@ export interface RequestContext {
 }
 
 export interface ComixLabApiPort {
-  createProject(body: CreateProjectRequest, ctx: RequestContext): Promise&lt;ProjectResponse&gt;;
+  createProject(body: CreateProjectRequest, ctx: RequestContext): Promise<ProjectResponse>;
   initUpload(
     projectId: string,
     body: InitUploadRequest,
     ctx: RequestContext,
-  ): Promise&lt;InitUploadResponse&gt;;
+  ): Promise<InitUploadResponse>;
   completeUpload(
     projectId: string,
     uploadId: string,
     body: CompleteUploadRequest,
     ctx: RequestContext,
-  ): Promise&lt;CompleteUploadResponse&gt;;
+  ): Promise<CompleteUploadResponse>;
   abortUpload(
     projectId: string,
     uploadId: string,
     objectKey: string,
     ctx: RequestContext,
-  ): Promise&lt;void&gt;;
-  getJob(jobId: string, ctx: RequestContext): Promise&lt;JobResponse&gt;;
-  getSpeakers(jobId: string, ctx: RequestContext): Promise&lt;SpeakersResponse&gt;;
+  ): Promise<void>;
+  getJob(jobId: string, ctx: RequestContext): Promise<JobResponse>;
+  getSpeakers(jobId: string, ctx: RequestContext): Promise<SpeakersResponse>;
   confirmSpeakers(
     jobId: string,
     body: ConfirmSpeakersRequest,
     ctx: RequestContext,
-  ): Promise&lt;JobResponse&gt;;
-  getPublication(jobId: string, ctx: RequestContext): Promise&lt;PublicationResponse&gt;;
-  getExport(jobId: string, ctx: RequestContext): Promise&lt;ExportResponse&gt;;
+  ): Promise<JobResponse>;
+  getPublication(jobId: string, ctx: RequestContext): Promise<PublicationResponse>;
+  getExport(jobId: string, ctx: RequestContext): Promise<ExportResponse>;
   requestExport(
     jobId: string,
     body: ExportTriggerRequest,
     ctx: RequestContext,
-  ): Promise&lt;ExportTriggerResponse&gt;;
+  ): Promise<ExportTriggerResponse>;
   getExportDownload(
     jobId: string,
     exportId: string,
     fmt: "pdf" | "png" | "zip",
     ctx: RequestContext,
-  ): Promise&lt;ExportDownloadResponse&gt;;
+  ): Promise<ExportDownloadResponse>;
 }
 
 export interface UploadProgress {
@@ -74,7 +74,7 @@ export interface UploadProgress {
 }
 
 export interface UploadTransportPort {
-  computeSha256(file: File): Promise&lt;string&gt;;
+  computeSha256(file: File): Promise<string>;
   uploadMultipart(params: {
     file: File;
     partSizeBytes: number;

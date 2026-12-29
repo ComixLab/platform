@@ -48,7 +48,7 @@ function buildHeaders(ctx: RequestContext, hasBody: boolean): Record<string, str
   return headers;
 }
 
-async function parseErrorDetail(res: Response): Promise&lt;string&gt; {
+async function parseErrorDetail(res: Response): Promise<string> {
   try {
     const data = (await res.json()) as { detail?: unknown };
     if (typeof data.detail === "string" && data.detail.length > 0) {
@@ -67,11 +67,11 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     this.baseUrl = (baseUrl ?? getWebEnv().apiBaseUrl).replace(/\/+$/, "");
   }
 
-  private async request&lt;T&gt;(
+  private async request<T>(
     path: string,
     ctx: RequestContext,
     init?: { method?: string; body?: unknown },
-  ): Promise&lt;T&gt; {
+  ): Promise<T> {
     const hasBody = init?.body !== undefined;
     const res = await fetch(`${this.baseUrl}${path}`, {
       method: init?.method ?? "GET",
@@ -88,7 +88,7 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     return (await res.json()) as T;
   }
 
-  createProject(body: CreateProjectRequest, ctx: RequestContext): Promise&lt;ProjectResponse&gt; {
+  createProject(body: CreateProjectRequest, ctx: RequestContext): Promise<ProjectResponse> {
     return this.request("/v1/projects", ctx, { method: "POST", body });
   }
 
@@ -96,7 +96,7 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     projectId: string,
     body: InitUploadRequest,
     ctx: RequestContext,
-  ): Promise&lt;InitUploadResponse&gt; {
+  ): Promise<InitUploadResponse> {
     return this.request(`/v1/projects/${encodeURIComponent(projectId)}/uploads/init`, ctx, {
       method: "POST",
       body,
@@ -108,7 +108,7 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     uploadId: string,
     body: CompleteUploadRequest,
     ctx: RequestContext,
-  ): Promise&lt;CompleteUploadResponse&gt; {
+  ): Promise<CompleteUploadResponse> {
     const p = encodeURIComponent(projectId);
     const u = encodeURIComponent(uploadId);
     return this.request(`/v1/projects/${p}/uploads/${u}/complete`, ctx, { method: "POST", body });
@@ -119,18 +119,18 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     uploadId: string,
     objectKey: string,
     ctx: RequestContext,
-  ): Promise&lt;void&gt; {
+  ): Promise<void> {
     const p = encodeURIComponent(projectId);
     const u = encodeURIComponent(uploadId);
     const q = new URLSearchParams({ object_key: objectKey }).toString();
     return this.request(`/v1/projects/${p}/uploads/${u}?${q}`, ctx, { method: "DELETE" });
   }
 
-  getJob(jobId: string, ctx: RequestContext): Promise&lt;JobResponse&gt; {
+  getJob(jobId: string, ctx: RequestContext): Promise<JobResponse> {
     return this.request(`/v1/jobs/${encodeURIComponent(jobId)}`, ctx);
   }
 
-  getSpeakers(jobId: string, ctx: RequestContext): Promise&lt;SpeakersResponse&gt; {
+  getSpeakers(jobId: string, ctx: RequestContext): Promise<SpeakersResponse> {
     return this.request(`/v1/jobs/${encodeURIComponent(jobId)}/speakers`, ctx);
   }
 
@@ -138,18 +138,18 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     jobId: string,
     body: ConfirmSpeakersRequest,
     ctx: RequestContext,
-  ): Promise&lt;JobResponse&gt; {
+  ): Promise<JobResponse> {
     return this.request(`/v1/jobs/${encodeURIComponent(jobId)}/confirm-speakers`, ctx, {
       method: "POST",
       body,
     });
   }
 
-  getPublication(jobId: string, ctx: RequestContext): Promise&lt;PublicationResponse&gt; {
+  getPublication(jobId: string, ctx: RequestContext): Promise<PublicationResponse> {
     return this.request(`/v1/jobs/${encodeURIComponent(jobId)}/publication`, ctx);
   }
 
-  getExport(jobId: string, ctx: RequestContext): Promise&lt;ExportResponse&gt; {
+  getExport(jobId: string, ctx: RequestContext): Promise<ExportResponse> {
     return this.request(`/v1/jobs/${encodeURIComponent(jobId)}/export`, ctx);
   }
 
@@ -157,7 +157,7 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     jobId: string,
     body: ExportTriggerRequest,
     ctx: RequestContext,
-  ): Promise&lt;ExportTriggerResponse&gt; {
+  ): Promise<ExportTriggerResponse> {
     return this.request(`/v1/publications/${encodeURIComponent(jobId)}/exports`, ctx, {
       method: "POST",
       body,
@@ -169,7 +169,7 @@ export class HttpComixLabApiAdapter implements ComixLabApiPort {
     exportId: string,
     fmt: "pdf" | "png" | "zip",
     ctx: RequestContext,
-  ): Promise&lt;ExportDownloadResponse&gt; {
+  ): Promise<ExportDownloadResponse> {
     const j = encodeURIComponent(jobId);
     const e = encodeURIComponent(exportId);
     return this.request(`/v1/jobs/${j}/exports/${e}/files/${fmt}`, ctx);

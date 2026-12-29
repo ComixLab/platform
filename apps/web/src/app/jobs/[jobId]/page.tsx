@@ -6,5 +6,5 @@ export default async function JobDetailPage({
   params: Promise<{ jobId: string }>;
 }) {
   const { jobId } = await params;
-  return &lt;PipelineBoard jobId={decodeURIComponent(jobId)} /&gt;;
+  return <PipelineBoard jobId={decodeURIComponent(jobId)} />;
 }

@@ -7,7 +7,7 @@ import { JobLookupCard } from "@/components/upload/job-lookup";
 
 export default function HomePage() {
   return (
-    &lt;div className=&quot;space-y-8&quot;&gt;
+    <div className="space-y-8">
       <ComicCard className="overflow-hidden p-6 sm:p-8 lg:p-10">
         <div className="grid items-center gap-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
@@ -50,6 +50,6 @@ export default function HomePage() {
           <JobLookupCard />
         </div>
       </div>
-    &lt;/div&gt;
+    </div>
   );
 }

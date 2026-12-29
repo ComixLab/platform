@@ -18,7 +18,7 @@ export function JobLookupCard() {
   }
 
   return (
-    &lt;div className=&quot;space-y-5&quot;&gt;
+    <div className="space-y-5">
       <ComicCard className="p-6">
         <div className="flex items-center gap-2">
           <Search className="h-5 w-5 text-[#0096c7]" aria-hidden="true" />
@@ -87,6 +87,6 @@ export function JobLookupCard() {
           </li>
         </ul>
       </ComicCard>
-    &lt;/div&gt;
+    </div>
   );
 }

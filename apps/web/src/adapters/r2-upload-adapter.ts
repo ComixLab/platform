@@ -14,7 +14,7 @@ function bytesToHex(buffer: ArrayBuffer): string {
 }
 
 export class BrowserR2UploadAdapter implements UploadTransportPort {
-  async computeSha256(file: File): Promise&lt;string&gt; {
+  async computeSha256(file: File): Promise<string> {
     const buf = await file.arrayBuffer();
     const digest = await crypto.subtle.digest("SHA-256", buf);
     return bytesToHex(digest);

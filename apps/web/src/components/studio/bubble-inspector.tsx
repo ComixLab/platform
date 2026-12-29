@@ -70,7 +70,7 @@ export function BubbleInspector({
   const activeBubbleId = bubble.id;
 
   return (
-    &lt;ComicCard className=&quot;space-y-4 p-5&quot;&gt;
+    <ComicCard className="space-y-4 p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-[#111111]">Bubble inspector</h2>
         <SpeechBadge tone="muted">{bubble.id}</SpeechBadge>
@@ -178,6 +178,6 @@ export function BubbleInspector({
           </ComicButton>
         </div>
       </div>
-    &lt;/ComicCard&gt;
+    </ComicCard>
   );
 }

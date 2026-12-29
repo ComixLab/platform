@@ -33,7 +33,7 @@ function BubbleSvgShape({ bubble }: { bubble: PublicationBubbleDTO }) {
   }
   const geo = computeBubbleEllipseGeometry(bubble);
   return (
-    &lt;g&gt;
+    <g>
       {geo.tailPoints ? (
         <polygon points={geo.tailPoints} fill={geo.fill} stroke="#111111" strokeWidth={0.55} />
       ) : null}
@@ -47,7 +47,7 @@ function BubbleSvgShape({ bubble }: { bubble: PublicationBubbleDTO }) {
         strokeWidth={0.55}
         strokeDasharray={geo.dashArray}
       />
-    &lt;/g&gt;
+    </g>
   );
 }
 
@@ -59,13 +59,13 @@ function PanelPlaceholderBackdrop({ panel }: { panel: PublicationPanelDTO }) {
         ? "from-[#bae6fd] via-[#f0f9ff] to-[#fef9c3]"
         : "from-[#fecdd3] via-[#fff1f2] to-[#fef08a]";
   return (
-    &lt;div
+    <div
       className={`comic-halftone-subtle flex h-full w-full flex-col items-end justify-end bg-gradient-to-br p-2 ${palette}`}
     >
       <span className="rounded-sm border border-[#111111]/70 bg-[#fffdf7]/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#111111]">
         Panel {panel.reading_order}
       </span>
-    &lt;/div&gt;
+    </div>
   );
 }
 
@@ -84,7 +84,7 @@ function PanelItem({
 }) {
   const isPanelSelected = selectedPanelId === panel.panel_id;
   return (
-    &lt;div
+    <div
       onClick={() => onSelectPanel(panel.panel_id)}
       style={{
         left: toPercent(panel.box.x),
@@ -145,7 +145,7 @@ function PanelItem({
           </button>
         );
       })}
-    &lt;/div&gt;
+    </div>
   );
 }
 
@@ -159,7 +159,7 @@ export function ComicCanvas({
 }: ComicCanvasProps) {
   const aspectRatio = `${page.width_px} / ${page.height_px}`;
   return (
-    &lt;div className=&quot;studio-drafting-table flex min-h-[520px] items-start justify-center overflow-auto rounded-xl border-2 border-[#111111] p-5 sm:p-8&quot;&gt;
+    <div className="studio-drafting-table flex min-h-[520px] items-start justify-center overflow-auto rounded-xl border-2 border-[#111111] p-5 sm:p-8">
       <div
         style={{
           aspectRatio,
@@ -181,6 +181,6 @@ export function ComicCanvas({
           />
         ))}
       </div>
-    &lt;/div&gt;
+    </div>
   );
 }

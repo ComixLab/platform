@@ -46,7 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   ].join(" ");
 
   return (
-    &lt;html lang=&quot;en&quot; className={fontVars}&gt;
+    <html lang="en" className={fontVars}>
       <body className="studio-desk-bg min-h-screen antialiased">
         <WorkspaceProvider>
           <ComicMasthead />
@@ -55,6 +55,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </StudioErrorBoundary>
         </WorkspaceProvider>
       </body>
-    &lt;/html&gt;
+    </html>
   );
 }

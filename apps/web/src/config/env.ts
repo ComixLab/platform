@@ -9,7 +9,7 @@ const WebEnvSchema = z.object({
   defaultWorkspaceId: z.string().min(1).default("ws_local"),
 });
 
-export type WebEnvConfig = z.infer&lt;typeof WebEnvSchema&gt;;
+export type WebEnvConfig = z.infer<typeof WebEnvSchema>;
 
 let cachedEnv: WebEnvConfig | null = null;
 

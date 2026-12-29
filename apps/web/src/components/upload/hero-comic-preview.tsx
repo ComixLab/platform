@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function HeroComicPreview() {
   return (
-    &lt;Link
+    <Link
       href="/studio/demo"
       aria-label="Open interactive demo comic issue in the studio"
       className="group block focus-visible:outline-none"
@@ -44,6 +44,6 @@ export function HeroComicPreview() {
           <span className="font-mono text-[10px] text-[#4a4a4a]">3 panels</span>
         </div>
       </div>
-    &lt;/Link&gt;
+    </Link>
   );
 }

@@ -14,9 +14,9 @@ interface ExportPanelProps {
 }
 
 function FormatIcon({ format }: { format: ExportArtifactDTO["format"] }) {
-  if (format === "pdf") return &lt;FileText className=&quot;h-4 w-4 text-[#e63946]&quot; aria-hidden=&quot;true&quot; /&gt;;
-  if (format === "png") return &lt;FileImage className=&quot;h-4 w-4 text-[#0096c7]&quot; aria-hidden=&quot;true&quot; /&gt;;
-  return &lt;FileArchive className=&quot;h-4 w-4 text-[#16a34a]&quot; aria-hidden=&quot;true&quot; /&gt;;
+  if (format === "pdf") return <FileText className="h-4 w-4 text-[#e63946]" aria-hidden="true" />;
+  if (format === "png") return <FileImage className="h-4 w-4 text-[#0096c7]" aria-hidden="true" />;
+  return <FileArchive className="h-4 w-4 text-[#16a34a]" aria-hidden="true" />;
 }
 
 export function ExportPanel({ jobId, canExport }: ExportPanelProps) {
@@ -88,7 +88,7 @@ export function ExportPanel({ jobId, canExport }: ExportPanelProps) {
   }
 
   return (
-    &lt;ComicCard className=&quot;p-6&quot;&gt;
+    <ComicCard className="p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Download className="h-5 w-5 text-[#16a34a]" aria-hidden="true" />
@@ -166,6 +166,6 @@ export function ExportPanel({ jobId, canExport }: ExportPanelProps) {
             : "Downloads unlock once Stage 9 finishes composing your comic issue."}
         </p>
       )}
-    &lt;/ComicCard&gt;
+    </ComicCard>
   );
 }

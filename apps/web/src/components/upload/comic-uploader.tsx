@@ -48,7 +48,7 @@ export function ComicUploader() {
   const [styleNotes, setStyleNotes] = useState("Clean ink linework, warm halftone shadows");
   const [rightsChecked, setRightsChecked] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const [phase, setPhase] = useState&lt;UploadPhase&gt;("idle");
+  const [phase, setPhase] = useState<UploadPhase>("idle");
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -146,7 +146,7 @@ export function ComicUploader() {
     }
   }
 
-  function handleSubmit(event: React.FormEvent&lt;HTMLFormElement&gt;) {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const contentType = file ? resolveVideoMime(file) : null;
     if (!file || !contentType || !rightsChecked || !title.trim()) {
@@ -157,7 +157,7 @@ export function ComicUploader() {
   }
 
   return (
-    &lt;ComicCard className=&quot;p-6&quot;&gt;
+    <ComicCard className="p-6">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Film className="h-5 w-5 text-[#e63946]" aria-hidden="true" />
@@ -236,6 +236,6 @@ export function ComicUploader() {
           ) : null}
         </div>
       </form>
-    &lt;/ComicCard&gt;
+    </ComicCard>
   );
 }
