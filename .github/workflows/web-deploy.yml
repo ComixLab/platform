@@ -2,6 +2,8 @@ name: Web Deploy (Cloudflare Workers)
 
 # Deploys apps/web to the dev Worker on merge to main. Needs repo secrets CLOUDFLARE_API_TOKEN and
 # CLOUDFLARE_ACCOUNT_ID (Workers Scripts:Edit). Without them the job skips with a notice instead of failing.
+# Optional repo secrets CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET (the Access service token for api-dev)
+# are synced into the Worker's secrets after each deploy; rotate by updating the GitHub secrets and redeploying.
 on:
   push:
     branches: [main]
@@ -63,3 +65,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm --filter @comixlab/web exec opennextjs-cloudflare deploy
+      - name: Sync Worker secrets
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          if [ -z "$CF_ACCESS_CLIENT_ID" ] || [ -z "$CF_ACCESS_CLIENT_SECRET" ]; then
+            echo "::warning::CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET not set; the /api proxy will return 500 until they are."
+            exit 0
+          fi
+          # Values go through stdin, never argv or disk; GitHub masks them in logs.
+          jq -n --arg id "$CF_ACCESS_CLIENT_ID" --arg secret "$CF_ACCESS_CLIENT_SECRET" \
+            '{CF_ACCESS_CLIENT_ID: $id, CF_ACCESS_CLIENT_SECRET: $secret}' \
+            | pnpm --filter @comixlab/web exec wrangler secret bulk --name comixlab-web-dev
