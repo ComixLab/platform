@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import logging
 from types import SimpleNamespace
 from typing import Any
 
 from packages.adapters.azure_queue import AzureStorageQueueWorkflowAdapter
-from packages.adapters.observability import set_service_name
+from packages.adapters.observability import configure_logging
 from packages.core.domain import StageName
 
 
@@ -28,7 +27,7 @@ def _raw(message_id: str, content: str) -> SimpleNamespace:
     return SimpleNamespace(id=message_id, content=content, pop_receipt="pr", dequeue_count=1)
 
 
-def test_malformed_message_is_deleted_and_logged_once_valid_one_returned() -> None:
+def test_malformed_message_is_deleted_and_logged_once_valid_one_returned(capsys: Any) -> None:
     valid = json.dumps(
         {
             "job_id": "job_1",
@@ -42,21 +41,16 @@ def test_malformed_message_is_deleted_and_logged_once_valid_one_returned() -> No
     queue = _FakeQueue([_raw("bad", "not json"), _raw("good", valid)])
     adapter = object.__new__(AzureStorageQueueWorkflowAdapter)
     adapter._client = SimpleNamespace(get_queue_client=lambda _name: queue)  # type: ignore[attr-defined]
-    records: list[logging.LogRecord] = []
-    handler = logging.Handler()
-    handler.emit = records.append  # type: ignore[method-assign]
-    logger = logging.getLogger("packages.adapters.azure_queue")
-    logger.addHandler(handler)
-    set_service_name("comixlab-test")
+    configure_logging(level="INFO", json_logs=True, service="comixlab-test")
+    capsys.readouterr()
     try:
         result = adapter.receive_messages(StageName.VALIDATE)
     finally:
-        logger.removeHandler(handler)
-        set_service_name("")
+        configure_logging(level="INFO", json_logs=True)
     assert [r.message.job_id for r in result] == ["job_1"]
     assert queue.deleted == ["bad"]
-    (record,) = records
-    payload = json.loads(record.getMessage())
-    assert record.levelno == logging.WARNING and payload["level"] == "warning"
+    (line,) = capsys.readouterr().out.splitlines()
+    payload = json.loads(line)
+    assert payload["level"] == "warning"
     assert payload["event"] == "queue_message_malformed_deleted"
     assert payload["service"] == "comixlab-test" and payload["message_id"] == "bad"

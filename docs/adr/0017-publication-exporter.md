@@ -43,6 +43,8 @@ Stage 9 (`comixlab.render.compose`, ADR-0016) produces a versioned, editable `Pu
 
 ## Remaining prerequisites to run `playwright` in dev
 
+> Update 2026-12-30: infra `main` now runs `playwright` on the dev render worker, so item 1 is done.
+
 1. Infra must run the render job from `ghcr.io/comixlab/comixlab-worker-render` with more than the current 0.5 vCPU / 1Gi (infrastructure repo, after this image is published) and set `COMIXLAB_EXPORTER_BACKEND=playwright`.
 2. The render identity needs `Storage Queue Data Message Sender` (Stage 9 enqueues Stage 10); granted in dev.
 3. A first real dev export must be eyeballed for Hindi/Devanagari shaping and page count.
