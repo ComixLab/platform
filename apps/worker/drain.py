@@ -8,6 +8,7 @@ from apps.worker.events import permanent_error_message
 from apps.worker.runner import StageRunner
 from apps.worker.stages.export_request import is_on_demand_export
 from packages.adapters.observability import (
+    bound_request_id,
     emit_json,
     record_queue_depth,
     record_queue_event,
@@ -212,14 +213,15 @@ def drain_media_queues(
             )
             if not batch:
                 break
-            _process_one(
-                runner=runner,
-                consumer=consumer,
-                stage=stage,
-                queued=batch[0],
-                max_dequeue_count=max_dequeue_count,
-                retry_delay_seconds=retry_delay_seconds,
-            )
+            with bound_request_id(batch[0].message.payload):
+                _process_one(
+                    runner=runner,
+                    consumer=consumer,
+                    stage=stage,
+                    queued=batch[0],
+                    max_dequeue_count=max_dequeue_count,
+                    retry_delay_seconds=retry_delay_seconds,
+                )
             processed += 1
     _report_depths(consumer, stages)
     return processed

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import sys
@@ -114,3 +115,46 @@ def test_uncaught_exceptions_are_logged_as_json(capsys: Any) -> None:
     line, payload = _only_line(capsys)
     assert payload["event"] == "unhandled_exception" and payload["level"] == "critical"
     assert "transcript" not in line
+
+
+def _segment(raw: str) -> str:
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+# A made-up, unsigned token, assembled here so that no token-shaped literal sits in the repo.
+SYNTHETIC_JWT = ".".join(map(_segment, ('{"alg":"none"}', '{"sub":"test"}', "not-a-signature")))
+
+
+def test_harmless_names_and_prose_are_not_masked(capsys: Any) -> None:
+    _setup(capsys)
+    harmless: dict[str, Any] = {
+        "token_count": 12,
+        "tokenizer": "whisper",
+        "total_token_usage": 34,
+        "cookie_consent": True,
+        "note": "basic validation failed; bearer token-based login",
+    }
+    structlog.get_logger("comixlab.api").info("usage", **harmless)
+    _, payload = _only_line(capsys)
+    assert {key: payload[key] for key in harmless} == harmless
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"jwt {SYNTHETIC_JWT} rejected",
+        "bad X-Amz-Signature=5ec7e7 in request",
+        "dsn postgresql://user:pa@5ec7e7@db:5432/comixlab",
+        "dsn redis://:5ec7e7@cache:6379",
+        "header Authorization: Bearer secretword",
+        "sent Basic dXNlcjpwYXNz",
+    ],
+)
+def test_bare_credentials_in_text_are_masked(capsys: Any, text: str) -> None:
+    _setup(capsys)
+    structlog.get_logger("comixlab.api").info("failed", note=text)
+    _, payload = _only_line(capsys)
+    signature = SYNTHETIC_JWT.rsplit(".", 1)[1]
+    for leaked in ("eyJ", signature, "5ec7e7", "secretword", "dXNlcjpwYXNz"):
+        assert leaked not in payload["note"]
+    assert "[redacted]" in payload["note"]

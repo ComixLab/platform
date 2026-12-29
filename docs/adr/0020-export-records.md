@@ -20,6 +20,8 @@ An export's state was inferred from whether its manifest object existed, so queu
 
 8. **Missing files:** before a finished export is reused, its manifest and files are checked (new `StoragePort.object_exists`). If any is gone the record is failed with `ExportMissing` and the export is rendered again.
 
+9. **Lost state writes:** every record read or write on a failure path must succeed or the message is not acknowledged. Before a record is failed, the worker checks for its manifest and files; if they are intact the record is `succeeded` instead, because only the state write was lost.
+
 ## Consequences
 
 - Deploy order: run migrations, merge, deploy the render worker image, then the API immediately (an old worker never updates records; the web deploys on merge and needs the new API).

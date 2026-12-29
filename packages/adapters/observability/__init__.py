@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import unquote
 
+from packages.adapters.observability.correlation import REQUEST_ID_PATTERN, bound_request_id
 from packages.adapters.observability.instruments import latency_views
 from packages.adapters.observability.json_log import emit_json, set_service_name
 from packages.adapters.observability.logging_setup import configure_logging
@@ -27,6 +28,8 @@ from packages.adapters.observability.queue_metrics import (
 )
 
 __all__ = [
+    "REQUEST_ID_PATTERN",
+    "bound_request_id",
     "capture_stage_exception",
     "configure_logging",
     "configure_otel",
