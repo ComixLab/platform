@@ -19,6 +19,8 @@ export interface EditorState {
   selectedBubbleId: string | null;
   zoom: number;
   dirty: boolean;
+  /** Publication as loaded; `dirty` means the current one differs, even after history truncation. */
+  clean: PublicationResponse;
   past: PublicationResponse[];
   future: PublicationResponse[];
 }
@@ -49,6 +51,7 @@ export function createEditorState(publication: PublicationResponse): EditorState
     selectedBubbleId: firstBubble?.id ?? null,
     zoom: 1,
     dirty: false,
+    clean: publication,
     past: [],
     future: [],
   };
@@ -76,7 +79,36 @@ function mapBubble(
 
 function commitPublication(state: EditorState, nextPub: PublicationResponse): EditorState {
   const past = [...state.past.slice(-(MAX_HISTORY - 1)), state.publication];
-  return { ...state, publication: nextPub, dirty: true, past, future: [] };
+  return { ...state, publication: nextPub, dirty: nextPub !== state.clean, past, future: [] };
+}
+
+function sameBubble(a: PublicationBubbleDTO, b: PublicationBubbleDTO): boolean {
+  return (
+    a.text === b.text &&
+    a.kind === b.kind &&
+    a.tail_direction === b.tail_direction &&
+    a.box.x === b.box.x &&
+    a.box.y === b.box.y &&
+    a.box.w === b.box.w &&
+    a.box.h === b.box.h
+  );
+}
+
+/** Applies `change` to one bubble; returns the unchanged state when nothing actually changed. */
+function commitBubbleChange(
+  state: EditorState,
+  panelId: string,
+  bubbleId: string,
+  change: (bubble: PublicationBubbleDTO) => PublicationBubbleDTO,
+): EditorState {
+  let changed = false;
+  const nextPages = mapBubble(state.publication.pages, panelId, bubbleId, (bubble) => {
+    const next = change(bubble);
+    changed = !sameBubble(bubble, next);
+    return changed ? next : bubble;
+  });
+  if (!changed) return state;
+  return commitPublication(state, { ...state.publication, pages: nextPages });
 }
 
 function applyBubbleUpdate(
@@ -85,14 +117,13 @@ function applyBubbleUpdate(
   bubbleId: string,
   patch: BubblePatch,
 ): EditorState {
-  const nextPages = mapBubble(state.publication.pages, panelId, bubbleId, (bubble) => ({
+  return commitBubbleChange(state, panelId, bubbleId, (bubble) => ({
     ...bubble,
     text: patch.text ?? bubble.text,
     kind: patch.kind ?? bubble.kind,
     tail_direction: patch.tail_direction ?? bubble.tail_direction,
     box: patch.box ? clampRect(patch.box) : bubble.box,
   }));
-  return commitPublication(state, { ...state.publication, pages: nextPages });
 }
 
 function applyBubbleNudge(
@@ -102,11 +133,10 @@ function applyBubbleNudge(
   dx: number,
   dy: number,
 ): EditorState {
-  const nextPages = mapBubble(state.publication.pages, panelId, bubbleId, (bubble) => ({
+  return commitBubbleChange(state, panelId, bubbleId, (bubble) => ({
     ...bubble,
     box: clampRect({ ...bubble.box, x: bubble.box.x + dx, y: bubble.box.y + dy }),
   }));
-  return commitPublication(state, { ...state.publication, pages: nextPages });
 }
 
 function applyUndo(state: EditorState): EditorState {
@@ -119,7 +149,7 @@ function applyUndo(state: EditorState): EditorState {
     publication: prev,
     past: state.past.slice(0, -1),
     future: [state.publication, ...state.future],
-    dirty: state.past.length > 1,
+    dirty: prev !== state.clean,
   };
 }
 
@@ -133,7 +163,7 @@ function applyRedo(state: EditorState): EditorState {
     publication: next,
     past: [...state.past, state.publication],
     future: state.future.slice(1),
-    dirty: true,
+    dirty: next !== state.clean,
   };
 }
 

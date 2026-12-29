@@ -48,4 +48,29 @@ describe("comic studio editor state reducer", () => {
     expect(bub.box.x).toBe(0);
     expect(bub.box.y).toBe(0);
   });
+
+  it("ignores updates that change nothing", () => {
+    const initial = createEditorState(DEMO_PUBLICATION);
+    const same = findSelectedBubble(initial)!;
+    const out = editorReducer(initial, {
+      type: "update_bubble",
+      panelId: initial.selectedPanelId!,
+      bubbleId: same.id,
+      patch: { kind: same.kind },
+    });
+    expect(out).toBe(initial);
+    expect(out.dirty).toBe(false);
+  });
+
+  it("stays dirty after undo when the history was truncated past the clean state", () => {
+    let state = createEditorState(DEMO_PUBLICATION);
+    const panelId = state.selectedPanelId!;
+    const bubbleId = state.selectedBubbleId!;
+    for (let i = 0; i < 41; i++) {
+      state = editorReducer(state, { type: "update_bubble", panelId, bubbleId, patch: { text: `edit ${i}` } });
+    }
+    for (let i = 0; i < 40; i++) state = editorReducer(state, { type: "undo" });
+    expect(state.past).toHaveLength(0);
+    expect(state.dirty).toBe(true);
+  });
 });

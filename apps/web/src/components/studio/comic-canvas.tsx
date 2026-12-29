@@ -27,7 +27,8 @@ function BubbleSvgShape({ bubble }: { bubble: PublicationBubbleDTO }) {
         height={cap.height}
         fill={cap.fill}
         stroke="#111111"
-        strokeWidth={0.55}
+        strokeWidth={0.35}
+        rx={0.6}
       />
     );
   }
@@ -35,7 +36,7 @@ function BubbleSvgShape({ bubble }: { bubble: PublicationBubbleDTO }) {
   return (
     <g>
       {geo.tailPoints ? (
-        <polygon points={geo.tailPoints} fill={geo.fill} stroke="#111111" strokeWidth={0.55} />
+        <polygon points={geo.tailPoints} fill="#ffffff" stroke="#111111" strokeWidth={0.35} />
       ) : null}
       <ellipse
         cx={geo.cx}
@@ -44,7 +45,7 @@ function BubbleSvgShape({ bubble }: { bubble: PublicationBubbleDTO }) {
         ry={geo.ry}
         fill={geo.fill}
         stroke="#111111"
-        strokeWidth={0.55}
+        strokeWidth={0.35}
         strokeDasharray={geo.dashArray}
       />
     </g>
@@ -101,7 +102,7 @@ function BubbleButton({
       aria-label={`Edit ${bubble.kind} bubble: ${bubble.text}`}
       className={`absolute flex cursor-pointer items-center justify-center overflow-hidden p-1.5 text-center leading-tight font-bold text-[#111111] ${bubbleFontClass(bubble)} ${size} ${ring}`}
     >
-      <span className="line-clamp-4 break-words">{bubble.text}</span>
+      <span lang={bubble.language} className="line-clamp-4 break-words">{bubble.text}</span>
     </button>
   );
 }

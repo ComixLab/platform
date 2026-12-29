@@ -24,7 +24,7 @@ describe("ComicCanvas component", () => {
     expect(screen.getByText(/नमस्ते! चाय तैयार है/)).toBeInTheDocument();
     expect(screen.getByText("WHOOSH!!")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("WHOOSH!!"));
+    fireEvent.click(screen.getByRole("button", { name: /Edit sfx bubble: WHOOSH!!/ }));
     expect(onSelectBubble).toHaveBeenCalledWith("panel_003", "bub_04");
   });
 });

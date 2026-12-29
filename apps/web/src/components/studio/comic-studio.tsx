@@ -35,6 +35,18 @@ function useStudioShortcuts(dispatch: React.Dispatch<EditorAction>) {
   }, [dispatch]);
 }
 
+/** Warns before a reload or tab close discards unsaved local bubble edits. */
+function useUnsavedGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault();
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+}
+
 function LoadedStudio({
   publication,
   isDemo,
@@ -44,6 +56,7 @@ function LoadedStudio({
 }) {
   const [state, dispatch] = useReducer(editorReducer, publication, createEditorState);
   useStudioShortcuts(dispatch);
+  useUnsavedGuard(state.dirty);
 
   const activePage =
     state.publication.pages.find((p) => p.page_number === state.activePageNumber) ??
@@ -54,8 +67,8 @@ function LoadedStudio({
     <div className="space-y-4">
       <StudioToolbar state={state} isDemo={isDemo} dispatch={dispatch} />
 
-      <div className="grid gap-5 xl:grid-cols-12">
-        <aside aria-label="Comic pages" className="xl:col-span-2">
+      <div className="grid gap-5 lg:grid-cols-12">
+        <aside aria-label="Comic pages" className="lg:col-span-2">
           <PageStrip
             pages={state.publication.pages}
             activePageNumber={state.activePageNumber}
@@ -63,7 +76,7 @@ function LoadedStudio({
           />
         </aside>
 
-        <div className="xl:col-span-7">
+        <div className="lg:col-span-7">
           {activePage ? (
             <ComicCanvas
               page={activePage}
@@ -78,7 +91,7 @@ function LoadedStudio({
           ) : null}
         </div>
 
-        <aside aria-label="Bubble editor" className="xl:col-span-3">
+        <aside aria-label="Bubble editor" className="lg:col-span-3">
           <BubbleInspector
             panelId={state.selectedPanelId}
             bubble={selectedBubble}
@@ -124,13 +137,13 @@ export function ComicStudio({ jobId }: { jobId: string }) {
           )}
           <Link
             href={`/jobs/${encodeURIComponent(jobId)}`}
-            className="comic-btn inline-flex min-h-[40px] items-center rounded-lg bg-[#ffb703] px-4 text-xs font-bold text-[#111111]"
+            className="comic-btn inline-flex min-h-[44px] min-w-[44px] items-center rounded-lg bg-[#ffb703] px-4 text-xs font-bold text-[#111111]"
           >
             Back to pipeline
           </Link>
           <Link
             href="/studio/demo"
-            className="comic-btn inline-flex min-h-[40px] items-center rounded-lg bg-[#fffdf7] px-4 text-xs font-bold text-[#111111]"
+            className="comic-btn inline-flex min-h-[44px] min-w-[44px] items-center rounded-lg bg-[#fffdf7] px-4 text-xs font-bold text-[#111111]"
           >
             Open demo issue
           </Link>
