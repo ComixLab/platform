@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { SpeakersResponse } from "@comixlab/schemas";
 import { defaultApiAdapter } from "@/adapters/http-api-adapter";
 import {
@@ -15,11 +15,21 @@ function messageOf(err: unknown, fallback: string): string {
 }
 
 function useLoadSpeakers(jobId: string) {
-  const { toRequestContext } = useWorkspace();
+  const { toRequestContext, tokenActive } = useWorkspace();
+  const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<SpeakersResponse | null>(null);
   const [names, setNames] = useState<SpeakerNames>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  // A newly applied token retries a failed load; a loaded cast is never refetched.
+  useEffect(() => {
+    if (error && !data) setAttempt((n) => n + 1);
+    // Only the token change is a trigger; `error` and `data` are read, not dependencies.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokenActive]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,14 +48,14 @@ function useLoadSpeakers(jobId: string) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [jobId, toRequestContext]);
+  }, [jobId, toRequestContext, attempt]);
 
-  return { data, names, setNames, loading, error, setError };
+  return { data, names, setNames, loading, error, setError, retry };
 }
 
 export function useSpeakers(jobId: string, onConfirmed: () => void) {
   const { toRequestContext } = useWorkspace();
-  const { data, names, setNames, loading, error, setError } = useLoadSpeakers(jobId);
+  const { data, names, setNames, loading, error, setError, retry } = useLoadSpeakers(jobId);
   const [submitting, setSubmitting] = useState(false);
 
   async function confirm(event: React.FormEvent<HTMLFormElement>) {
@@ -71,5 +81,5 @@ export function useSpeakers(jobId: string, onConfirmed: () => void) {
     setNames((prev) => ({ ...prev, [speakerId]: value }));
   }
 
-  return { data, names, loading, submitting, error, confirm, rename };
+  return { data, names, loading, submitting, error, confirm, rename, retry };
 }

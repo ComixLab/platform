@@ -28,9 +28,9 @@ export async function fetchWhenReady(
 ): Promise<ExportResponse> {
   let transient = 0;
   return pollUntilReady(
-    async () => {
+    async (attemptSignal) => {
       try {
-        const result = await fetcher(signal);
+        const result = await fetcher(attemptSignal);
         transient = 0;
         return result;
       } catch (err) {

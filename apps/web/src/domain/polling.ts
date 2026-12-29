@@ -45,12 +45,39 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
   });
 }
 
+/** Races one attempt against the remaining deadline and propagates cancellation to it. */
+async function runAttempt<T>(
+  attempt: (signal: AbortSignal) => Promise<T | undefined>,
+  remainingMs: number,
+  parent?: AbortSignal,
+): Promise<T | undefined> {
+  const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  parent?.addEventListener("abort", onParentAbort, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => {
+        controller.abort();
+        reject(new PollTimeoutError());
+      },
+      Math.max(0, remainingMs),
+    );
+  });
+  try {
+    return await Promise.race([attempt(controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+    parent?.removeEventListener("abort", onParentAbort);
+  }
+}
+
 /**
  * Calls `attempt` until it returns a value. `attempt` returns `undefined` for "not ready yet"
  * and throws for hard failures; the helper itself throws PollTimeoutError or AbortError.
  */
 export async function pollUntilReady<T>(
-  attempt: () => Promise<T | undefined>,
+  attempt: (signal: AbortSignal) => Promise<T | undefined>,
   options: PollOptions = {},
 ): Promise<T> {
   const sleep = options.sleep ?? abortableSleep;
@@ -61,7 +88,7 @@ export async function pollUntilReady<T>(
   let delay = options.initialDelayMs ?? POLL_DEFAULTS.initialDelayMs;
 
   for (;;) {
-    const result = await attempt();
+    const result = await runAttempt(attempt, timeoutMs - (now() - startedAt), options.signal);
     if (result !== undefined) {
       return result;
     }

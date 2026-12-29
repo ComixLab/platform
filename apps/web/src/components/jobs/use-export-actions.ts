@@ -34,19 +34,31 @@ async function queueExport(
   }
 }
 
-/** Opens a presigned download in a new tab; returns an error notice or null. */
+export interface SignedDownload {
+  format: string;
+  url: string;
+}
+
+interface DownloadResult {
+  notice: string | null;
+  /** Kept so a fresh click can open the file if the automatic open was blocked. */
+  signed: SignedDownload | null;
+}
+
+/** Signs a download and opens it in a new tab; keeps the link for a manual click. */
 async function openDownload(
   jobId: string,
   exportId: string,
   artifact: ExportArtifactDTO,
   ctx: RequestContext,
-): Promise<string | null> {
+): Promise<DownloadResult> {
   try {
     const dl = await defaultApiAdapter.getExportDownload(jobId, exportId, artifact.format, ctx);
+    // `noopener` makes a successful open return null too, so the link is always kept.
     window.open(dl.url, "_blank", "noopener,noreferrer");
-    return null;
+    return { notice: null, signed: { format: artifact.format, url: dl.url } };
   } catch (err) {
-    return errorText(err, "Could not generate download link.");
+    return { notice: errorText(err, "Could not generate download link."), signed: null };
   }
 }
 
@@ -59,7 +71,8 @@ export function useExportActions(
   const { toRequestContext } = useWorkspace();
   const [target, setTarget] = useState<ExportTarget>("screen");
   const [triggering, setTriggering] = useState(false);
-  const [downloadingFmt, setDownloadingFmt] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<readonly string[]>([]);
+  const [signed, setSigned] = useState<SignedDownload | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   async function triggerExport() {
@@ -73,10 +86,12 @@ export function useExportActions(
 
   async function download(artifact: ExportArtifactDTO) {
     if (!manifest) return;
-    setDownloadingFmt(artifact.format);
-    setNotice(await openDownload(jobId, manifest.export_id, artifact, toRequestContext()));
-    setDownloadingFmt(null);
+    setDownloading((now) => [...now, artifact.format]);
+    const result = await openDownload(jobId, manifest.export_id, artifact, toRequestContext());
+    setNotice(result.notice);
+    setSigned(result.signed);
+    setDownloading((now) => now.filter((format) => format !== artifact.format));
   }
 
-  return { target, setTarget, triggering, downloadingFmt, notice, triggerExport, download };
+  return { target, setTarget, triggering, downloading, signed, notice, triggerExport, download };
 }

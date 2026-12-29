@@ -29,7 +29,7 @@ export function ExportPanel({ jobId, canExport, exportReady }: ExportPanelProps)
         triggering={actions.triggering}
         onTrigger={actions.triggerExport}
       />
-      <ExportStatusLines waiting={waiting} error={error} notice={actions.notice} />
+      <ExportStatusLines waiting={waiting} error={error} notice={actions.notice} signed={actions.signed} />
       {manifest ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {manifest.artifacts.map((art) => (
@@ -37,7 +37,7 @@ export function ExportPanel({ jobId, canExport, exportReady }: ExportPanelProps)
               key={art.format}
               artifact={art}
               dpi={manifest.dpi}
-              busy={actions.downloadingFmt === art.format}
+              busy={actions.downloading.includes(art.format)}
               onDownload={() => actions.download(art)}
             />
           ))}

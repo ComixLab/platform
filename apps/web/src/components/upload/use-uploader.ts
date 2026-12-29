@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { useRouter } from "next/navigation";
 import { defaultApiAdapter } from "@/adapters/http-api-adapter";
 import type { UploadPhase } from "@/components/upload/upload-dropzone";
@@ -22,6 +22,36 @@ async function abortRemote(active: ActiveUpload, ctx: RequestContext) {
     .catch(() => undefined);
 }
 
+async function cancelUpload(
+  abortRef: MutableRefObject<AbortController | null>,
+  activeRef: MutableRefObject<ActiveUpload | null>,
+  ctx: RequestContext,
+  reset: () => void,
+) {
+  const controller = abortRef.current;
+  controller?.abort();
+  const active = activeRef.current;
+  activeRef.current = null;
+  if (active) await abortRemote(active, ctx);
+  // A newer upload may have started while the remote abort was pending: leave its state alone.
+  if (abortRef.current === controller) reset();
+}
+
+/**
+ * Before completion starts the multipart upload is certainly incomplete: release it.
+ * Once completing, the server may already have finalised it, so never abort then.
+ */
+async function releaseIfIncomplete(
+  activeRef: MutableRefObject<ActiveUpload | null>,
+  completing: boolean,
+  ctx: RequestContext,
+) {
+  const active = activeRef.current;
+  if (!active || completing) return;
+  activeRef.current = null;
+  await abortRemote(active, ctx);
+}
+
 function useFormFields() {
   const [title, setTitle] = useState("");
   const [styleNotes, setStyleNotes] = useState(DEFAULT_STYLE_NOTES);
@@ -29,28 +59,40 @@ function useFormFields() {
   return { title, setTitle, styleNotes, setStyleNotes, rightsChecked, setRightsChecked };
 }
 
+/** Unmount only suppresses the post-upload navigation; the upload itself keeps running. */
+function useMountedRef() {
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  return mountedRef;
+}
+
 function useUploadSession() {
   const router = useRouter();
   const { toRequestContext } = useWorkspace();
   const abortRef = useRef<AbortController | null>(null);
   const activeRef = useRef<ActiveUpload | null>(null);
+  const mountedRef = useMountedRef();
   const [phase, setPhase] = useState<UploadPhase>("idle");
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function cancel() {
-    abortRef.current?.abort();
-    const active = activeRef.current;
-    activeRef.current = null;
-    if (active) await abortRemote(active, toRequestContext());
-    setPhase("idle");
-    setProgress(null);
-  }
+  const cancel = () =>
+    cancelUpload(abortRef, activeRef, toRequestContext(), () => {
+      setPhase("idle");
+      setProgress(null);
+    });
 
   async function start(args: StartArgs) {
     const controller = new AbortController();
     abortRef.current = controller;
+    let completing = false;
     setErrorMessage(null);
+    setProgress(null);
     setPhase("uploading");
     try {
       const jobId = await runUploadFlow({
@@ -59,11 +101,12 @@ function useUploadSession() {
         signal: controller.signal,
         onProgress: setProgress,
         onActive: (active) => (activeRef.current = active),
-        onCompleting: () => setPhase("completing"),
+        onCompleting: () => void ((completing = true), setPhase("completing")),
       });
-      router.push(`/jobs/${encodeURIComponent(jobId)}`);
+      if (mountedRef.current) router.push(`/jobs/${encodeURIComponent(jobId)}`);
     } catch (err) {
       if (controller.signal.aborted) return;
+      await releaseIfIncomplete(activeRef, completing, toRequestContext());
       setPhase("error");
       setErrorMessage(err instanceof Error ? err.message : "Upload failed. Try again.");
     }

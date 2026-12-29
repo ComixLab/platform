@@ -52,4 +52,17 @@ describe("pollUntilReady", () => {
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     vi.useRealTimers();
   });
+
+  it("enforces the deadline while an attempt is still pending", async () => {
+    let seenSignal: AbortSignal | undefined;
+    const run = pollUntilReady(
+      (signal) => {
+        seenSignal = signal;
+        return new Promise<never>(() => undefined);
+      },
+      { timeoutMs: 20 },
+    );
+    await expect(run).rejects.toBeInstanceOf(PollTimeoutError);
+    expect(seenSignal?.aborted).toBe(true);
+  });
 });
