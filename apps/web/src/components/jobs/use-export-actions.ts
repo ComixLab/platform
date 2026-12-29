@@ -26,8 +26,13 @@ async function queueExport(
       { target, formats: ["pdf", "png", "zip"] },
       ctx,
     );
-    const notice = `Export queued (${queued.export_id}). Rendering — this can take a minute.`;
-    void trackExport(queued.export_id).then(() => onSettled(notice));
+    const reused = queued.status === "succeeded";
+    const notice = reused
+      ? "These files are already rendered — no new render needed."
+      : `Export queued (${queued.export_id}). Rendering — this can take a few minutes.`;
+    void trackExport(queued.export_id).then(() => {
+      if (!reused) onSettled(notice);
+    });
     return notice;
   } catch (err) {
     return errorText(err, "Could not queue export.");

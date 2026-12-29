@@ -13,12 +13,22 @@ import { useExportManifest } from "@/components/jobs/use-export-manifest";
 interface ExportPanelProps {
   jobId: string;
   canExport: boolean;
-  /** True once Stage 10 (export) has succeeded, so the pipeline manifest exists. */
+  /** True once the job has been fetched, so listing its exports can succeed. */
+  jobLoaded: boolean;
+  /** True once Stage 10 (export) has succeeded, so its export is listed. */
   exportReady: boolean;
+  /** Called after a re-export finishes, which can heal a failed Stage 10. */
+  onRendered: () => void;
 }
 
-export function ExportPanel({ jobId, canExport, exportReady }: ExportPanelProps) {
-  const { manifest, waiting, error, trackExport } = useExportManifest(jobId, exportReady);
+export function ExportPanel(props: ExportPanelProps) {
+  const { jobId, canExport, jobLoaded, exportReady, onRendered } = props;
+  const { manifest, waiting, error, trackExport } = useExportManifest(
+    jobId,
+    jobLoaded,
+    exportReady,
+    onRendered,
+  );
   const actions = useExportActions(jobId, manifest, trackExport);
   return (
     <ComicCard className="p-6">

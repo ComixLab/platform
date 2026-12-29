@@ -33,6 +33,7 @@ from packages.core.domain import (
     TranscriptDocument,
     TranscriptResult,
 )
+from packages.core.export_ports import ExportRepositoryPort as ExportRepositoryPort
 from packages.core.render_ports import PublicationComposerPort as PublicationComposerPort
 from packages.core.render_ports import PublicationExporterPort as PublicationExporterPort
 
@@ -74,6 +75,10 @@ class StoragePort(Protocol):
     ) -> None: ...
 
     def download_file(self, *, bucket: str, object_key: str, dest_path: Path) -> int: ...
+
+    def object_exists(self, *, bucket: str, object_key: str) -> bool:
+        """True when the object is stored; raises on errors other than "not found"."""
+        ...
 
     def upload_file(
         self, *, bucket: str, object_key: str, src_path: Path, content_type: str

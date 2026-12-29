@@ -11,12 +11,22 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
 from packages.adapters.postgres import (
+    PostgresExportRepository,
     PostgresJobRepository,
     PostgresProjectRepository,
     create_db_engine,
 )
 from packages.adapters.postgres.models import SourceAssetModel
-from packages.core.domain import Job, JobState, Project, SourceAsset, StageName, StageRun
+from packages.core.domain import (
+    ExportRecord,
+    ExportStatus,
+    Job,
+    JobState,
+    Project,
+    SourceAsset,
+    StageName,
+    StageRun,
+)
 
 TEST_DB_URL = os.getenv("COMIXLAB_TEST_DATABASE_URL", "").strip()
 
@@ -44,6 +54,40 @@ def _alembic_config(db_url: str) -> Config:
     cfg = Config("alembic.ini")
     cfg.set_main_option("sqlalchemy.url", _psycopg_url(db_url).replace("%", "%%"))
     return cfg
+
+
+def _verify_export_dedup(exports: PostgresExportRepository, job: Job) -> None:
+    """Concurrent claims of identical inputs must yield one live export (partial index)."""
+
+    def _record(export_id: str) -> ExportRecord:
+        return ExportRecord(
+            export_id=export_id,
+            workspace_id=job.workspace_id,
+            project_id=job.project_id,
+            job_id=job.id,
+            publication_key="publication.v1.json",
+            target="screen",
+            formats=("pdf",),
+        )
+
+    records = [_record(f"exp_00000000000{i}") for i in range(4)]
+    winners: list[str] = []
+    threads = [
+        threading.Thread(target=lambda r=r: winners.append(exports.claim(r).export_id))
+        for r in records
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert len(winners) == 4 and len(set(winners)) == 1
+
+    winner = next(r for r in records if r.export_id == winners[0])
+    assert exports.save(winner.transition(ExportStatus.FAILED, error_code="ExportStale"))
+    retry = _record("exp_00000000000f")
+    assert exports.claim(retry).export_id == retry.export_id
+    # Reviving the expired one would break the partial unique index: refused, not raised.
+    assert not exports.save(winner.transition(ExportStatus.RUNNING))
 
 
 def test_postgres_migrations_and_repository_roundtrip(
@@ -185,6 +229,8 @@ def test_postgres_migrations_and_repository_roundtrip(
         assert len(blocked_result) == 2
         assert sum(1 for o in blocked_result if o is not None) == 1
         assert blocked_result.count(None) == 1
+
+        _verify_export_dedup(PostgresExportRepository(factory), created)
 
         # Verify DB connectivity & clean downgrade/upgrade cycle
         with engine.connect() as conn:

@@ -120,7 +120,8 @@ Every tenant-scoped table carries `workspace_id`.
 | `POST /v1/publications/{id}/edit-proposals` | Request scoped AI prompt edit proposal |
 | `POST /v1/edit-proposals/{id}/apply` | Apply accepted proposal (requires `base_revision_id`) |
 | `POST /v1/publications/{id}/exports` | Request async PDF, PNG, or ZIP export (returns `export_id`) |
-| `GET /v1/jobs/{id}/exports/{export_id}` | Fetch an export manifest (409 while pending) |
+| `GET /v1/jobs/{id}/exports` | List a job's exports, newest first |
+| `GET /v1/jobs/{id}/exports/{export_id}` | Export status (queued, running, succeeded, failed) and manifest (ADR-0020) |
 | `GET /v1/jobs/{id}/exports/{export_id}/files/{fmt}` | Presigned download URL for one artifact |
 
 ## 5. Renderer Architecture (Editor and Export Parity)

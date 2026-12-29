@@ -20,7 +20,7 @@ def request_log_level(method: str, route: str | None, status_code: int) -> str:
     if status_code >= HTTP_SERVER_ERROR_STATUS:
         return "error"
     polling = method == "GET" and route in QUIET_ROUTES
-    # Only successes are quiet: a 409 may mean a failed export, so it stays visible as a warning.
+    # Only successes are quiet: a 4xx on a polled route stays visible as a warning.
     if polling and status_code < HTTP_ERROR_STATUS:
         return "debug"
     return "warning" if status_code >= HTTP_ERROR_STATUS else "info"

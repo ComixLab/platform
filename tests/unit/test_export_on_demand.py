@@ -55,13 +55,17 @@ def test_on_demand_export_runs_after_pipeline_export_without_touching_job(tmp_pa
     assert resp.status_code == 202
     export_id = resp.json()["export_id"]
     pending = client.get(f"/v1/jobs/{JOB_ID}/exports/{export_id}", headers=HEADERS)
-    assert pending.status_code == 409
+    assert pending.status_code == 200
+    assert pending.json()["status"] == "queued" and pending.json()["manifest"] is None
+    files = f"/v1/jobs/{JOB_ID}/exports/{export_id}/files/pdf"
+    assert client.get(files, headers=HEADERS).status_code == 409
 
     _drain_export(container, runner)
 
     done = client.get(f"/v1/jobs/{JOB_ID}/exports/{export_id}", headers=HEADERS)
     assert done.status_code == 200
-    body = done.json()
+    assert done.json()["status"] == "succeeded"
+    body = done.json()["manifest"]
     assert body["target"] == "print"
     assert [a["format"] for a in body["artifacts"]] == ["pdf"]
     job = container.jobs.get(workspace_id=WS_ID, job_id=JOB_ID)

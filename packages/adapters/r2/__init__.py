@@ -160,6 +160,15 @@ class CloudflareR2StorageAdapter:
             raise PersistenceError(f"R2 download failed for {object_key}") from exc
         return dest_path.stat().st_size
 
+    def object_exists(self, *, bucket: str, object_key: str) -> bool:
+        try:
+            self._s3.head_object(Bucket=bucket, Key=object_key)
+        except Exception as exc:
+            if _error_code(exc) in {"404", "NoSuchKey", "NotFound"}:
+                return False
+            raise PersistenceError(f"R2 lookup failed for {object_key}") from exc
+        return True
+
     def upload_file(
         self,
         *,

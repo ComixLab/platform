@@ -10,6 +10,7 @@ from packages.core.domain import (
     DEFAULT_EXPORT_FORMATS,
     DEFAULT_EXPORT_TARGET,
     ExportFormat,
+    ExportStatus,
     ExportTarget,
     PageFormatPreset,
 )
@@ -61,7 +62,10 @@ class ExportTriggerRequest(BaseModel):
 
 
 class ExportTriggerResponse(BaseModel):
-    """202 Accepted response; poll GET /v1/jobs/{job_id}/exports/{export_id} for the manifest."""
+    """202 Accepted response; poll GET /v1/jobs/{job_id}/exports/{export_id} for its status.
+
+    ``export_id`` is an existing export when an identical one is queued, running or done.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -70,7 +74,35 @@ class ExportTriggerResponse(BaseModel):
     publication_key: str
     formats: list[ExportFormat]
     target: ExportTarget
-    status: Literal["queued"] = "queued"
+    status: ExportStatus
+
+
+class ExportSummaryDTO(BaseModel):
+    """State of one export of a job."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    export_id: str
+    status: ExportStatus
+    target: ExportTarget
+    formats: list[ExportFormat]
+    error_code: str | None = None
+    created_at: str
+
+
+class ExportStatusResponse(ExportSummaryDTO):
+    """GET /v1/jobs/{job_id}/exports/{export_id}; ``manifest`` is set once it succeeded."""
+
+    job_id: str
+    manifest: ExportResponse | None = None
+
+
+class ExportListResponse(BaseModel):
+    """A job's exports, newest first."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exports: list[ExportSummaryDTO]
 
 
 class ExportDownloadResponse(BaseModel):

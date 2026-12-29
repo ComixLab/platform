@@ -184,7 +184,13 @@ export function PipelineBoard({ jobId }: { jobId: string }) {
         <SpeakerConfirmCard jobId={jobId} onConfirmed={refresh} />
       ) : null}
 
-      <ExportPanel jobId={jobId} canExport={canOpenStudio} exportReady={exportReady} />
+      <ExportPanel
+        jobId={jobId}
+        canExport={canOpenStudio}
+        jobLoaded={job !== null}
+        exportReady={exportReady}
+        onRendered={refresh}
+      />
     </div>
   );
 }

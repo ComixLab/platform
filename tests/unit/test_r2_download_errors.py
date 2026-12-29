@@ -78,3 +78,25 @@ def test_complete_bad_parts_map_to_value_error(code: str) -> None:
 def test_complete_other_errors_map_to_persistence_error() -> None:
     with pytest.raises(PersistenceError):
         _complete(_completing(_ClientError("InternalError")))
+
+
+class _HeadS3:
+    def __init__(self, exc: Exception | None) -> None:
+        self._exc = exc
+
+    def head_object(self, **_: Any) -> None:
+        if self._exc:
+            raise self._exc
+
+
+def _heading(exc: Exception | None) -> bool:
+    adapter = object.__new__(CloudflareR2StorageAdapter)
+    adapter._s3 = _HeadS3(exc)
+    return adapter.object_exists(bucket="b", object_key="k")
+
+
+def test_object_exists_distinguishes_missing_from_unreachable() -> None:
+    assert _heading(None) is True
+    assert _heading(_ClientError("404")) is False
+    with pytest.raises(PersistenceError):
+        _heading(_ClientError("AccessDenied"))
