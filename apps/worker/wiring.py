@@ -232,6 +232,7 @@ def _stage_settings(cfg: WorkerSettings) -> StageSettings:
         composer_page_format=cfg.composer_page_format,
         composer_dpi=cfg.composer_dpi,
         exporter_target=cfg.exporter_target,
+        exporter_backend=cfg.exporter_backend,
         exporter_timeout_s=float(cfg.exporter_timeout_s),
     )
 

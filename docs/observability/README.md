@@ -67,8 +67,16 @@ Re-import the JSON (Dashboards > New > Import, same uid) after changing it.
 ## Rollout order
 
 Migrations are never applied automatically (no image or workflow runs Alembic).
-For `0003_exports` (ADR-0020), run `alembic upgrade head` before merging or deploying the API and
-render worker images: they query the `exports` table. It only adds a table, so old images are unaffected.
+
+**Export records (ADR-0020), in this order:**
+
+1. `alembic upgrade head` (`0003_exports`, `0004_export_backend`; additive, old images are unaffected).
+2. Merge (publishes new images; the web app deploys automatically).
+3. Deploy the render worker image.
+4. Deploy the API immediately after, and restart it. Its `COMIXLAB_EXPORTER_BACKEND` must equal the
+   render worker's (both images set `playwright`).
+
+**Stage timestamps rollout:**
 
 1. **Run the Alembic migration first:** `COMIXLAB_DATABASE_URL=<dev url> uv run alembic upgrade head` applies
    `0002_stage_run_timestamps` (two nullable columns, safe on a live table). The new images select those

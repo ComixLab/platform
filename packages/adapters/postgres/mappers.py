@@ -13,6 +13,7 @@ from packages.adapters.postgres.models import (
     StageRunModel,
 )
 from packages.core.domain import (
+    ExporterBackend,
     ExportFormat,
     ExportRecord,
     ExportStatus,
@@ -94,6 +95,7 @@ def to_export(row: ExportModel) -> ExportRecord:
         publication_key=row.publication_key,
         target=cast(ExportTarget, row.target),
         formats=cast("tuple[ExportFormat, ...]", tuple(row.formats.split(","))),
+        backend=cast(ExporterBackend, row.backend),
         status=ExportStatus(row.status),
         error_code=row.error_code,
         export_key=row.export_key,

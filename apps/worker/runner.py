@@ -70,7 +70,8 @@ class StageRunner:
     ) -> None:
         self._jobs = jobs
         self._handoff = StageHandoff(workflow)
-        self._exports = ExportTracker(jobs, exports or InMemoryExportRepository(), settings)
+        records = exports or InMemoryExportRepository()
+        self._exports = ExportTracker(jobs, records, storage, settings)
         self._handlers = StageHandlers(
             jobs=jobs,
             handoff=self._handoff,
@@ -203,6 +204,8 @@ class StageRunner:
             if message.stage == TERMINAL_STAGE and job.state != JobState.SUCCEEDED:
                 job.state = JobState.SUCCEEDED
                 self._jobs.save(job)
+            if message.stage == StageName.EXPORT:
+                self._exports.settle_skipped(message, stage_run.output_key)
             log_event(message, "stage_skipped_already_succeeded")
             return True
         if stage_run.status == JobState.WAITING_FOR_USER:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import threading
 
-from packages.core.domain import ExportRecord, ExportStatus
+from packages.core.domain import ExportRecord, ExportStatus, accepts_update
 
 
 class InMemoryExportRepository:
@@ -17,10 +17,9 @@ class InMemoryExportRepository:
 
     def claim(self, record: ExportRecord) -> ExportRecord:
         with self._lock:
-            for existing in self._for_job(record.workspace_id, record.job_id):
-                live = existing.status != ExportStatus.FAILED
-                if live and existing.fingerprint == record.fingerprint:
-                    return dataclasses.replace(existing)
+            existing = self._live_twin(record)
+            if existing is not None:
+                return dataclasses.replace(existing)
             self._records[(record.workspace_id, record.export_id)] = dataclasses.replace(record)
             return record
 
@@ -35,11 +34,25 @@ class InMemoryExportRepository:
     ) -> list[ExportRecord]:
         return [dataclasses.replace(r) for r in self._for_job(workspace_id, job_id)[:limit]]
 
-    def save(self, record: ExportRecord) -> None:
+    def save(self, record: ExportRecord) -> bool:
         with self._lock:
-            stored = self._records.get((record.workspace_id, record.export_id))
-            if stored is not None and not stored.settled:
-                self._records[(record.workspace_id, record.export_id)] = dataclasses.replace(record)
+            key = (record.workspace_id, record.export_id)
+            stored = self._records.get(key)
+            if stored is None or not accepts_update(stored, record):
+                return False
+            revival = stored.status == ExportStatus.FAILED
+            if revival and self._live_twin(record) is not None:
+                return False
+            self._records[key] = dataclasses.replace(record)
+            return True
+
+    def _live_twin(self, record: ExportRecord) -> ExportRecord | None:
+        """The job's non-failed export with the same fingerprint, if any."""
+        for other in self._for_job(record.workspace_id, record.job_id):
+            live = other.status != ExportStatus.FAILED
+            if live and other.fingerprint == record.fingerprint:
+                return other
+        return None
 
     def _for_job(self, workspace_id: str, job_id: str) -> list[ExportRecord]:
         matches = [

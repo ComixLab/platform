@@ -65,11 +65,11 @@ def repo(request: pytest.FixtureRequest, tmp_path: Path) -> ExportRepositoryPort
 
 
 def test_fingerprint_ignores_format_order_only() -> None:
-    assert export_fingerprint("k", "screen", ["zip", "pdf"]) == export_fingerprint(
-        "k", "screen", ["pdf", "zip", "pdf"]
-    )
-    assert export_fingerprint("k", "screen", ["pdf"]) != export_fingerprint("k", "print", ["pdf"])
-    assert export_fingerprint("k", "screen", ["pdf"]) != export_fingerprint("j", "screen", ["pdf"])
+    base = export_fingerprint("k", "screen", ["zip", "pdf"], "stub")
+    assert base == export_fingerprint("k", "screen", ["pdf", "zip", "pdf"], "stub")
+    assert base != export_fingerprint("k", "print", ["pdf", "zip"], "stub")
+    assert base != export_fingerprint("j", "screen", ["pdf", "zip"], "stub")
+    assert base != export_fingerprint("k", "screen", ["pdf", "zip"], "playwright")
 
 
 def test_repository_contract_claim_save_and_tenancy(repo: ExportRepositoryPort) -> None:

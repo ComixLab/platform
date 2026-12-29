@@ -156,7 +156,9 @@ def _composed_publication_key(job: Job) -> str:
     return compose_run.output_key
 
 
-def _new_record(job: Job, publication_key: str, body: ExportTriggerRequest) -> ExportRecord:
+def _new_record(
+    container: Container, job: Job, publication_key: str, body: ExportTriggerRequest
+) -> ExportRecord:
     return ExportRecord(
         export_id=new_export_id(),
         workspace_id=job.workspace_id,
@@ -165,6 +167,7 @@ def _new_record(job: Job, publication_key: str, body: ExportTriggerRequest) -> E
         publication_key=publication_key,
         target=body.target,
         formats=tuple(body.formats),
+        backend=container.settings.exporter_backend,
     )
 
 
@@ -189,7 +192,7 @@ def request_publication_export(
     if job.state == JobState.CANCELLED:
         raise HTTPException(status_code=409, detail="Job is cancelled")
     publication_key = _composed_publication_key(job)
-    export = request_export(container, job, _new_record(job, publication_key, body))
+    export = request_export(container, job, _new_record(container, job, publication_key, body))
     return ExportTriggerResponse(
         job_id=job.id,
         export_id=export.export_id,

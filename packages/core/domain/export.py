@@ -14,12 +14,15 @@ EXPORT_SCHEMA_VERSION = "1.0"
 
 ExportFormat = Literal["pdf", "png", "zip"]
 ExportTarget = Literal["print", "screen"]
+ExporterBackend = Literal["stub", "playwright"]
 
 VALID_EXPORT_FORMATS: frozenset[str] = frozenset({"pdf", "png", "zip"})
 VALID_EXPORT_TARGETS: frozenset[str] = frozenset({"print", "screen"})
 DEFAULT_EXPORT_FORMATS: tuple[ExportFormat, ...] = ("pdf", "png", "zip")
 DEFAULT_EXPORT_TARGET: ExportTarget = "screen"
 DEFAULT_EXPORTER_TIMEOUT_S = 300
+# Local default only; the shipped API and render images both set COMIXLAB_EXPORTER_BACKEND.
+DEFAULT_EXPORTER_BACKEND: ExporterBackend = "stub"
 
 EXPORT_ID_PATTERN = re.compile(r"^exp_[0-9a-f]{12}$")
 _EXPORT_ID_HEX_CHARS = 12

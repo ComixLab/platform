@@ -76,6 +76,10 @@ class StoragePort(Protocol):
 
     def download_file(self, *, bucket: str, object_key: str, dest_path: Path) -> int: ...
 
+    def object_exists(self, *, bucket: str, object_key: str) -> bool:
+        """True when the object is stored; raises on errors other than "not found"."""
+        ...
+
     def upload_file(
         self, *, bucket: str, object_key: str, src_path: Path, content_type: str
     ) -> int: ...

@@ -2,19 +2,14 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from packages.adapters.postgres.engine import translate_db_errors
 from packages.adapters.postgres.mappers import to_export
 from packages.adapters.postgres.models import ExportModel
-from packages.core.domain import (
-    SETTLED_EXPORT_STATUSES,
-    ExportFormat,
-    ExportRecord,
-    ExportStatus,
-)
+from packages.core.domain import ExportFormat, ExportRecord, ExportStatus, accepts_update
 from packages.core.errors import PersistenceError
 
 
@@ -29,6 +24,7 @@ def _new_model(record: ExportRecord) -> ExportModel:
         fingerprint=record.fingerprint,
         target=record.target,
         formats=",".join(formats),
+        backend=record.backend,
         status=record.status.value,
         error_code=record.error_code,
         export_key=record.export_key,
@@ -85,25 +81,25 @@ class PostgresExportRepository:
             return [to_export(row) for row in session.scalars(stmt)]
 
     @translate_db_errors
-    def save(self, record: ExportRecord) -> None:
-        settled = [status.value for status in SETTLED_EXPORT_STATUSES]
-        stmt = (
-            update(ExportModel)
-            .where(
-                ExportModel.workspace_id == record.workspace_id,
-                ExportModel.export_id == record.export_id,
-                ExportModel.status.not_in(settled),
-            )
-            .values(
-                status=record.status.value,
-                error_code=record.error_code,
-                export_key=record.export_key,
-                updated_at=record.updated_at,
-            )
+    def save(self, record: ExportRecord) -> bool:
+        stmt = select(ExportModel).where(
+            ExportModel.workspace_id == record.workspace_id,
+            ExportModel.export_id == record.export_id,
         )
         with self._session_factory() as session:
-            session.execute(stmt)
-            session.commit()
+            row = session.scalar(stmt.with_for_update())
+            if row is None or not accepts_update(to_export(row), record):
+                return False
+            row.status = record.status.value
+            row.error_code = record.error_code
+            row.export_key = record.export_key
+            row.updated_at = record.updated_at
+            try:
+                session.commit()
+            except IntegrityError:  # a revival while another live export has the fingerprint
+                session.rollback()
+                return False
+            return True
 
     def _find_live(self, record: ExportRecord) -> ExportRecord | None:
         stmt = select(ExportModel).where(

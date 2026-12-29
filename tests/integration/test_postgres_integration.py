@@ -83,9 +83,11 @@ def _verify_export_dedup(exports: PostgresExportRepository, job: Job) -> None:
     assert len(winners) == 4 and len(set(winners)) == 1
 
     winner = next(r for r in records if r.export_id == winners[0])
-    exports.save(winner.transition(ExportStatus.FAILED, error_code="Boom"))
+    assert exports.save(winner.transition(ExportStatus.FAILED, error_code="ExportStale"))
     retry = _record("exp_00000000000f")
     assert exports.claim(retry).export_id == retry.export_id
+    # Reviving the expired one would break the partial unique index: refused, not raised.
+    assert not exports.save(winner.transition(ExportStatus.RUNNING))
 
 
 def test_postgres_migrations_and_repository_roundtrip(

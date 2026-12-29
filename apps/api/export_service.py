@@ -15,6 +15,9 @@ from apps.api.dependencies import Container
 from apps.api.export_dto import ExportResponse, ExportStatusResponse, ExportSummaryDTO
 from packages.adapters.observability import with_trace_context
 from packages.core.domain import (
+    DEFAULT_EXPORT_TARGET,
+    EXPORT_MISSING_ERROR,
+    EXPORT_STALE_ERROR,
     MAX_LISTED_EXPORTS,
     ExportRecord,
     ExportStatus,
@@ -22,10 +25,13 @@ from packages.core.domain import (
     StageMessage,
     StageName,
     export_manifest_key,
+    heal_export_stage,
     is_tenant_job_artifact_key,
+    matches_pipeline_inputs,
     utc_now,
 )
 from packages.core.errors import StorageObjectNotFoundError
+from packages.core.export_integrity import export_is_intact
 
 logger = structlog.get_logger("comixlab.api")
 
@@ -59,21 +65,48 @@ def _expire_stale(container: Container, record: ExportRecord) -> ExportRecord:
     """Fail an export whose queue message was evidently lost, so it can be requested again."""
     if not record.is_stale(utc_now()):
         return record
-    failed = record.transition(ExportStatus.FAILED, error_code="ExportStale")
-    container.exports.save(failed)
+    failed = record.transition(ExportStatus.FAILED, error_code=EXPORT_STALE_ERROR)
+    if not container.exports.save(failed):
+        return record
     logger.warning("export_expired_stale", job_id=record.job_id, export_id=record.export_id)
     return failed
+
+
+def _retire_if_unusable(container: Container, record: ExportRecord) -> bool:
+    """Fail an export that must not be reused: lost in the queue, or its files are gone."""
+    if _expire_stale(container, record).status == ExportStatus.FAILED:
+        return True
+    if record.status != ExportStatus.SUCCEEDED or export_is_intact(
+        container.storage,
+        manifest_bucket=container.settings.media_story_bucket,
+        exports_bucket=container.settings.media_exports_bucket,
+        export_key=record.export_key,
+    ):
+        return False
+    logger.warning("export_files_missing", job_id=record.job_id, export_id=record.export_id)
+    failed = record.transition(ExportStatus.FAILED, error_code=EXPORT_MISSING_ERROR)
+    return container.exports.save(failed)
+
+
+def _heal_from_reused(container: Container, job: Job, record: ExportRecord) -> None:
+    """A finished export equal to Stage 10's also completes a job whose Stage 10 failed."""
+    if record.status != ExportStatus.SUCCEEDED or record.export_key is None:
+        return
+    if not matches_pipeline_inputs(record.target, record.formats, DEFAULT_EXPORT_TARGET):
+        return
+    if heal_export_stage(job, record.export_key):
+        container.jobs.save(job)
+        logger.info("export_stage_healed", job_id=job.id, export_id=record.export_id)
 
 
 def request_export(container: Container, job: Job, record: ExportRecord) -> ExportRecord:
     """Return an identical live or finished export, else store ``record`` and enqueue it."""
     claimed = container.exports.claim(record)
-    if claimed.export_id != record.export_id:
-        if _expire_stale(container, claimed).status != ExportStatus.FAILED:
-            return claimed
+    if claimed.export_id != record.export_id and _retire_if_unusable(container, claimed):
         claimed = container.exports.claim(record)
-        if claimed.export_id != record.export_id:
-            return claimed
+    if claimed.export_id != record.export_id:
+        _heal_from_reused(container, job, claimed)
+        return claimed
     _enqueue_export(container, job, record)
     return record
 

@@ -134,6 +134,7 @@ class ExportModel(Base):
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     target: Mapped[str] = mapped_column(String(16), nullable=False)
     formats: Mapped[str] = mapped_column(String(32), nullable=False)
+    backend: Mapped[str] = mapped_column(String(32), nullable=False, server_default="stub")
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
     export_key: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TypeVar
 
 from apps.worker.events import log_event
 from apps.worker.stage_settings import StageSettings
@@ -11,23 +12,23 @@ from apps.worker.stages.export import ExportStageResult
 from apps.worker.stages.export_request import resolve_formats, resolve_target
 from packages.core.domain import (
     DEFAULT_EXPORT_FORMATS,
-    ExportFormat,
+    EXPORT_MISSING_ERROR,
+    EXPORT_SUPERSEDED_ERROR,
     ExportRecord,
     ExportStatus,
-    ExportTarget,
-    Job,
-    JobState,
     StageMessage,
-    StageName,
-    export_fingerprint,
+    export_manifest_key,
+    heal_export_stage,
+    matches_pipeline_inputs,
     new_export_id,
-    utc_now,
 )
 from packages.core.errors import FailureNotRecordedError, PermanentStageError
-from packages.core.ports import ExportRepositoryPort, JobRepositoryPort
+from packages.core.export_integrity import export_is_intact
+from packages.core.ports import ExportRepositoryPort, JobRepositoryPort, StoragePort
 
 # Renders into the given export id.
 Render = Callable[[str], ExportStageResult]
+_T = TypeVar("_T")
 
 
 class ExportTracker:
@@ -37,11 +38,13 @@ class ExportTracker:
         self,
         jobs: JobRepositoryPort,
         exports: ExportRepositoryPort,
+        storage: StoragePort,
         settings: StageSettings | None,
     ) -> None:
         self._jobs = jobs
         self._exports = exports
-        self._default_target = (settings or StageSettings()).exporter_target
+        self._storage = storage
+        self._cfg = settings or StageSettings()
 
     def run_pipeline(
         self, message: StageMessage, render: Render
@@ -50,18 +53,7 @@ class ExportTracker:
 
         Returns ``(export_key, fingerprint, result)``; ``result`` is None on reuse.
         """
-        publication_key, target, formats = self._pipeline_inputs(message)
-        record = self._exports.claim(
-            ExportRecord(
-                export_id=new_export_id(),
-                workspace_id=message.workspace_id,
-                project_id=message.project_id,
-                job_id=message.job_id,
-                publication_key=publication_key,
-                target=target,
-                formats=formats,
-            )
-        )
+        record = self._claim_usable(self._pipeline_record(message))
         if record.status == ExportStatus.SUCCEEDED and record.export_key:
             return record.export_key, record.fingerprint, None
         running = record.transition(ExportStatus.RUNNING)
@@ -79,19 +71,19 @@ class ExportTracker:
             result = render(payload_str(message, "export_id"))
             self._heal_job(message, result.export_key)
             return result
-        if record.settled:
+        running = record.transition(ExportStatus.RUNNING)
+        if not self._recorded(lambda: self._exports.save(running)):
             log_event(message, "on_demand_export_already_settled", status=record.status.value)
             return None
-        running = record.transition(ExportStatus.RUNNING)
-        self._exports.save(running)
         try:
             result = render(running.export_id)
         except Exception as exc:
             if final_attempt or isinstance(exc, PermanentStageError):
                 self._record_failure(running, type(exc).__name__, cause=exc)
             raise
-        self._heal_job(message, result.export_key)  # first: a redelivery skips settled records
-        self._succeed(running, result)
+        # Heal first: a redelivery skips settled records.
+        self._recorded(lambda: self._heal_job(message, result.export_key))
+        self._recorded(lambda: self._succeed(running, result))
         return result
 
     def fail_on_demand(self, message: StageMessage, error_code: str) -> None:
@@ -101,24 +93,57 @@ class ExportTracker:
 
     def fail_pipeline(self, message: StageMessage, error_code: str) -> None:
         """Mark the in-flight record matching a permanently failed Stage 10 message."""
-        try:
-            fingerprint = export_fingerprint(*self._pipeline_inputs(message))
-        except PermanentStageError:
-            return  # an invalid payload never got a record
-        for record in self._exports.list_for_job(
-            workspace_id=message.workspace_id, job_id=message.job_id
-        ):
-            if record.fingerprint == fingerprint and not record.settled:
-                self._record_failure(record, error_code)
+        for record in self._unsettled_pipeline_records(message):
+            self._record_failure(record, error_code)
 
-    def _pipeline_inputs(
-        self, message: StageMessage
-    ) -> tuple[str, ExportTarget, tuple[ExportFormat, ...]]:
-        return (
-            require_artifact_key(message, "publication_key", "publications"),
-            resolve_target(message, self._default_target),
-            resolve_formats(message, DEFAULT_EXPORT_FORMATS),
+    def settle_skipped(self, message: StageMessage, export_key: str | None) -> None:
+        """Close the record of a Stage 10 delivery skipped because the stage already succeeded."""
+        if not export_key:
+            return
+        for record in self._unsettled_pipeline_records(message):
+            own_key = export_manifest_key(
+                record.workspace_id, record.project_id, record.job_id, record.export_id
+            )
+            if own_key == export_key:
+                done = record.transition(ExportStatus.SUCCEEDED, export_key=export_key)
+            else:
+                done = record.transition(ExportStatus.FAILED, error_code=EXPORT_SUPERSEDED_ERROR)
+            self._exports.save(done)
+
+    def _claim_usable(self, record: ExportRecord) -> ExportRecord:
+        """Claim, first retiring a succeeded export whose files are gone."""
+        claimed = self._exports.claim(record)
+        if claimed.status != ExportStatus.SUCCEEDED or export_is_intact(
+            self._storage,
+            manifest_bucket=self._cfg.story_bucket,
+            exports_bucket=self._cfg.exports_bucket,
+            export_key=claimed.export_key,
+        ):
+            return claimed
+        self._exports.save(claimed.transition(ExportStatus.FAILED, error_code=EXPORT_MISSING_ERROR))
+        return self._exports.claim(record)
+
+    def _pipeline_record(self, message: StageMessage) -> ExportRecord:
+        return ExportRecord(
+            export_id=new_export_id(),
+            workspace_id=message.workspace_id,
+            project_id=message.project_id,
+            job_id=message.job_id,
+            publication_key=require_artifact_key(message, "publication_key", "publications"),
+            target=resolve_target(message, self._cfg.exporter_target),
+            formats=resolve_formats(message, DEFAULT_EXPORT_FORMATS),
+            backend=self._cfg.exporter_backend,
         )
+
+    def _unsettled_pipeline_records(self, message: StageMessage) -> list[ExportRecord]:
+        try:
+            fingerprint = self._pipeline_record(message).fingerprint
+        except PermanentStageError:
+            return []  # an invalid payload never got a record
+        records = self._exports.list_for_job(
+            workspace_id=message.workspace_id, job_id=message.job_id
+        )
+        return [r for r in records if r.fingerprint == fingerprint and not r.settled]
 
     def _requested(self, message: StageMessage) -> ExportRecord | None:
         return self._exports.get(
@@ -133,28 +158,24 @@ class ExportTracker:
     def _record_failure(
         self, record: ExportRecord, error_code: str, *, cause: Exception | None = None
     ) -> None:
+        failed = record.transition(ExportStatus.FAILED, error_code=error_code)
+        self._recorded(lambda: self._exports.save(failed), cause=cause)
+
+    def _recorded(self, write: Callable[[], _T], *, cause: Exception | None = None) -> _T:
+        """Run a state write; if it fails the message must not be acked."""
         try:
-            self._exports.save(record.transition(ExportStatus.FAILED, error_code=error_code))
-        except Exception as save_exc:
-            # Never let the caller ack a message whose failure was not recorded.
-            raise FailureNotRecordedError(type(save_exc).__name__) from cause
+            return write()
+        except Exception as exc:
+            raise FailureNotRecordedError(type(exc).__name__) from (cause or exc)
 
     def _heal_job(self, message: StageMessage, export_key: str) -> None:
-        """A successful on-demand export completes a job whose Stage 10 had failed."""
+        """Complete a failed job when an export equal to Stage 10's succeeds."""
+        target = resolve_target(message, self._cfg.exporter_target)
+        formats = resolve_formats(message, DEFAULT_EXPORT_FORMATS)
+        if not matches_pipeline_inputs(target, formats, self._cfg.exporter_target):
+            return
         job = self._jobs.get(workspace_id=message.workspace_id, job_id=message.job_id)
-        if job is None or job.state == JobState.CANCELLED or not _mark_healed(job, export_key):
+        if job is None or not heal_export_stage(job, export_key):
             return
         self._jobs.save(job)
         log_event(message, "export_stage_healed", export_key=export_key)
-
-
-def _mark_healed(job: Job, export_key: str) -> bool:
-    stage = next((s for s in job.stages if s.stage == StageName.EXPORT), None)
-    if stage is None or stage.status != JobState.FAILED:
-        return False
-    stage.status = JobState.SUCCEEDED
-    stage.error_code = None
-    stage.output_key = stage.output_key or export_key
-    stage.completed_at = utc_now()
-    job.state = JobState.SUCCEEDED
-    return True
