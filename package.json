@@ -1,0 +1,23 @@
+{
+  "name": "comixlab-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @comixlab/web dev",
+    "build": "pnpm -r --if-present build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "codegen:schemas": "pnpm --filter @comixlab/schemas generate"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss": "^8.5.18",
+      "parse5": "^8.1.1"
+    }
+  }
+}
