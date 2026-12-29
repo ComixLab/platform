@@ -51,7 +51,7 @@ export function UploadDropzone({
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        onSelect(e.dataTransfer.files[0] ?? null);
+        if (!disabled) onSelect(e.dataTransfer.files[0] ?? null);
       }}
       className="comic-halftone-subtle flex min-h-[132px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#111111]/45 bg-[#f4efe4]/60 p-5 text-center transition-colors hover:border-[#111111] hover:bg-[#f4efe4]"
     >

@@ -5,8 +5,8 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  postcss: '>=8.5.18'
-  parse5: '>=8.1.1'
+  postcss: ^8.5.18
+  parse5: ^8.1.1
 
 importers:
 

@@ -35,6 +35,16 @@ const eslintConfig = [
     },
   },
   {
+    // Hooks stay at the stricter 40-line limit even when declared in a .tsx file.
+    files: ["**/use-*.ts", "**/use-*.tsx"],
+    rules: {
+      "max-lines-per-function": [
+        "error",
+        { max: 40, skipBlankLines: true, skipComments: true, IIFEs: true },
+      ],
+    },
+  },
+  {
     // Test suites are long by nature (one describe block per unit).
     files: ["**/__tests__/**"],
     rules: { "max-lines-per-function": "off" },

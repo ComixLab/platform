@@ -1,16 +1,14 @@
 "use client";
 
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer } from "react";
 import Link from "next/link";
 import type { PublicationResponse } from "@comixlab/schemas";
-import { defaultApiAdapter } from "@/adapters/http-api-adapter";
 import { BubbleInspector } from "@/components/studio/bubble-inspector";
 import { ComicCanvas } from "@/components/studio/comic-canvas";
 import { PageStrip } from "@/components/studio/page-strip";
 import { StudioToolbar } from "@/components/studio/studio-toolbar";
-import { ComicCard, SpeechBadge } from "@/components/ui/comic-primitives";
-import { useWorkspace } from "@/components/workspace-context";
-import { DEMO_PUBLICATION } from "@/domain/demo-publication";
+import { ComicButton, ComicCard, SpeechBadge } from "@/components/ui/comic-primitives";
+import { usePublication } from "@/components/studio/use-publication";
 import {
   createEditorState,
   editorReducer,
@@ -98,38 +96,7 @@ function LoadedStudio({
 }
 
 export function ComicStudio({ jobId }: { jobId: string }) {
-  const { toRequestContext } = useWorkspace();
-  const isDemo = jobId === "demo";
-  const [publication, setPublication] = useState<PublicationResponse | null>(
-    isDemo ? DEMO_PUBLICATION : null,
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(!isDemo);
-
-  useEffect(() => {
-    if (isDemo) {
-      setPublication(DEMO_PUBLICATION);
-      setLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    defaultApiAdapter
-      .getPublication(jobId, toRequestContext(controller.signal))
-      .then((res) => setPublication(res))
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setError(err instanceof Error ? err.message : "Failed to load publication.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [isDemo, jobId, toRequestContext]);
+  const { publication, error, loading, isDemo, retry } = usePublication(jobId);
 
   if (loading) {
     return (
@@ -150,6 +117,11 @@ export function ComicStudio({ jobId }: { jobId: string }) {
           {error ?? "No publication found for this job."}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
+          {isDemo ? null : (
+            <ComicButton compact variant="gold" onClick={retry}>
+              Retry
+            </ComicButton>
+          )}
           <Link
             href={`/jobs/${encodeURIComponent(jobId)}`}
             className="comic-btn inline-flex min-h-[40px] items-center rounded-lg bg-[#ffb703] px-4 text-xs font-bold text-[#111111]"

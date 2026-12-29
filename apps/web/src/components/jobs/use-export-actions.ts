@@ -18,6 +18,7 @@ async function queueExport(
   target: ExportTarget,
   ctx: RequestContext,
   trackExport: (exportId: string) => Promise<void>,
+  onSettled: (notice: string) => void,
 ): Promise<string> {
   try {
     const queued = await defaultApiAdapter.requestExport(
@@ -25,8 +26,9 @@ async function queueExport(
       { target, formats: ["pdf", "png", "zip"] },
       ctx,
     );
-    void trackExport(queued.export_id);
-    return `Export queued (${queued.export_id}). Rendering — this can take a minute.`;
+    const notice = `Export queued (${queued.export_id}). Rendering — this can take a minute.`;
+    void trackExport(queued.export_id).then(() => onSettled(notice));
+    return notice;
   } catch (err) {
     return errorText(err, "Could not queue export.");
   }
@@ -63,7 +65,9 @@ export function useExportActions(
   async function triggerExport() {
     setTriggering(true);
     setNotice(null);
-    setNotice(await queueExport(jobId, target, toRequestContext(), trackExport));
+    // Clear the "queued" notice once tracking ends, unless a newer message replaced it.
+    const clearIfCurrent = (queued: string) => setNotice((now) => (now === queued ? null : now));
+    setNotice(await queueExport(jobId, target, toRequestContext(), trackExport, clearIfCurrent));
     setTriggering(false);
   }
 
