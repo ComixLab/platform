@@ -10,6 +10,7 @@ from apps.worker.stage_settings import StageSettings
 from apps.worker.stages.common import payload_str, require_artifact_key
 from apps.worker.stages.export import ExportStageResult
 from apps.worker.stages.export_request import resolve_formats, resolve_target
+from packages.adapters.observability import record_export_failure
 from packages.core.domain import (
     DEFAULT_EXPORT_FORMATS,
     EXPORT_MISSING_ERROR,
@@ -25,6 +26,9 @@ from packages.core.domain import (
 from packages.core.errors import FailureNotRecordedError, PermanentStageError
 from packages.core.export_integrity import export_is_intact
 from packages.core.ports import ExportRepositoryPort, JobRepositoryPort, StoragePort
+
+# The job was cancelled, so the export was dropped on purpose and is not counted as a failure.
+CANCELLED_ERROR = "JobCancelled"
 
 # Renders into the given export id.
 Render = Callable[[str], ExportStageResult]
@@ -79,7 +83,7 @@ class ExportTracker:
             result = render(running.export_id)
         except Exception as exc:
             if final_attempt or isinstance(exc, PermanentStageError):
-                self._record_failure(running, type(exc).__name__, cause=exc)
+                self._fail_requested(running, type(exc).__name__, cause=exc)
             raise
         # Heal first: a redelivery skips settled records.
         self._recorded(lambda: self._heal_job(message, result.export_key))
@@ -89,7 +93,7 @@ class ExportTracker:
     def fail_on_demand(self, message: StageMessage, error_code: str) -> None:
         record = self._requested(message)
         if record is not None:
-            self._record_failure(record, error_code)
+            self._fail_requested(record, error_code)
 
     def fail_pipeline(self, message: StageMessage, error_code: str) -> None:
         """Mark the in-flight record matching a permanently failed Stage 10 message."""
@@ -155,11 +159,23 @@ class ExportTracker:
     def _succeed(self, record: ExportRecord, result: ExportStageResult) -> None:
         self._exports.save(record.transition(ExportStatus.SUCCEEDED, export_key=result.export_key))
 
-    def _record_failure(
+    def _fail_requested(
         self, record: ExportRecord, error_code: str, *, cause: Exception | None = None
     ) -> None:
+        """Fail an on-demand export and count it for alerting, at most once per record.
+
+        Pipeline failures are not counted here; ``stage_failed`` metrics already alert on them.
+        """
+        saved = self._record_failure(record, error_code, cause=cause)
+        if saved and error_code != CANCELLED_ERROR:
+            record_export_failure(error_code=error_code)
+
+    def _record_failure(
+        self, record: ExportRecord, error_code: str, *, cause: Exception | None = None
+    ) -> bool:
+        """Settle ``record`` as FAILED; False when the stored record was already settled."""
         failed = record.transition(ExportStatus.FAILED, error_code=error_code)
-        self._recorded(lambda: self._exports.save(failed), cause=cause)
+        return self._recorded(lambda: self._exports.save(failed), cause=cause)
 
     def _recorded(self, write: Callable[[], _T], *, cause: Exception | None = None) -> _T:
         """Run a state write; if it fails the message must not be acked."""

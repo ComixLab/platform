@@ -11,7 +11,7 @@ from apps.worker.events import (
     log_event,
     trace_carrier,
 )
-from apps.worker.export_tracking import ExportTracker
+from apps.worker.export_tracking import CANCELLED_ERROR, ExportTracker
 from apps.worker.handlers import StageHandlers, StageSettings
 from apps.worker.handoff import StageHandoff
 from apps.worker.stages.export_request import is_on_demand_export
@@ -102,7 +102,7 @@ class StageRunner:
         if job.state == JobState.CANCELLED:
             log_event(message, "stage_skipped_job_cancelled")
             if is_on_demand_export(message):
-                self._exports.fail_on_demand(message, "JobCancelled")
+                self._exports.fail_on_demand(message, CANCELLED_ERROR)
             return
 
         if is_on_demand_export(message):

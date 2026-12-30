@@ -24,6 +24,14 @@ groups:
           summary: "A job failed at {{ $labels.final_stage }}"
           description: "A job reached the failed state. The user's pipeline stopped; investigate the failing stage."
 
+      - alert: ComixLabExportFailed
+        expr: sum by (error_code) (max_over_time({__name__=~"comixlab_export_failures(_total)?"}[10m])) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "An on-demand export failed ({{ $labels.error_code }})"
+          description: "A user-requested export failed for good; the job itself is unaffected. Search the worker logs for queue_message_permanent_failure or queue_message_max_retries_exceeded on the render export stage."
+
       - alert: ComixLabQueueRetriesExhausted
         expr: sum by (stage, event) (max_over_time({__name__=~"comixlab_queue_events(_total)?",event=~"retries_exhausted|failure_not_recorded"}[10m])) > 0
         for: 0m

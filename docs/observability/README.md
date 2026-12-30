@@ -21,6 +21,7 @@ ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces, metrics and 
 | `comixlab.queue.wait_ms` | histogram | `stage` | how long a message waited before a worker started it |
 | `comixlab.queue.events` | counter | `stage`, `event` (`retry_scheduled`, `permanent_failure`, `retries_exhausted`, `failure_not_recorded`) | delivery problems and retries |
 | `comixlab.job.outcomes` | counter | `state` (`succeeded`, `failed`), `final_stage` | end-to-end job results |
+| `comixlab.export.failures` | counter | `error_code` | on-demand exports that failed for good (pipeline Stage 10 failures are in `comixlab.stage.runs`) |
 | `comixlab.worker.drain.messages` | counter | `worker_pool` | worker throughput |
 
 Queue depth is reported by workers at the start and end of each drain (see ADR-0015). It is only
@@ -54,7 +55,9 @@ worker-independent view.
    - `COMIXLAB-OBS-OTEL-OTLP-ENDPOINT` -> `COMIXLAB_OBS_OTEL_OTLP_ENDPOINT`
    - `COMIXLAB-OBS-OTEL-OTLP-HEADERS` -> `COMIXLAB_OBS_OTEL_OTLP_HEADERS` (value `Authorization=Basic%20<base64 of instanceId:token>`; keep `%20`)
 4. Import `docs/observability/comixlab-overview-dashboard.json` (**Dashboards -> New -> Import**).
-5. Import `docs/observability/comixlab-alert-rules.yaml` (**Alerting -> Alert rules -> Import**) and attach a contact point (email/Slack).
+5. Import `docs/observability/comixlab-alert-rules.yaml` (**Alerting -> Alert rules -> Import**) and attach a contact point (email/Slack). The import is manual: repeat it after changing the file.
+
+The Grafana rules (`comixlab-alert-rules.yaml`) are the primary alerting; the Azure log alert (`alert-comixlab-job-failures-dev`, ComixLab/infrastructure) is only a backstop for when telemetry export to Grafana fails.
 
 ## Grafana dashboard: service map, traces and logs
 
@@ -108,5 +111,6 @@ dashboard and alert rules read them with `max_over_time` (summed across processe
 | Backlog never returns to 0 | `ComixLabQueueBacklogNotDraining`; worker job executions in Azure | workers failing on start or too slow |
 | Messages wait long | **Queue wait p50/p95** | too few workers or a slow upstream stage |
 | Stage failures | **Stage failures by error code**, then open the trace via the log `trace_id` | see the `error_code` |
+| `ComixLabExportFailed` | Worker logs for the render export stage (`queue_message_permanent_failure`, `queue_message_max_retries_exceeded`); the export record's `error_code` | invalid export request, or the renderer kept failing. Exhausted retries also fire `ComixLabQueueRetriesExhausted` |
 | API 5xx | **API 5xx ratio**, `GET /readyz`, Sentry | database unreachable, bad deploy |
 | No data at all | Key Vault secrets, API/worker env (`COMIXLAB_OBS_*`), `flush_observability` logs | missing or wrong OTLP headers |

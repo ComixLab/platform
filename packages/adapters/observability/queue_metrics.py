@@ -1,4 +1,4 @@
-"""Queue backlog, wait-time, delivery-outcome and job-outcome metrics."""
+"""Queue backlog, wait-time, delivery, job-outcome and export-failure metrics."""
 
 from __future__ import annotations
 
@@ -47,3 +47,11 @@ def record_job_outcome(*, state: str, final_stage: str) -> None:
     instrument = counter("comixlab.job.outcomes", "Jobs reaching a terminal state.")
     if instrument is not None:
         instrument.add(1, attributes={"state": state, "final_stage": final_stage})
+
+
+@telemetry_safe
+def record_export_failure(*, error_code: str) -> None:
+    """Count an on-demand export that failed for good; these bypass the stage and job metrics."""
+    instrument = counter("comixlab.export.failures", "On-demand exports that failed permanently.")
+    if instrument is not None:
+        instrument.add(1, attributes={"error_code": error_code})
