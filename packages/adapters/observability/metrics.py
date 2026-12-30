@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from packages.adapters.observability.correlation import with_request_id
 from packages.adapters.observability.instruments import counter, histogram, telemetry_safe
 
 MESSAGING_SYSTEM = "azure_storage_queue"
@@ -41,6 +42,8 @@ def inject_trace_context() -> dict[str, str]:
 def with_trace_context(payload: dict[str, Any], *, queue: str) -> dict[str, Any]:
     """Return a copy of the queue payload with the trace carrier under `_trace`.
 
+    The bound request id goes under `_request_id` (ADR-0021), whether or not tracing is on.
+
     The carrier is injected inside a short PRODUCER span, so the worker's CONSUMER span becomes its
     child. Tempo's service graph draws an edge only for a producer/consumer (or client/server) span
     pair, so this is what shows `comixlab-api -> comixlab-worker-*` in Grafana. Never raises.
@@ -57,7 +60,8 @@ def with_trace_context(payload: dict[str, Any], *, queue: str) -> dict[str, Any]
             carrier = inject_trace_context()
     except Exception:
         carrier = {}
-    return {**payload, "_trace": carrier} if carrier else dict(payload)
+    enriched = with_request_id(payload)
+    return {**enriched, "_trace": carrier} if carrier else enriched
 
 
 def _stage_attrs(

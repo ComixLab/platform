@@ -39,10 +39,11 @@ worker-independent view.
 ### 4. Structured JSON Logs & Probes
 - **One pipeline:** `configure_logging` (`packages/adapters/observability/logging_setup.py`) routes structlog events, stdlib loggers (workers' `emit_json`, adapters, libraries) and uvicorn's startup/error lines through the same processors to one JSON line each on stdout, which Azure Log Analytics collects. Every line has `event`, `level` (lowercase), `timestamp` (UTC ISO-8601), `service`, plus the correlation fields that apply (`request_id`, `workspace_id`, `project_id`, `job_id`, `stage`, `trace_id`, `span_id`); stdlib lines also carry `logger`.
 - **Tracebacks:** `exc_info` becomes `error_type`, `stack` (`file:line in function`) and `caused_by` (types only), never messages, source or locals. Uncaught exceptions are logged the same way as `unhandled_exception`. Stdlib messages keep only their first line, and exception arguments are reduced to type names. Failures before `configure_logging` runs (for example an import error at boot) still print Python's plain traceback.
-- **Redaction safety net** (`redaction.py`): values of keys containing authorization, cookie, token, secret, password or API key are masked, as are URL query strings (presigned URLs), URL credentials and bearer/basic credentials. It is a backstop, not permission: never log secrets, tokens, presigned URLs or raw user content.
+- **Redaction safety net** (`redaction.py`): values of keys containing authorization, cookie, token, secret, password or API key are masked (harmless names such as `token_count`, `tokenizer`, `total_token_usage` and `cookie_consent` stay readable), as are URL query strings (presigned URLs), bare `X-Amz-Signature`/`Credential`/`Security-Token` parameters, URL credentials, bearer/basic credentials and raw JWTs. It is a backstop, not permission: never log secrets, tokens, presigned URLs or raw user content.
 - **Logs over OTLP (`/v1/logs`):** first-party lines are also exported (after redaction) to Grafana Cloud Loki with the active trace context, so Grafana links a log line to its trace. Third-party library logs are never exported. See `otel_logs.py`.
 - **API HTTP logs:** `RequestContextMiddleware` emits exactly one `http_request_completed` per request (uvicorn's access log is disabled with `--no-access-log` in `apps/api/Dockerfile`) with `request_id`, `method`, `path`, `route`, `status_code`, `duration_ms`, `workspace_id` (from the authenticated principal), `project_id`/`job_id` (path params) and trace ids. Levels: 5xx `error`, other 4xx `warning`, successful `GET /healthz`, `/readyz`, `/v1/jobs/{job_id}` and `/v1/jobs/{job_id}/exports/{export_id}` `debug` (4xx stays a `warning`; a failed export answers `200` with `status: failed` and is reported by the worker logs), everything else `info`. Set `COMIXLAB_OBS_LOG_LEVEL=DEBUG` to see polling.
 - **Worker event logs:** `apps/worker/events.py` emits JSON lines with `workspace_id`, `project_id`, `job_id`, `stage`, `trace_id`, `span_id`, and `duration_ms` on failures. `stage_failed` is `error` when the job is lost and `warning` while the queue will redeliver; it carries `error_code`, `error_location` (`file:line in function` of the raising frame, never the message) and, for deliberate `PermanentStageError`s only, a bounded `error_message`. Queue-level events (`queue_message_*`) describe the ack/retry decision and avoid repeating the error details.
+- **Request id (ADR-0021):** the API's `request_id` travels on the queue payload as `_request_id`, so worker lines and follow-on stages carry it. Messages without it still run. Unhandled `500` responses also return `X-Request-Id`.
 - **Readiness probe:** `GET /readyz` executes `SELECT 1` against Postgres when configured and returns `503` if the database is unreachable.
 - **Stage timestamps:** `stage_runs.started_at` and `stage_runs.completed_at` (Alembic migration `0002_stage_run_timestamps`) record per-stage execution windows in Postgres.
 
@@ -58,6 +59,14 @@ worker-independent view.
 5. Import `docs/observability/comixlab-alert-rules.yaml` (**Alerting -> Alert rules -> Import**) and attach a contact point (email/Slack). The import is manual: repeat it after changing the file.
 
 The Grafana rules (`comixlab-alert-rules.yaml`) are the primary alerting; the Azure log alert (`alert-comixlab-job-failures-dev`, ComixLab/infrastructure) is only a backstop for when telemetry export to Grafana fails.
+
+### Grafana contact point and notification policy (set up by hand)
+
+Only the alert rules are in this repo. The email contact point and the notification policy were created in the Grafana UI, so set them up again if the Grafana stack is rebuilt:
+
+1. **Alerting -> Contact points -> Add contact point:** name `comixlab-dev-email`, integration **Email**. Enter the recipient address in Grafana only; never commit it.
+2. **Alerting -> Notification policies -> Default policy -> Edit:** contact point `comixlab-dev-email`, group by `grafana_folder` and `alertname`, repeat interval `4h`.
+3. Use **Test** on the contact point to confirm that mail arrives.
 
 ## Grafana dashboard: service map, traces and logs
 

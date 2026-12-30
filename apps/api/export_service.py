@@ -73,8 +73,13 @@ def _expire_stale(container: Container, record: ExportRecord) -> ExportRecord:
 
 
 def _retire_if_unusable(container: Container, record: ExportRecord) -> bool:
-    """Fail an export that must not be reused: lost in the queue, or its files are gone."""
-    if _expire_stale(container, record).status == ExportStatus.FAILED:
+    """Fail an export that must not be reused: lost in the queue, or its files are gone.
+
+    True means "claim again": also when the save is refused, because another request or a worker
+    changed the record first and ``record`` is out of date.
+    """
+    if record.is_stale(utc_now()):
+        _expire_stale(container, record)
         return True
     if record.status != ExportStatus.SUCCEEDED or export_is_intact(
         container.storage,
@@ -85,7 +90,8 @@ def _retire_if_unusable(container: Container, record: ExportRecord) -> bool:
         return False
     logger.warning("export_files_missing", job_id=record.job_id, export_id=record.export_id)
     failed = record.transition(ExportStatus.FAILED, error_code=EXPORT_MISSING_ERROR)
-    return container.exports.save(failed)
+    container.exports.save(failed)
+    return True
 
 
 def _heal_from_reused(container: Container, job: Job, record: ExportRecord) -> None:

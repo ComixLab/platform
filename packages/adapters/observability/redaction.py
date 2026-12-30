@@ -13,17 +13,44 @@ from collections.abc import MutableMapping
 from typing import Any
 
 REDACTED = "[redacted]"
-# `token(?!s)` keeps usage counters such as `input_tokens` readable.
+# The lookaheads keep harmless names readable (`input_tokens`, `token_count`, `tokenizer`,
+# `total_token_usage`, `cookie_consent`); any other use of these words is masked.
 _SENSITIVE_KEY = re.compile(
-    r"authorization|cookie|token(?!s)|secret|password|passwd|api[_-]?key", re.IGNORECASE
+    r"authorization|cookie(?![_-]?consent)|token(?!s|izer|[_-]?(?:count|usage|limit))"
+    r"|secret|password|passwd|api[_-]?key",
+    re.IGNORECASE,
+)
+# An ordinary (possibly hyphenated) word after "basic"/"bearer" is prose, not a credential, but only
+# if the word really ends there: `secret.A8f9` or `abcdefgh%2F...` is one dotted or encoded token.
+_PROSE_WORD = (
+    r"(?-i:(?![A-Z]?[a-z]+(?:-[a-z]+)*"
+    r"[.;,:!?)\]}\"']*(?:\s|$)))"  # punctuation, then a space or the end
 )
 _SCRUBBERS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Any URL query string: S3/R2 and Azure SAS signatures live there.
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^\s?\"'<>]+)\?[^\s\"'<>]+"), rf"\1?{REDACTED}"),
     # Signature parameters of relative or already-split URLs.
     (re.compile(r"(?i)([?&](?:x-amz-[a-z-]+|sig|signature|token)=)[^&\s\"']+"), rf"\1{REDACTED}"),
-    (re.compile(r"://[^/\s:@\"']+:[^/\s@\"']+@"), f"://{REDACTED}@"),
-    (re.compile(r"(?i)\b(bearer|basic)(\s+|%20)[\w.~+/=-]{8,}"), rf"\1 {REDACTED}"),
+    # A signature parameter quoted without its URL.
+    (
+        re.compile(r"(?i)\b(x-amz-(?:signature|credential|security-token)=)[^&\s\"']+"),
+        rf"\1{REDACTED}",
+    ),
+    # Userinfo runs to the last "@" before the path: a password may itself contain "@".
+    (re.compile(r"://[^/\s:@\"']*:[^/\s\"']+@"), f"://{REDACTED}@"),
+    # After "authorization" anything is a credential, however much it looks like a word.
+    (
+        re.compile(
+            r"(?i)(authorization[\"']?\s*[:=]\s*[\"']?(?:bearer|basic)(?:\s+|%20))[^\s\"',]+"
+        ),
+        rf"\1{REDACTED}",
+    ),
+    (
+        re.compile(rf"(?i)\b(bearer|basic)(\s+|%20){_PROSE_WORD}[\w.~+/=-]{{8,}}"),
+        rf"\1 {REDACTED}",
+    ),
+    # A raw JWT: base64url JSON header and payload both start with `eyJ`.
+    (re.compile(r"eyJ[\w-]{5,}\.eyJ[\w-]+\.[\w-]*"), REDACTED),
 )
 MAX_STACK_FRAMES = 20
 

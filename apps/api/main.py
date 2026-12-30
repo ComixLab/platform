@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from apps.api.config import Settings
 from apps.api.dependencies import Container, build_container
 from apps.api.middleware.cf_access import CloudflareAccessMiddleware
-from apps.api.middleware.request_id import RequestContextMiddleware
+from apps.api.middleware.request_id import REQUEST_ID_HEADER, RequestContextMiddleware
 from apps.api.openapi import API_DESCRIPTION, API_TITLE, API_VERSION, TAGS_METADATA
 from apps.api.routers import (
     exports_router,
@@ -117,6 +117,14 @@ def _register_exception_handlers(application: FastAPI) -> None:
         # Message may embed SQL parameters (user text); log the type only.
         logger.error("persistence_error", error_type=type(exc).__name__)
         return JSONResponse(status_code=503, content={"detail": "Service temporarily unavailable"})
+
+    @application.exception_handler(Exception)
+    async def _unhandled_error(request: Request, _: Exception) -> PlainTextResponse:
+        # Sent from outside RequestContextMiddleware, which never sees this response; Starlette
+        # still re-raises, so the error is logged and reported as before.
+        request_id = getattr(request.state, "request_id", None)
+        headers = {REQUEST_ID_HEADER: request_id} if request_id else None
+        return PlainTextResponse("Internal Server Error", status_code=500, headers=headers)
 
 
 def create_app(container: Container | None = None) -> FastAPI:
