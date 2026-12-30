@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,10 +30,24 @@ from packages.adapters.observability import (
     configure_logging,
     configure_otel,
     configure_sentry,
+    tag_sentry_request,
 )
 from packages.core.errors import AuthenticationError, PersistenceError
 
+if TYPE_CHECKING:  # newer FastAPI only; the runtime must not depend on the module
+    from fastapi.telemetry import TelemetryConfig
+
 logger = structlog.get_logger("comixlab.api")
+
+# FastAPI's built-in telemetry exports exception messages, tracebacks and query strings. Tracing
+# comes from FastAPIInstrumentor instead, so keep every built-in signal off.
+_NATIVE_TELEMETRY_OFF: TelemetryConfig = {
+    "tracing": False,
+    "metrics": False,
+    "logs": False,
+    "operation_spans": False,
+    "auto_configure": False,
+}
 
 
 def _configure_observability(cfg: Settings) -> bool:
@@ -44,7 +60,6 @@ def _configure_observability(cfg: Settings) -> bool:
     configure_sentry(
         dsn=cfg.obs_sentry_dsn.get_secret_value(),
         environment=cfg.env,
-        traces_sample_rate=cfg.obs_sentry_traces_sample_rate,
     )
     return configure_otel(
         service_name=cfg.obs_service_name,
@@ -57,6 +72,7 @@ def _configure_observability(cfg: Settings) -> bool:
 def _build_fastapi(cfg: Settings) -> FastAPI:
     docs = cfg.docs_enabled
     return FastAPI(
+        telemetry=_NATIVE_TELEMETRY_OFF,
         title=API_TITLE,
         version=API_VERSION,
         description=API_DESCRIPTION,
@@ -114,7 +130,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     if otel_enabled:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
-        FastAPIInstrumentor.instrument_app(application)
+        FastAPIInstrumentor.instrument_app(application, server_request_hook=tag_sentry_request)
     _register_exception_handlers(application)
     for router in (
         health_router,

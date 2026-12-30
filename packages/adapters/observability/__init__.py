@@ -25,6 +25,7 @@ from packages.adapters.observability.queue_metrics import (
     record_queue_event,
     record_queue_wait,
 )
+from packages.adapters.observability.sentry_setup import configure_sentry, tag_sentry_request
 
 __all__ = [
     "capture_stage_exception",
@@ -45,6 +46,7 @@ __all__ = [
     "record_stage_metric",
     "set_service_name",
     "stage_span",
+    "tag_sentry_request",
     "with_trace_context",
 ]
 
@@ -76,51 +78,6 @@ def _otlp_signal_endpoint(base_endpoint: str, signal: str) -> str:
             stripped = stripped[: -len(suffix)]
             break
     return f"{stripped}/v1/{signal}"
-
-
-# API loggers stay out of Sentry's logging integration: FastAPI errors are captured there already,
-# and every JSON line would open its own issue.
-_SENTRY_IGNORED_LOGGERS = (
-    "comixlab.api",
-    "comixlab.cf_access",
-    "comixlab.health",
-    "comixlab.http",
-)
-
-
-def _scrub_sentry_event(event: Any, _hint: Any) -> Any:
-    """Keep exception types and stacks but drop messages, which can embed user content."""
-    for exc in (event.get("exception") or {}).get("values") or []:
-        exc["value"] = "[redacted]"
-    event.pop("message", None)
-    return event
-
-
-def configure_sentry(*, dsn: str, environment: str, traces_sample_rate: float = 0.1) -> bool:
-    """Initialize Sentry SDK when a DSN is configured; safe no-op otherwise."""
-    clean_dsn = dsn.strip()
-    if not clean_dsn:
-        return False
-    import sentry_sdk
-    from sentry_sdk.integrations.logging import ignore_logger
-
-    for name in _SENTRY_IGNORED_LOGGERS:
-        ignore_logger(name)
-    try:
-        sentry_sdk.init(
-            dsn=clean_dsn,
-            environment=environment,
-            traces_sample_rate=traces_sample_rate,
-            # Frame locals can hold transcript text and signed URLs; never send them.
-            data_collection={"stack_frame_variables": False, "user_info": False},
-            before_send=_scrub_sentry_event,
-        )
-    except Exception as exc:  # a bad DSN must not stop the API or a worker from starting
-        logging.getLogger("comixlab.observability").error(
-            "sentry_init_failed: %s", type(exc).__name__
-        )
-        return False
-    return True
 
 
 def configure_otel(
@@ -168,8 +125,11 @@ def _install_tracing(resource: Any, url: str, headers: dict[str, str] | None) ->
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
+    from packages.adapters.observability.span_privacy import RedactingSpanExporter
+
     provider = TracerProvider(resource=resource)
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=url, headers=headers)))
+    exporter = RedactingSpanExporter(OTLPSpanExporter(endpoint=url, headers=headers))
+    provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)
 
 

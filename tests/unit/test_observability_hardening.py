@@ -88,7 +88,7 @@ def test_latency_histograms_cover_long_stage_durations(monkeypatch: pytest.Monke
 
 
 def test_sentry_events_lose_exception_messages_but_keep_types() -> None:
-    from packages.adapters.observability import _scrub_sentry_event
+    from packages.adapters.observability.sentry_setup import _scrub_sentry_event
 
     event = {
         "message": "SECRET TRANSCRIPT",
@@ -132,7 +132,9 @@ def test_stage_span_records_exception_type_but_not_message(monkeypatch: pytest.M
     span = exporter.get_finished_spans()[0]
     assert span.attributes is not None and span.attributes["exception.type"] == "ValueError"
     assert not span.events  # no recorded exception event carrying the message
-    assert "SECRET TRANSCRIPT" not in str(span.status.description)
+    from packages.adapters.observability.span_privacy import redact_span
+
+    assert redact_span(span).status.description == "ValueError"  # the type survives export
 
 
 def test_record_functions_never_raise_when_the_instrument_fails(

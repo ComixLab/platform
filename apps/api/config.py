@@ -60,7 +60,6 @@ class Settings(BaseSettings):
     obs_log_level: str = "INFO"
     obs_log_json: bool = True
     obs_sentry_dsn: SecretStr = SecretStr("")
-    obs_sentry_traces_sample_rate: float = 0.1
     obs_otel_otlp_endpoint: str = ""
     obs_otel_otlp_headers: SecretStr = SecretStr("")
     # Repository adapter (in_memory | postgres)
