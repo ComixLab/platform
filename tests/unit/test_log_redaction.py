@@ -158,3 +158,43 @@ def test_bare_credentials_in_text_are_masked(capsys: Any, text: str) -> None:
     for leaked in ("eyJ", signature, "5ec7e7", "secretword", "dXNlcjpwYXNz"):
         assert leaked not in payload["note"]
     assert "[redacted]" in payload["note"]
+
+
+# Joined at runtime so that no credential-shaped literal sits in the repo.
+@pytest.mark.parametrize(
+    ("separator", "parts"),
+    [
+        (".", ("secret", "A8f93kLm29xQ")),
+        (".", ("live", "9f8e7d6c5b4a3210")),
+        ("%2F", ("abcdefgh", "A8f93kLm")),
+        (":", ("abcdefgh", "A8f93kLm")),
+        (".", ("secret", "morewords")),
+    ],
+)
+@pytest.mark.parametrize("scheme", ["Bearer", "Basic"])
+def test_tokens_that_start_like_a_word_are_masked(
+    capsys: Any, scheme: str, separator: str, parts: tuple[str, str]
+) -> None:
+    _setup(capsys)
+    structlog.get_logger("comixlab.api").info(
+        "failed", note=f"sent {scheme} {separator.join(parts)} upstream"
+    )
+    _, payload = _only_line(capsys)
+    assert parts[0] not in payload["note"] and "[redacted]" in payload["note"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "basic validation failed",
+        "bearer token-based login",
+        "(basic validation).",
+        'he said "basic validation", then left',
+        "unsupported: basic authentication",
+    ],
+)
+def test_prose_after_basic_or_bearer_stays_readable(capsys: Any, text: str) -> None:
+    _setup(capsys)
+    structlog.get_logger("comixlab.api").info("failed", note=text)
+    _, payload = _only_line(capsys)
+    assert payload["note"] == text

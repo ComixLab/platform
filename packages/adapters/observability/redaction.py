@@ -20,8 +20,12 @@ _SENSITIVE_KEY = re.compile(
     r"|secret|password|passwd|api[_-]?key",
     re.IGNORECASE,
 )
-# An ordinary (possibly hyphenated) word after "basic"/"bearer" is prose, not a credential.
-_PROSE_WORD = r"(?-i:(?![A-Z]?[a-z]+(?:-[a-z]+)*\.?(?![\w~+/=-])))"
+# An ordinary (possibly hyphenated) word after "basic"/"bearer" is prose, not a credential, but only
+# if the word really ends there: `secret.A8f9` or `abcdefgh%2F...` is one dotted or encoded token.
+_PROSE_WORD = (
+    r"(?-i:(?![A-Z]?[a-z]+(?:-[a-z]+)*"
+    r"[.;,:!?)\]}\"']*(?:\s|$)))"  # punctuation, then a space or the end
+)
 _SCRUBBERS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Any URL query string: S3/R2 and Azure SAS signatures live there.
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^\s?\"'<>]+)\?[^\s\"'<>]+"), rf"\1?{REDACTED}"),
