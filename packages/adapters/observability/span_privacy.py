@@ -6,7 +6,6 @@ enforced once at the exporter rather than at each instrumentation site.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -20,8 +19,6 @@ _URL_KEYS = frozenset({"http.url", "http.target", "url.full"})
 _QUERY_KEY = "url.query"
 # Allow-list: anything else on an `exception` event may embed the message.
 _SAFE_EXCEPTION_KEYS = frozenset({"exception.type", "exception.escaped"})
-# The leading `ExceptionType` of an SDK status description such as `ValueError: <message>`.
-_TYPE_PREFIX = re.compile(r"^([A-Za-z_][\w.]*)(?::|$)")
 
 
 def _safe_attribute(key: str, value: Any) -> Any:
@@ -40,11 +37,27 @@ def _safe_event(event: Event) -> Event:
     return Event(event.name, attributes, event.timestamp)
 
 
-def _safe_status(status: Status) -> Status:
+def _exception_types(span: ReadableSpan) -> set[str]:
+    """Short names of the exception types recorded on ``span``, as attribute or event."""
+    sources = [span.attributes, *(event.attributes for event in span.events)]
+    return {
+        str(source["exception.type"]).rsplit(".", 1)[-1]
+        for source in sources
+        if source and "exception.type" in source
+    }
+
+
+def _safe_status(span: ReadableSpan) -> Status:
+    """Reduce the description (``Type: <message>``) to a type the span also recorded.
+
+    Looking like an identifier is not enough: a message can be a single word.
+    """
+    status = span.status
     if not status.description:
         return status
-    match = _TYPE_PREFIX.match(status.description)
-    return Status(status.status_code, match.group(1) if match else REDACTED)
+    prefix = status.description.split(":", 1)[0]
+    safe = prefix if prefix in _exception_types(span) else REDACTED
+    return Status(status.status_code, safe)
 
 
 def redact_span(span: ReadableSpan) -> ReadableSpan:
@@ -59,7 +72,7 @@ def redact_span(span: ReadableSpan) -> ReadableSpan:
         events=[_safe_event(event) for event in span.events],
         links=span.links,
         kind=span.kind,
-        status=_safe_status(span.status),
+        status=_safe_status(span),
         start_time=span.start_time,
         end_time=span.end_time,
         instrumentation_scope=span.instrumentation_scope,

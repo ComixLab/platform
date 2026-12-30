@@ -6,7 +6,7 @@ ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces, metrics and 
 
 ### 1. Distributed Traces (OTLP `/v1/traces`)
 - **API (`comixlab-api`):** Auto-instrumented via `FastAPIInstrumentor` (`apps/api/main.py`). FastAPI's built-in telemetry is switched off, since it exports exception messages, tracebacks and query strings.
-- **Span privacy:** every span passes through `RedactingSpanExporter` (`span_privacy.py`) before export. `exception` events keep only the exception type, status descriptions are reduced to the type name, and URL query strings (`http.url`, `http.target`, `url.full`, `url.query`) are replaced with `[redacted]`.
+- **Span privacy:** every span passes through `RedactingSpanExporter` (`span_privacy.py`) before export. `exception` events keep only the exception type, status descriptions are reduced to an exception type recorded on the same span (otherwise `[redacted]`), and URL query strings (`http.url`, `http.target`, `url.full`, `url.query`) are replaced with `[redacted]`.
 - **Workers (`comixlab-worker-media`, `comixlab-worker-ai`):** Every stage execution runs inside a `CONSUMER` span named `comixlab.stage.<stage>` with attributes:
   - `comixlab.stage`, `comixlab.workspace_id`, `comixlab.project_id`, `comixlab.job_id`, `comixlab.attempt`
 - **Cross-queue propagation:** every enqueue site (API job start, API confirm-speakers, `StageHandoff`) injects the active W3C `traceparent`/`tracestate` carrier into `_trace` on the queue payload via `with_trace_context`, so worker stages join the API request trace.

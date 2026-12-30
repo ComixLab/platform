@@ -129,5 +129,14 @@ def test_worker_exception_is_tagged_with_the_stage_trace(
     assert _MESSAGE not in json.dumps(event)
 
 
+@pytest.mark.parametrize("description", ["BODYWORD", "BODYWORD: text"])
+def test_status_text_without_a_recorded_exception_type_is_redacted(
+    spans: InMemorySpanExporter, description: str
+) -> None:
+    with trace.get_tracer("t").start_as_current_span("s") as span:
+        span.set_status(trace.Status(trace.StatusCode.ERROR, description))
+    assert spans.get_finished_spans()[0].status.description == "[redacted]"
+
+
 def test_native_fastapi_telemetry_is_off() -> None:
     assert not any(api_main._NATIVE_TELEMETRY_OFF.values())
