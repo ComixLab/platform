@@ -1,11 +1,12 @@
 # ComixLab Observability Guide ($0 Dev Stack)
 
-ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces, metrics and logs, **structlog / JSON logs** with `trace_id`/`span_id` correlation (also kept in Azure Log Analytics), and **Sentry** for exception grouping.
+ComixLab uses **OpenTelemetry (OTLP HTTP)** for distributed traces, metrics and logs, **structlog / JSON logs** with `trace_id`/`span_id` correlation (also kept in Azure Log Analytics), and **Sentry** for exception grouping only (no Sentry tracing or logs).
 
 ## Emitted Signals
 
 ### 1. Distributed Traces (OTLP `/v1/traces`)
-- **API (`comixlab-api`):** Auto-instrumented via `FastAPIInstrumentor` (`apps/api/main.py`).
+- **API (`comixlab-api`):** Auto-instrumented via `FastAPIInstrumentor` (`apps/api/main.py`). FastAPI's built-in telemetry is switched off, since it exports exception messages, tracebacks and query strings.
+- **Span privacy:** every span passes through `RedactingSpanExporter` (`span_privacy.py`) before export. `exception` events keep only the exception type, status descriptions are reduced to an exception type recorded on the same span (otherwise `[redacted]`), and URL query strings (`http.url`, `http.target`, `url.full`, `url.query`) are replaced with `[redacted]`.
 - **Workers (`comixlab-worker-media`, `comixlab-worker-ai`):** Every stage execution runs inside a `CONSUMER` span named `comixlab.stage.<stage>` with attributes:
   - `comixlab.stage`, `comixlab.workspace_id`, `comixlab.project_id`, `comixlab.job_id`, `comixlab.attempt`
 - **Cross-queue propagation:** every enqueue site (API job start, API confirm-speakers, `StageHandoff`) injects the active W3C `traceparent`/`tracestate` carrier into `_trace` on the queue payload via `with_trace_context`, so worker stages join the API request trace.
@@ -27,7 +28,15 @@ Queue depth is reported by workers at the start and end of each drain (see ADR-0
 reported while a worker runs; add Azure Monitor `QueueMessageCount` on `stcxlqueuesdev` for a
 worker-independent view.
 
-### 3. Structured JSON Logs & Probes
+### 3. Sentry errors
+`configure_sentry` (`packages/adapters/observability/sentry_setup.py`) sends exception types and stack traces only:
+
+- **No request content:** bodies, headers, cookies and query strings are not collected; database query data, AI prompts/outputs, frame variables and user info are off.
+- **No free text:** exception messages are `[redacted]`; captured messages and breadcrumbs are dropped.
+- **No log capture:** the logging integration is configured off, so log lines become neither Sentry events nor breadcrumbs. API errors come from the FastAPI integration and worker errors from `capture_stage_exception`.
+- **No tracing:** OpenTelemetry is the only tracer (`traces_sample_rate=None`, which also ignores a caller's `sentry-trace` header). Each event is tagged `trace_id` with the OTel trace id; search that in Grafana.
+
+### 4. Structured JSON Logs & Probes
 - **One pipeline:** `configure_logging` (`packages/adapters/observability/logging_setup.py`) routes structlog events, stdlib loggers (workers' `emit_json`, adapters, libraries) and uvicorn's startup/error lines through the same processors to one JSON line each on stdout, which Azure Log Analytics collects. Every line has `event`, `level` (lowercase), `timestamp` (UTC ISO-8601), `service`, plus the correlation fields that apply (`request_id`, `workspace_id`, `project_id`, `job_id`, `stage`, `trace_id`, `span_id`); stdlib lines also carry `logger`.
 - **Tracebacks:** `exc_info` becomes `error_type`, `stack` (`file:line in function`) and `caused_by` (types only), never messages, source or locals. Uncaught exceptions are logged the same way as `unhandled_exception`. Stdlib messages keep only their first line, and exception arguments are reduced to type names. Failures before `configure_logging` runs (for example an import error at boot) still print Python's plain traceback.
 - **Redaction safety net** (`redaction.py`): values of keys containing authorization, cookie, token, secret, password or API key are masked (harmless names such as `token_count`, `tokenizer`, `total_token_usage` and `cookie_consent` stay readable), as are URL query strings (presigned URLs), bare `X-Amz-Signature`/`Credential`/`Security-Token` parameters, URL credentials, bearer/basic credentials and raw JWTs. It is a backstop, not permission: never log secrets, tokens, presigned URLs or raw user content.
@@ -100,8 +109,8 @@ Migrations are never applied automatically (no image or workflow runs Alembic).
 
 Worker counters come from short-lived processes, each with a unique `service.instance.id`, so the
 dashboard and alert rules read them with `max_over_time` (summed across processes) rather than
-`increase()`/`rate()`. Exception messages never reach spans or Sentry (only exception types), and
-Sentry events carry no frame variables.
+`increase()`/`rate()`. Exception messages never reach spans or Sentry (only exception types); see
+**Span privacy** and **Sentry errors** above.
 
 ## Debugging runbook
 
